@@ -1959,8 +1959,7 @@ def _spread_equal_thresholds(
                         changed = True
             index = end
         for offset in range(1, len(result)):
-            if result[offset] > result[offset - 1]:
-                result[offset] = result[offset - 1]
+            result[offset] = min(result[offset], result[offset - 1])
         if not changed:
             break
     return result
@@ -2141,8 +2140,7 @@ def _calibrate_field_goal_distances(
             continue
         thresholds.append(selected)
     for index in range(1, len(thresholds)):
-        if thresholds[index] > thresholds[index - 1]:
-            thresholds[index] = thresholds[index - 1]
+        thresholds[index] = min(thresholds[index], thresholds[index - 1])
 
     def realized_rate(candidate: list[int]) -> float:
         """Return the source-weighted make rate for one threshold ladder."""
@@ -2164,8 +2162,6 @@ def _calibrate_field_goal_distances(
             )
             made += usable * cleared / numeric_mass
         return made / usable_total
-
-    source_level = realized_rate(thresholds)
 
     # Fan duplicate runs for shape, but only when the exact source-weighted
     # realized rate stays at the fitted level.  This is the realized-rate

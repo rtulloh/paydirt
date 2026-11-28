@@ -9,6 +9,7 @@ reviewed target.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -561,7 +562,7 @@ def _inverted_distances(realized: Mapping[int, float], start: int) -> tuple[int,
     distances = [distance for distance in sorted(realized) if distance >= start]
     return tuple(
         later
-        for earlier, later in zip(distances, distances[1:])
+        for earlier, later in itertools.pairwise(distances)
         if realized[later] > realized[earlier] + 1e-12
     )
 
@@ -967,9 +968,7 @@ def qualify_field_goal_chart(
 
     if defects:
         status = STATUS_FAIL
-    elif baseline_status == "unqualified":
-        status = STATUS_UNQUALIFIED
-    elif not realized:
+    elif baseline_status == "unqualified" or not realized:
         status = STATUS_UNQUALIFIED
     else:
         status = STATUS_PASS
