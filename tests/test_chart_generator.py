@@ -1,5 +1,6 @@
 import json
 import re
+import tempfile
 from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
@@ -647,18 +648,21 @@ def test_field_goal_distance_results_control_generated_accuracy(tmp_path) -> Non
     ).special_teams["field_goal"]
 
     def success_rate(column: dict[int, str], kick_distance: int) -> float:
+        # Denominator is every row the engine actually rolls, not just the
+        # numeric ones: an NG row is a rolled miss, so excluding it would
+        # inflate the rate.  (The helper predates NG cells, when every
+        # non-penalty row happened to be numeric, so the two denominators
+        # coincided.)  Penalty rows reroll and stay excluded.
         needed_chart_yards = kick_distance - 17
-        numeric = {
-            roll: int(cell)
-            for roll, cell in column.items()
-            if re.fullmatch(r"[+-]?\d+", cell)
-        }
-        successful_mass = sum(
-            chart_roll_weights()[roll]
-            for roll, yards in numeric.items()
-            if yards >= needed_chart_yards
-        )
-        resolved_mass = sum(chart_roll_weights()[roll] for roll in numeric)
+        successful_mass = 0
+        resolved_mass = 0
+        for roll, cell in column.items():
+            text = cell.strip()
+            if re.match(r"^(?:OFF|DEF|PI)\b", text.upper()):
+                continue
+            resolved_mass += chart_roll_weights()[roll]
+            if re.fullmatch(r"[+-]?\d+", text) and int(text) >= needed_chart_yards:
+                successful_mass += chart_roll_weights()[roll]
         return successful_mass / resolved_mass
 
     assert accurate_column != inaccurate_column
@@ -1172,7 +1176,7 @@ def test_long_run_reconstruction_preserves_fumbles_and_oob() -> None:
 
 
 def test_blocked_field_goals_survive_distance_calibration(tmp_path) -> None:
-    """Blocks have their own result and must not reduce conditional accuracy twice."""
+    """Blocks have their own result while total makes retain the source rate."""
     data = _synthetic_stats().to_dict()
     data['special_teams']['field_goal'] = {'attempts': 100, 'made': 70, 'blocked': 10}
     data['special_teams']['field_goal_by_distance'] = [
@@ -1182,9 +1186,203 @@ def test_blocked_field_goals_survive_distance_calibration(tmp_path) -> None:
     weights = chart_roll_weights()
     attempts = sum(w for r,w in weights.items() if not chart[r].startswith(('OFF', 'DEF')))
     blocks = sum(w for r,w in weights.items() if chart[r].startswith('BK'))
-    makes = sum(w for r,w in weights.items() if chart[r].isdigit() and int(chart[r]) >= 23)
+    makes = sum(
+        w for r,w in weights.items()
+        if chart[r].isdigit() and int(chart[r]) >= 40 - 17
+    )
     assert blocks / attempts == pytest.approx(.10, abs=.015)
-    assert makes / attempts == pytest.approx(.70, abs=.015)
+    assert makes / attempts == pytest.approx(.70, abs=.03)
+
+
+def test_blocked_field_goals_preserve_multi_distance_accuracy(tmp_path) -> None:
+    """Blocks count as misses while numeric rows retain conditional accuracy."""
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['field_goal'] = {'attempts': 100, 'made': 70, 'blocked': 10}
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 30, 'attempts': 50, 'made': 45, 'blocked': 5},
+        {'distance': 50, 'attempts': 50, 'made': 25, 'blocked': 5},
+    ]
+    chart = generate_team_charts(TeamSeasonStats.from_dict(data), tmp_path).special_teams['field_goal']
+    weights = chart_roll_weights()
+    numeric_mass = sum(w for r, w in weights.items() if chart[r].isdigit())
+    made_mass = sum(w for r, w in weights.items() if chart[r].isdigit() and int(chart[r]) >= 23)
+    block_mass = sum(w for r, w in weights.items() if chart[r].startswith('BK'))
+    assert made_mass / numeric_mass == pytest.approx(.70 / .90, abs=.03)
+    assert made_mass / (numeric_mass + block_mass) == pytest.approx(.70, abs=.03)
+
+
+def test_bucket_blocked_counts_reach_the_field_goal_column(tmp_path) -> None:
+    """Per-bucket block evidence must survive even when the total omits it.
+
+    The nflverse normalized stats carry blocked kicks on the distance buckets
+    and no aggregate ``field_goal.blocked``.  Reading only the aggregate
+    silently deleted every observed 2024 block (14 teams, up to 12% of a
+    team's attempts) while still declaring the feature as present, so the
+    missing-source fallback never fired either.
+    """
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['field_goal'] = {'attempts': 100, 'made': 70}
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 30, 'attempts': 50, 'made': 40, 'blocked': 10},
+        {'distance': 50, 'attempts': 50, 'made': 30, 'blocked': 0},
+    ]
+
+    chart = generate_team_charts(
+        TeamSeasonStats.from_dict(data), tmp_path,
+    ).special_teams['field_goal']
+    weights = chart_roll_weights()
+    block_mass = sum(w for roll, w in weights.items() if chart[roll].startswith('BK'))
+
+    assert block_mass / 216 == pytest.approx(10 / 100, abs=.01)
+
+
+def test_mishap_row_policy_applies_only_to_the_field_goal_column(tmp_path, monkeypatch) -> None:
+    """The heavy-row mishap policy is scoped to field goals, not every chart.
+
+    DATA-052 is a field-goal calibration issue.  Every other column must come
+    out byte-identical: widening the rule is an unrelated regression, not a fix.
+    """
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['punt'] = {'attempts': 72, 'yards': 3024, 'blocked': 4}
+    data['special_teams']['field_goal'] = {'attempts': 25, 'made': 21, 'long': 56}
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 43, 'attempts': 1, 'made': 0, 'blocked': 1},
+        {'distance': 46, 'attempts': 1, 'made': 0, 'blocked': 1},
+        {'distance': 48, 'attempts': 3, 'made': 2, 'blocked': 1},
+    ]
+    stats = TeamSeasonStats.from_dict(data)
+
+    with tempfile.TemporaryDirectory() as destination:
+        policy_on = generate_team_charts(stats, destination)
+    with monkeypatch.context() as scoped, tempfile.TemporaryDirectory() as destination:
+        scoped.setattr(
+            chart_generator,
+            "_spread_off_heavy_rows",
+            lambda chosen, candidates, maximum_weight=None: chosen,
+        )
+        policy_off = generate_team_charts(stats, destination)
+
+    assert policy_on.offense == policy_off.offense
+    for name, column in policy_off.special_teams.items():
+        if name == "field_goal":
+            continue
+        assert policy_on.special_teams[name] == column
+    assert policy_on.special_teams["field_goal"] != policy_off.special_teams["field_goal"]
+
+
+def test_block_avoids_heaviest_rows_when_mass_is_unchanged(tmp_path) -> None:
+    """A 12% block rate must not ride one of the three heaviest dice rows.
+
+    Three blocks in 25 attempts is 26/216 of chart mass.  The fewest-row subset
+    for that mass is 8 + 18, and row 34 is already a penalty, so row 35 (18/216,
+    8.3%) absorbed the block.  That made one roll in twelve a block instead of
+    spreading the identical mass across rare rows.
+    """
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['field_goal'] = {'attempts': 25, 'made': 21, 'long': 56}
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 43, 'attempts': 1, 'made': 0, 'blocked': 1},
+        {'distance': 46, 'attempts': 1, 'made': 0, 'blocked': 1},
+        {'distance': 48, 'attempts': 3, 'made': 2, 'blocked': 1},
+    ]
+
+    chart = generate_team_charts(
+        TeamSeasonStats.from_dict(data), tmp_path,
+    ).special_teams['field_goal']
+    weights = chart_roll_weights()
+    block_rolls = [roll for roll, cell in chart.items() if cell.startswith('BK')]
+
+    assert block_rolls
+    assert sum(weights[roll] for roll in block_rolls) == 26
+    assert max(weights[roll] for roll in block_rolls) <= 12
+
+
+def test_block_allocation_is_unchanged_below_the_heavy_row_cap(tmp_path) -> None:
+    """Ordinary block placements must be byte-identical to the fewest-row answer."""
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['field_goal'] = {'attempts': 50, 'made': 40, 'long': 52}
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 30, 'attempts': 25, 'made': 20, 'blocked': 1},
+        {'distance': 50, 'attempts': 25, 'made': 20, 'blocked': 0},
+    ]
+
+    chart = generate_team_charts(
+        TeamSeasonStats.from_dict(data), tmp_path,
+    ).special_teams['field_goal']
+    weights = chart_roll_weights()
+    block_rolls = [roll for roll, cell in chart.items() if cell.startswith('BK')]
+
+    assert sum(weights[roll] for roll in block_rolls) == 4
+    assert block_rolls == [20]
+
+
+def test_missing_field_goal_mishaps_do_not_reduce_calibrated_make_rate(tmp_path) -> None:
+    """Missing-source mishaps must not lower the rate set by the source curve."""
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 30, 'attempts': 50, 'made': 45, 'blocked': 0},
+        {'distance': 50, 'attempts': 50, 'made': 30, 'blocked': 0},
+    ]
+    stats = TeamSeasonStats.from_dict(data)
+    weights = chart_roll_weights()
+
+    def realized_rate(chart: dict[int, str], los: int) -> float:
+        attempt_mass = sum(
+            weight for roll, weight in weights.items()
+            if not chart[roll].startswith(('OFF', 'DEF'))
+        )
+        made_mass = sum(
+            weight for roll, weight in weights.items()
+            if chart[roll].isdigit() and int(chart[roll]) >= los
+        )
+        return made_mass / attempt_mass
+
+    control = generate_team_charts(stats, tmp_path / 'control').special_teams['field_goal']
+    chart = generate_team_charts(
+        stats, tmp_path / 'mishaps',
+        missing_source_features=('field_goal_block', 'field_goal_fumble'),
+    ).special_teams['field_goal']
+
+    assert any(cell.startswith('BK') for cell in chart.values())
+    assert any(cell.startswith('F -') for cell in chart.values())
+    for los in (30 - 17, 40 - 17, 50 - 17):
+        assert realized_rate(chart, los) == pytest.approx(
+            realized_rate(control, los), abs=.005
+        ), los
+
+
+def test_high_accuracy_field_goal_chart_keeps_rate_after_missing_mishaps(tmp_path) -> None:
+    """Late mishap insertion must not carve up an already-accurate numeric ladder."""
+    data = _synthetic_stats().to_dict()
+    data['special_teams']['field_goal_by_distance'] = [
+        {'distance': 40, 'attempts': 100, 'made': 95, 'blocked': 0},
+    ]
+    stats = TeamSeasonStats.from_dict(data)
+    weights = chart_roll_weights()
+
+    def realized_rate(chart: dict[int, str]) -> float:
+        attempt_mass = sum(
+            weight for roll, weight in weights.items()
+            if not chart[roll].startswith(('OFF', 'DEF'))
+        )
+        made_mass = sum(
+            weight for roll, weight in weights.items()
+            if chart[roll].isdigit() and int(chart[roll]) >= 40 - 17
+        )
+        return made_mass / attempt_mass
+
+    control = generate_team_charts(stats, tmp_path / 'control').special_teams['field_goal']
+    mishaps = generate_team_charts(
+        stats, tmp_path / 'mishaps',
+        missing_source_features=('field_goal_block', 'field_goal_fumble'),
+    ).special_teams['field_goal']
+
+    assert any(cell.startswith('BK') for cell in mishaps.values())
+    assert any(cell.startswith('F -') for cell in mishaps.values())
+    # One chart row carries at least 1/216 of the dice mass, so this tolerance
+    # is the finest granularity the ladder can express.
+    assert realized_rate(mishaps) == pytest.approx(realized_rate(control), abs=.006)
+    assert realized_rate(mishaps) == pytest.approx(.95, abs=.03)
 
 
 def test_empirical_pass_scaling_cannot_exceed_the_field(tmp_path) -> None:

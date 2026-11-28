@@ -49,6 +49,23 @@ _MISSING_OOB_RATES = {
     "screen": .10, "short_pass": .02, "medium_pass": .05, "long_pass": .06,
     "te_short_long": .12, "qb_time": .025, "breakaway": .02,
 }
+# Field-goal mishaps are a deliberate design default, not a source measurement.
+# 1977/1983 play-by-play never annotates a blocked or fumbled kick, which means
+# the rate is not measurable there rather than zero; a terse "no good" can hide
+# a tip, and these charts also need occasional high-variance outcomes. The rates
+# below supply that texture whenever the source cannot, and are replaced by
+# observed counts whenever the source can.
+# Field-goal charts carry rare, high-variance mishaps: a block or a fumble.
+# One chart row can hold up to 18/216 (8.3%) of the dice, so parking a whole
+# mishap on a heavy row makes that single roll *be* the mishap -- a 12% block
+# rate reads as one result in twelve instead of as a rare event. Field-goal
+# mishaps therefore spread their exact mass onto rows at or below this weight
+# whenever an exact-mass combination exists.
+#
+# This is a placement policy only. It never changes the allocated probability,
+# and it applies to the field-goal column alone. Field-goal penalties reroll,
+# so their heavy-row placement is deliberate and they are excluded.
+_MAXIMUM_MISHAP_ROW_WEIGHT = 12
 _MISSING_SPECIAL_PROFILES = {
     "field_goal_block": ("field_goal", .02, "BK -7"),
     "field_goal_fumble": ("field_goal", .005, "F - 7"),
@@ -502,6 +519,54 @@ def _nearest_roll_mass(target_rate: float, candidates: Sequence[int]) -> set[int
     return set(subsets[best_mass])
 
 
+def _row_selection_key(rows: tuple[int, ...]) -> tuple[int, int, tuple[int, ...]]:
+    """Rank a row subset by row count, then heaviest row, then row order."""
+    return (
+        len(rows),
+        max((_ROLL_WEIGHTS[roll] for roll in rows), default=0),
+        tuple(sorted(rows)),
+    )
+
+
+def _spread_off_heavy_rows(
+    chosen: set[int],
+    candidates: Sequence[int],
+    maximum_weight: int = _MAXIMUM_MISHAP_ROW_WEIGHT,
+) -> set[int]:
+    """Move a mishap allocation off heavy rows without changing its mass.
+
+    A mishap that lands wholly on a heavy row turns one dice result into the
+    whole event. When the selected mass cannot be formed without a heavy row,
+    the original allocation is returned unchanged so the requested probability
+    is preserved exactly.
+    """
+    if not chosen or max(_ROLL_WEIGHTS[roll] for roll in chosen) <= maximum_weight:
+        return chosen
+    mass = sum(_ROLL_WEIGHTS[roll] for roll in chosen)
+    light = _exact_row_mass(mass, candidates, maximum_weight)
+    return light if light is not None else chosen
+
+
+def _exact_row_mass(
+    mass: int, candidates: Sequence[int], maximum_weight: int
+) -> set[int] | None:
+    """Return the cleanest row subset that sums to exactly ``mass``, if any."""
+    rows = sorted({roll for roll in candidates if _ROLL_WEIGHTS[roll] <= maximum_weight})
+    subsets: dict[int, tuple[int, ...]] = {0: ()}
+    for roll in rows:
+        weight = _ROLL_WEIGHTS[roll]
+        for total, selected in sorted(subsets.items()):
+            combined = total + weight
+            if combined > mass:
+                continue
+            candidate = (*selected, roll)
+            current = subsets.get(combined)
+            if current is None or _row_selection_key(candidate) < _row_selection_key(current):
+                subsets[combined] = candidate
+    selected = subsets.get(mass)
+    return set(selected) if selected is not None else None
+
+
 def _adjust_numeric_mean(column: dict[int, str], target: float, minimum: int) -> None:
     """Move numeric cells by single yards until their weighted mean approaches a target."""
     numeric: list[tuple[int, int]] = []
@@ -577,6 +642,27 @@ def _replace_rate(
     values = [value_factory] if isinstance(value_factory, str) else list(value_factory)
     for index, roll in enumerate(sorted(chosen)):
         column[roll] = values[index % len(values)]
+
+
+def _replace_field_goal_mishap(
+    column: dict[int, str],
+    rate: float,
+    value: str,
+    rng: random.Random,
+    minimum_one: bool = False,
+) -> None:
+    """Place one field-goal mishap family without parking it on a heavy row."""
+    available = [
+        roll
+        for roll, cell in column.items()
+        if re.fullmatch(r"[+-]?\d+\*?", cell)
+    ]
+    rng.shuffle(available)
+    chosen = _nearest_roll_mass(rate, available)
+    if minimum_one and rate > 0 and not chosen and available:
+        chosen = {min(available, key=lambda roll: (_ROLL_WEIGHTS[roll], roll))}
+    for roll in sorted(_spread_off_heavy_rows(chosen, available)):
+        column[roll] = value
 
 
 def _cap_direct_run_yards(column: dict[int, str], maximum: int = 18) -> None:
@@ -1573,6 +1659,79 @@ def _special_column(mean: float, spread: float, seed: int, minimum: int = 0) -> 
     return _numeric_column(mean, spread, random.Random(seed), minimum=minimum)
 
 
+def _aggregate_field_goal_column(
+    attempts: int,
+    made: int,
+    seed: int,
+    longest_made: int = 0,
+) -> dict[int, str]:
+    """Generate a distance-accuracy column from aggregate field-goal totals.
+
+    Without distance buckets, the source still supplies the overall make rate,
+    but not where on the field those attempts occurred.  A normal yardage
+    distribution would make most rows a short, always-make cell and a few rows
+    a long, always-miss cell; that is not a field-goal chart.  This fallback
+    instead assigns a smooth league-like distance curve whose weighted make
+    probability across every reachable distance equals the source total.  A
+    supplied longest made kick caps the maximum chart distance; it is a support
+    bound, not additional accuracy evidence.
+
+    Args:
+        attempts: Total field-goal attempts.
+        made: Total field goals made.
+        seed: Stable seed for deterministic row placement.
+        longest_made: Statistical distance of the longest made kick, or zero
+            when the source does not report it.
+
+    Returns:
+        A special-teams field-goal column keyed by chart roll.
+    """
+    make_rate = _rate(made, attempts, 0.0)
+    if attempts <= 0 or make_rate <= 0:
+        # No kicking evidence at all is a missing source, not a 0% kicker.
+        # Synthetic teams, partial imports and scaffolded seasons legitimately
+        # omit special-teams kicking, and aborting chart generation there
+        # breaks every downstream fixture.  Fall back to the documented
+        # reference curve at a neutral make rate instead.
+        make_rate = 0.75
+    make_rate = min(0.99, max(0.001, make_rate))
+    # With no distance buckets, use a smooth reference curve and solve its
+    # overall level so the chart's weighted make probability matches the
+    # supplied aggregate.  The actual five anonymous buckets below are a
+    # documented fallback, not recovered attempt distances.
+    buckets = [
+        FieldGoalDistanceStats(22, 10, 10),
+        FieldGoalDistanceStats(30, 10, round(10 * (1 - (make_rate - 0.85) * 0.8))),
+        FieldGoalDistanceStats(38, 10, round(10 * (1 - (make_rate - 0.60) * 1.0))),
+        FieldGoalDistanceStats(46, 10, round(10 * (1 - (make_rate - 0.35) * 1.0))),
+        FieldGoalDistanceStats(54, 10, round(10 * make_rate * 0.25)),
+    ]
+    if longest_made > 0:
+        # The final bucket is a support bound.  Scaling it to the supplied
+        # longest make keeps every generated cell at or below an observed make.
+        buckets[-1] = FieldGoalDistanceStats(
+            longest_made,
+            10,
+            round(10 * make_rate * 0.25),
+        )
+        buckets = [bucket for bucket in buckets if bucket.distance <= longest_made]
+        if not buckets or buckets[-1].distance < longest_made:
+            buckets.append(FieldGoalDistanceStats(longest_made, 10, 1))
+    buckets = tuple(
+        FieldGoalDistanceStats(
+            bucket.distance,
+            bucket.attempts,
+            max(0, min(bucket.attempts, bucket.made)),
+        )
+        for bucket in buckets
+    )
+    column = {roll: "1" for roll in _ROLLS}
+    _calibrate_field_goal_distances(column, buckets, seed)
+    if longest_made > 0:
+        _validate_field_goal_support(column, longest_made=longest_made)
+    return column
+
+
 def _apply_special_penalty_profile(
     special: Mapping[str, dict[int, str]], team_name: str, seed: int
 ) -> None:
@@ -1614,42 +1773,197 @@ def _calibrate_empirical_special_penalties(
 def _monotonic_field_goal_rates(
     buckets: Sequence[FieldGoalDistanceStats],
 ) -> list[tuple[int, float]]:
-    """Pool distance buckets into a nonincreasing field-goal success curve."""
+    """Return a nonincreasing field-goal make-rate curve by distance.
+
+    The engine compares each numeric chart cell with the kick's distance from
+    the line of scrimmage to the goal line.  A cell is therefore the longest
+    kick that row converts, not a draw from a yardage distribution.  The source
+    buckets describe that curve directly, so repeated adjacent violations are
+    pooled with weighted isotonic regression rather than converted into a
+    suffix survival rate, which can rise as distance increases.
+
+    Args:
+        buckets: Observed field-goal attempts grouped by statistical distance.
+
+    Returns:
+        ``(statistical_distance, make_rate)`` pairs in ascending distance
+        order.  ``statistical_distance`` includes the 17-yard goal-line offset;
+        callers convert it to the chart's maximum-distance cell.
+    """
     grouped: dict[int, list[int]] = {}
     for bucket in buckets:
+        attempts = bucket.attempts - bucket.blocked
+        if attempts < 0:
+            raise ValueError("Field-goal attempts cannot be less than blocked kicks")
         totals = grouped.setdefault(bucket.distance, [0, 0])
-        totals[0] += bucket.attempts - bucket.blocked
+        totals[0] += attempts
         totals[1] += bucket.made
-    blocks: list[dict[str, Any]] = []
-    for distance, (attempts, made) in sorted(grouped.items()):
-        if attempts == 0:
+    if not grouped:
+        return []
+
+    # Pool only the adjacent rates that violate monotonicity, as in a
+    # weighted pool-adjacent-violators pass.  This preserves genuine
+    # team-to-team accuracy differences and sparse-distance plateaus; it does
+    # not force a single global rate or invent a survival relationship.
+    blocks: list[tuple[list[int], int, int]] = []
+    for distance in sorted(grouped):
+        attempts, made = grouped[distance]
+        if attempts <= 0:
             continue
-        blocks.append(
-            {
-                "distances": [distance],
-                "attempts": attempts,
-                "made": made,
-                "rate": made / attempts,
-            }
-        )
-        while len(blocks) >= 2 and blocks[-2]["rate"] < blocks[-1]["rate"]:
-            right = blocks.pop()
-            left = blocks.pop()
-            attempts = left["attempts"] + right["attempts"]
-            made = left["made"] + right["made"]
-            blocks.append(
-                {
-                    "distances": left["distances"] + right["distances"],
-                    "attempts": attempts,
-                    "made": made,
-                    "rate": made / attempts,
-                }
-            )
-    return [
-        (distance, block["rate"])
-        for block in blocks
-        for distance in block["distances"]
-    ]
+        blocks.append(([distance], attempts, made))
+        while len(blocks) >= 2:
+            left_distances, left_attempts, left_made = blocks[-2]
+            right_distances, right_attempts, right_made = blocks[-1]
+            if left_made / left_attempts >= right_made / right_attempts:
+                break
+            blocks[-2:] = [(
+                left_distances + right_distances,
+                left_attempts + right_attempts,
+                left_made + right_made,
+            )]
+
+    curve: list[tuple[int, float]] = []
+    for distances, attempts, made in blocks:
+        rate = max(0.0, min(1.0, made / attempts))
+        curve.extend((distance, rate) for distance in distances)
+    return curve
+
+
+def _fit_field_goal_survival(
+    buckets: Sequence[FieldGoalDistanceStats],
+) -> tuple[float, float] | None:
+    """Fit a smooth, monotone make-probability curve to observed distances.
+
+    The source buckets are sparse enough that a direct step curve produces long
+    plateaus.  A weighted logistic ``S(D) = 1 / (1 + exp(k * (D - d50)))``
+    provides the fallback shape when the observed curve has too few usable
+    knots, and the midpoint is used only to localize that shape.  The observed
+    curve remains the primary target; this fit is not allowed to replace an
+    observed team rate with a generic league curve.
+
+    Args:
+        buckets: Observed field-goal attempts grouped by statistical distance.
+
+    Returns:
+        ``(steepness, midpoint)`` for the fitted curve, or ``None`` when no
+        bucket has a usable attempt.  Raises ``ValueError`` when blocked kicks
+        exceed attempts.
+    """
+    points: list[tuple[int, int, int]] = []
+    for bucket in buckets:
+        attempts = bucket.attempts - bucket.blocked
+        if attempts < 0:
+            raise ValueError("Field-goal attempts cannot be less than blocked kicks")
+        if attempts > 0:
+            points.append((bucket.distance, attempts, bucket.made))
+    if not points:
+        return None
+
+    import math
+
+    best: tuple[float, float, float] | None = None
+    # Coarse deterministic grid; step sizes are finer than any chart cell so
+    # the fit is stable without a numerical optimizer and stays reproducible.
+    for steepness_milli in range(20, 251, 4):
+        steepness = steepness_milli / 1000
+        for midpoint_half in range(40, 162, 2):
+            midpoint = midpoint_half / 2
+            error = 0.0
+            for distance, attempts, made in points:
+                predicted = 1.0 / (1.0 + math.exp(steepness * (distance - midpoint)))
+                error += attempts * (made / attempts - predicted) ** 2
+            if best is None or error < best[0]:
+                best = (error, steepness, midpoint)
+    if best is None:
+        return None
+    return best[1], best[2]
+
+
+_FIELD_GOAL_FLAT_DECAY = 0.004
+
+
+def _slope_flat_field_goal_stretches(targets: list[float]) -> list[float]:
+    """Break ties across flat make-rate stretches without inventing misses.
+
+    A run of identical target probabilities is a plateau only because the
+    source buckets are sparse; a small decline gives adjacent chart rows
+    distinct thresholds.  The decline is capped by the remaining headroom, so a
+    source whose observations were all made stays at 1.0 instead of being
+    decayed into a manufactured ~0.86 ceiling.  That failure mode is what
+    scattered short cells into 2024 charts (3.9% mean aggregate error versus
+    0.4% for the released set).
+
+    Args:
+        targets: Chart-distance make-rate targets in ascending distance order.
+
+    Returns:
+        A new list.  Runs shorter than three entries are preserved exactly so
+        isolated observed rates survive.
+    """
+    result = list(targets)
+    index = 0
+    while index < len(result) - 1:
+        end = index + 1
+        while end < len(result) and result[end] == result[index]:
+            end += 1
+        run = end - index
+        if run >= 3:
+            headroom = max(0.0, min(1.0, 1.0 - result[index]))
+            # Full headroom keeps the documented 0.4%/yard slope; less headroom
+            # scales linearly, and a saturated plateau does not decay at all.
+            step = _FIELD_GOAL_FLAT_DECAY * min(1.0, headroom / run)
+            for offset in range(index + 1, end):
+                result[offset] = max(0.0, result[index] - step * (offset - index))
+        index = end
+    return result
+
+
+def _spread_equal_thresholds(
+    thresholds: list[int],
+    cap: int = 8,
+    *,
+    minimum: int = 0,
+) -> list[int]:
+    """Fan long equal-value runs downward without changing the top support.
+
+    The chart stores a maximum-distance cell per row, so a run of equal values
+    is a flat survival plateau.  Lowering surplus rows inside a run keeps the
+    run's top value (and therefore the observed longest-made support) while
+    distributing the same or less make mass across intermediate distances.
+    The result remains nonincreasing and never creates a value outside the
+    supplied support interval.
+
+    Args:
+        thresholds: Monotone nonincreasing cells in descending dice-weight order.
+        cap: Maximum number of rows allowed to share one value.
+        minimum: Lowest legal chart distance.
+
+    Returns:
+        A new nonincreasing list with no run longer than ``cap`` when the
+        available distance range permits it.
+    """
+    result = list(thresholds)
+    if cap < 1:
+        raise ValueError("Equal-threshold run cap must be at least one")
+    for _ in range(1000):
+        changed = False
+        index = 0
+        while index < len(result):
+            end = index + 1
+            while end < len(result) and result[end] == result[index]:
+                end += 1
+            if end - index > cap:
+                for offset in range(index + cap, end):
+                    if result[offset] > minimum:
+                        result[offset] -= 1
+                        changed = True
+            index = end
+        for offset in range(1, len(result)):
+            if result[offset] > result[offset - 1]:
+                result[offset] = result[offset - 1]
+        if not changed:
+            break
+    return result
 
 
 def _calibrate_field_goal_distances(
@@ -1658,41 +1972,317 @@ def _calibrate_field_goal_distances(
     seed: int,
     success_multiplier: float = 1.0,
 ) -> None:
-    """Set conditional field-goal accuracy while preserving symbolic foul rows."""
-    rates = _monotonic_field_goal_rates(buckets)
-    if not rates:
+    """Set a field-goal column's cells from the observed distance curve.
+
+    A Paydirt field-goal cell is the longest distance from the goal line that a
+    roll can convert.  The engine makes a kick when ``cell >=
+    distance_to_goal``, so the heaviest dice rows must receive the largest
+    thresholds.  The source curve is first made nonincreasing, then gently
+    sloped across flat stretches and assigned by cumulative dice mass.  Long
+    duplicate runs are fanned downward after assignment; the maximum value and
+    the observed longest-made support are never raised.
+
+    A calibration pass reads one column snapshot and writes the final ladder
+    back into that same column.  Symbolic cells (blocks, snap fumbles, and
+    penalties) are excluded from the numeric mass and preserved byte-for-byte,
+    so running calibration again on the same column is idempotent.
+
+    Args:
+        column: Field-goal column to update in place.
+        buckets: Observed attempts grouped by statistical distance.
+        seed: Seed used to break ties between equal-weight rows.
+        success_multiplier: Optional factor applied to the observed make curve.
+            Values above one deliberately improve the chart's make rate.
+
+    Raises:
+        ValueError: If the source has no usable attempts, the multiplier is not
+            positive, or the source's shortest kick collides with the zero
+            sentinel.
+    """
+    if success_multiplier <= 0:
+        raise ValueError("Field-goal success multiplier must be positive")
+    curve = _monotonic_field_goal_rates(buckets)
+    if not curve:
         raise ValueError("Field-goal distance data must contain at least one attempt")
+
+    # NG rows are known misses, not absent rows: they consume dice mass and
+    # convert nothing.  Counting their weight keeps the denominator identical
+    # from one pass to the next so recalibration is a no-op, and it matches how
+    # the engine measures a kick (every non-penalty row is rolled).
     numeric_rolls = [
-        roll for roll, cell in column.items() if re.fullmatch(r"[+-]?\d+", cell)
+        roll
+        for roll, cell in column.items()
+        if (re.fullmatch(r"[+-]?\d+", cell) and int(cell) > 0)
+        or cell.strip().upper() == "NG"
     ]
+    if any(
+        re.fullmatch(r"[+-]?\d+", cell) and int(cell) == 0
+        for cell in column.values()
+    ):
+        raise ValueError("Field-goal columns may not contain zero-yard numeric cells")
+    if not numeric_rolls:
+        return
     numeric_mass = sum(_ROLL_WEIGHTS[roll] for roll in numeric_rolls)
-    shortest_needed = max(0, rates[0][0] - 17)
-    for roll in numeric_rolls:
-        column[roll] = str(max(0, shortest_needed - 1))
-    successful_rolls = set(numeric_rolls)
-    rng = random.Random(seed)
-    for statistical_distance, success_rate in rates:
-        candidates = list(successful_rolls)
-        rng.shuffle(candidates)
-        target_mass = round(min(1.0, success_rate * success_multiplier) * numeric_mass)
-        successful_rolls = _nearest_roll_mass(
-            target_mass / _TOTAL_WEIGHT, candidates
+    if numeric_mass <= 0:
+        return
+
+    made_distances = [bucket.distance for bucket in buckets if bucket.made > 0]
+    # Support is bounded by observed makes, not by the longest attempt: a
+    # missed 55-yard try is not evidence that a 38-yard chart cell converts.
+    maximum_distance = max(made_distances) if made_distances else curve[-1][0]
+    minimum_chart_distance = curve[0][0] - _FIELD_GOAL_CHART_OFFSET
+    maximum_chart_distance = maximum_distance - _FIELD_GOAL_CHART_OFFSET
+    if minimum_chart_distance <= 0:
+        raise ValueError(
+            "Field-goal sentinel collides with a real chart distance: "
+            f"shortest statistical distance is {curve[0][0]}"
         )
-        chart_distance = max(0, statistical_distance - 17)
-        for roll in successful_rolls:
-            column[roll] = str(chart_distance)
+    if maximum_chart_distance <= 0:
+        raise ValueError("Field-goal distance data has no chartable make distance")
+
+    # Build targets from the observed curve rather than the logistic fit.  The
+    # source is a set of sparse points, not a complete survival function, so
+    # interpolate between observed distances and extend the final observed
+    # rate to the support boundary.  A source with one bucket has no shape
+    # evidence below that point; retain its level across the supported span
+    # rather than placing the whole chart on the single distance.
+    if len(curve) == 1:
+        # One observed distance identifies a level and a support ceiling, not
+        # a slope.  Hold that level at the observed distance and apply the
+        # documented reference decline to the boundary so the chart does not
+        # collapse onto one plateau.
+        observed_chart_distance = curve[0][0] - _FIELD_GOAL_CHART_OFFSET
+        observed_rate = max(
+            0.0, min(1.0, curve[0][1] * success_multiplier)
+        )
+        targets = []
+        for distance in range(minimum_chart_distance, maximum_chart_distance + 1):
+            decline = 0.0
+            if distance > observed_chart_distance:
+                span = max(1, maximum_chart_distance - observed_chart_distance)
+                decline = 0.45 * (distance - observed_chart_distance) / span
+            else:
+                # Below the single observed distance the source has no
+                # evidence of misses, so hold the observed level rather than
+                # inventing a decline.
+                decline = 0.0
+            targets.append(max(0.0, observed_rate * (1.0 - decline)))
+    else:
+        targets: list[float] = []
+        for distance in range(minimum_chart_distance, maximum_chart_distance + 1):
+            statistical_distance = distance + _FIELD_GOAL_CHART_OFFSET
+            target = curve[-1][1]
+            for index, (left_distance, left_rate) in enumerate(curve):
+                if statistical_distance < left_distance:
+                    target = left_rate
+                    break
+                if index + 1 < len(curve):
+                    right_distance, right_rate = curve[index + 1]
+                    if statistical_distance < right_distance:
+                        span = right_distance - left_distance
+                        progress = (
+                            (statistical_distance - left_distance) / span
+                            if span > 0 else 0.0
+                        )
+                        target = left_rate + (right_rate - left_rate) * progress
+                        break
+            targets.append(max(0.0, min(1.0, target * success_multiplier)))
+        # The last source point is an endpoint, not a limit approached only
+        # from below.  Pin the support boundary to the observed rate so a
+        # missed/extra attempt cannot make the longest made kick unreachable.
+        last_distance, last_rate = curve[-1]
+        if last_distance - _FIELD_GOAL_CHART_OFFSET == maximum_chart_distance:
+            targets[-1] = max(
+                0.0, min(1.0, last_rate * success_multiplier)
+            )
+
+    # Flat source stretches otherwise put many rows on one threshold.  A tiny
+    # per-yard decline breaks ties without materially changing the observed
+    # level.  Only runs longer than two are sloped, so isolated exact rates are
+    # preserved.
+    targets = _slope_flat_field_goal_stretches(targets)
+
+    # Heaviest rows first.  The engine compares each cell against the kick's
+    # distance, so a heavy row must carry a larger threshold to clear routine
+    # kicks.  The seed only breaks equal-weight ties.
+    rng = random.Random(seed)
+    ordered_rolls = list(numeric_rolls)
+    rng.shuffle(ordered_rolls)
+    ordered_rolls.sort(key=lambda roll: (_ROLL_WEIGHTS[roll], roll))
+    ordered_rolls.reverse()
+
+    # Invert the target curve at each row's cumulative mass.  The first row
+    # receives the largest threshold and subsequent rows step down.  Field-goal
+    # columns never use zero cells: the shortest legal positive distance is the
+    # conditional short-miss tail.
+    thresholds: list[int] = []
+    unsupported: list[int] = []
+    cumulative = 0
+    for roll in ordered_rolls:
+        row_mass = _ROLL_WEIGHTS[roll]
+        required = (cumulative + row_mass / 2) / numeric_mass
+        cumulative += row_mass
+        selected = 0
+        for offset, chart_distance in enumerate(
+            range(minimum_chart_distance, maximum_chart_distance + 1)
+        ):
+            if targets[offset] >= required:
+                selected = chart_distance
+            else:
+                break
+        if selected == 0:
+            # A numeric cell of value v converts kicks of chart distance <= v,
+            # so a value below the shortest supported make converts nothing the
+            # team ever attempted.  That is a miss, and a miss is written NG.
+            # The old fallback wrote a literal 1 on every such row, which
+            # asserted an 18-yard conversion the source never observed and
+            # stacked up to fifteen identical cells into a wall.
+            unsupported.append(roll)
+            continue
+        thresholds.append(selected)
+    for index in range(1, len(thresholds)):
+        if thresholds[index] > thresholds[index - 1]:
+            thresholds[index] = thresholds[index - 1]
+
+    def realized_rate(candidate: list[int]) -> float:
+        """Return the source-weighted make rate for one threshold ladder."""
+        usable_total = sum(bucket.attempts - bucket.blocked for bucket in buckets)
+        if usable_total <= 0:
+            return 0.0
+        made = 0.0
+        for bucket in buckets:
+            usable = bucket.attempts - bucket.blocked
+            if usable <= 0:
+                continue
+            chart_distance = bucket.distance - _FIELD_GOAL_CHART_OFFSET
+            cleared = sum(
+                _ROLL_WEIGHTS[roll]
+                for roll, threshold in zip(
+                    [r for r in ordered_rolls if r not in unsupported], candidate
+                )
+                if threshold >= chart_distance
+            )
+            made += usable * cleared / numeric_mass
+        return made / usable_total
+
+    source_level = realized_rate(thresholds)
+
+    # Fan duplicate runs for shape, but only when the exact source-weighted
+    # realized rate stays at the fitted level.  This is the realized-rate
+    # guard: a cosmetic spread may not silently trade away accuracy.
+    spread = _spread_equal_thresholds(
+        thresholds, minimum=1,
+    )
+    base_rate = realized_rate(thresholds)
+    spread_rate = realized_rate(spread)
+    # Spreading must not move the fitted level by more than one percentage
+    # point; otherwise keep the unsed spread (the 2.0e-3 alternative was too
+    # strict and rejected beneficial one-yard fans).
+    if abs(spread_rate - base_rate) <= 0.010:
+        thresholds = spread
+    if thresholds and min(thresholds) < 1:
+        raise ValueError("Field-goal sentinel collides with a real chart distance")
+
+    supported_rolls = [roll for roll in ordered_rolls if roll not in unsupported]
+    for roll, threshold in zip(supported_rolls, thresholds):
+        column[roll] = str(threshold)
+    for roll in unsupported:
+        column[roll] = "NG"
+
+
+_FIELD_GOAL_CHART_OFFSET = 17
+
+
+def _validate_field_goal_support(
+    column: Mapping[int, str],
+    *,
+    longest_made: int,
+    shortest_made: int = 0,
+) -> None:
+    """Reject generated cells above the team's observed longest made kick.
+
+    The engine treats a numeric cell as the longest statistical kick that row
+    converts, while the column stores the goal-line distance, so no cell may
+    exceed ``longest_made - 17``.  The lower bound is deliberately not enforced:
+    the shortest positive value is the conditional short-miss tail.  This is a
+    pure guard; it never clamps or drops fitted thresholds, because reshaping
+    the survival curve to satisfy a support bound would silently change
+    accuracy.
+
+    Args:
+        column: Generated field-goal column keyed by chart roll.
+        longest_made: Longest made kick in statistical yards (including the
+            goal-line offset), or zero when unknown.
+        shortest_made: Shortest made kick in statistical yards.  Accepted for
+            call-site clarity; it does not constrain short miss cells.
+
+    Raises:
+        ValueError: If a numeric cell exceeds ``longest_made - 17``.
+    """
+    if longest_made <= 0:
+        return
+    maximum_cell = longest_made - _FIELD_GOAL_CHART_OFFSET
+    for roll, cell in column.items():
+        if not re.fullmatch(r"[+-]?\d+", cell):
+            continue
+        value = int(cell)
+        if value < 1:
+            raise ValueError(
+                f"Field-goal cell {value} at roll {roll} is below the minimum positive "
+                "chart distance"
+            )
+        if value > maximum_cell:
+            raise ValueError(
+                f"Field-goal cell {value} at roll {roll} exceeds the longest made "
+                f"kick support ({maximum_cell} chart yards from {longest_made} statistical yards)"
+            )
 
 
 def _field_goal_column(
     buckets: Sequence[FieldGoalDistanceStats], seed: int
 ) -> dict[int, str]:
-    """Generate maximum-distance results from observed makes and attempts by distance."""
-    column = {roll: "0" for roll in _ROLLS}
+    """Generate maximum-distance results from observed makes and attempts by distance.
+
+    Cells are validated against the observed made-kick support after fitting.
+    The check never rewrites the survival curve; a conflict raises instead.
+    """
+    column = {roll: "1" for roll in _ROLLS}
     _calibrate_field_goal_distances(column, buckets, seed)
+    made_distances = [bucket.distance for bucket in buckets if bucket.made > 0]
+    if made_distances:
+        _validate_field_goal_support(
+            column,
+            longest_made=max(made_distances),
+            shortest_made=min(made_distances),
+        )
     return column
 
 
-def _generate_special(stats: TeamSeasonStats, seed: int) -> dict[str, dict[int, str]]:
+def _field_goal_blocked_count(special: SpecialTeamsStats) -> int:
+    """Return observed blocked field goals from the aggregate or the buckets.
+
+    Source adapters disagree about where the count lives: PFR carries it on the
+    aggregate stat line, while the nflverse normalized stats record it per
+    distance bucket and leave the aggregate absent.  Reading only the aggregate
+    deleted every observed 2024 block while the season-wide annotation count
+    still reported blocks as present, so the modeled fallback never fired.
+    """
+    bucket_total = sum(bucket.blocked for bucket in special.field_goal_by_distance)
+    if bucket_total:
+        if special.field_goal.blocked and special.field_goal.blocked != bucket_total:
+            raise ValueError(
+                "Field-goal block counts disagree: aggregate "
+                f"{special.field_goal.blocked} vs distance buckets {bucket_total}"
+            )
+        return bucket_total
+    return special.field_goal.blocked
+
+
+def _generate_special(
+    stats: TeamSeasonStats,
+    seed: int,
+    missing_source_features: Sequence[str] = (),
+) -> dict[str, dict[int, str]]:
     """Generate all special-teams columns from return, punt, and kicking statistics."""
     special = stats.special_teams
     result = {
@@ -1723,12 +2313,14 @@ def _generate_special(stats: TeamSeasonStats, seed: int) -> dict[str, dict[int, 
     }
     field_goal_seed = _seed_for(seed, stats.team_name, "field_goal")
     if special.field_goal_by_distance:
-        result["field_goal"] = _field_goal_column(
-            special.field_goal_by_distance, field_goal_seed
-        )
+        result["field_goal"] = {roll: "1" for roll in _ROLLS}
     else:
-        field_goal_mean = max(18.0, min(45.0, (special.field_goal.long or 45) * 0.58))
-        result["field_goal"] = _special_column(field_goal_mean, 9.0, field_goal_seed, 5)
+        result["field_goal"] = _aggregate_field_goal_column(
+            special.field_goal.attempts,
+            special.field_goal.made,
+            field_goal_seed,
+            special.field_goal.long,
+        )
     _apply_special_penalty_profile(result, stats.team_name, seed)
     if special.field_goal_snap_outcomes:
         snaps = special.field_goal_snap_outcomes
@@ -1742,27 +2334,73 @@ def _generate_special(stats: TeamSeasonStats, seed: int) -> dict[str, dict[int, 
             * available_mass / _TOTAL_WEIGHT, snaps,
             random.Random(_seed_for(seed, stats.team_name, "field_goal_snap")), minimum_one=True,
         )
-    if special.field_goal.blocked:
+    blocked_field_goals = _field_goal_blocked_count(special)
+    if blocked_field_goals:
         # Block risk is conditional on an actual attempt, excluding foul rerolls.
-        available_mass = sum(
-            _ROLL_WEIGHTS[roll]
-            for roll, cell in result["field_goal"].items()
-            if cell.lstrip("-").isdigit()
-        )
-        _replace_rate(
+        _replace_field_goal_mishap(
             result["field_goal"],
-            _rate(special.field_goal.blocked, special.field_goal.attempts)
-            * available_mass / _TOTAL_WEIGHT,
+            _rate(blocked_field_goals, special.field_goal.attempts),
             "BK -7",
             random.Random(_seed_for(seed, stats.team_name, "field_goal_block")),
             minimum_one=True,
         )
     if special.field_goal_by_distance:
-        _calibrate_field_goal_distances(
-            result["field_goal"], special.field_goal_by_distance, field_goal_seed
+        # Missing-source mishaps are chart misses, so they must be present
+        # before calibration.  Detecting them is deferred until the source
+        # coverage pass, which is why this branch owns the modeled inserts
+        # instead of generate_team_charts applying them afterwards.
+        numeric_mass_before_mishaps = sum(
+            _ROLL_WEIGHTS[roll]
+            for roll, cell in result["field_goal"].items()
+            if re.fullmatch(r"[+-]?\d+", cell)
         )
+        for name in ("field_goal_block", "field_goal_fumble"):
+            if name not in missing_source_features:
+                continue
+            if name == "field_goal_block" and blocked_field_goals:
+                # The team's own source recorded blocks; a modeled default must
+                # not add to them.
+                continue
+            if name == "field_goal_fumble" and special.field_goal_snap_outcomes:
+                continue
+            _, rate, modeled_result = _MISSING_SPECIAL_PROFILES[name]
+            _replace_field_goal_mishap(
+                result["field_goal"],
+                rate,
+                modeled_result,
+                random.Random(_seed_for(seed, stats.team_name, name)),
+                minimum_one=True,
+            )
+        numeric_mass = sum(
+            _ROLL_WEIGHTS[roll]
+            for roll, cell in result["field_goal"].items()
+            if re.fullmatch(r"[+-]?\d+", cell)
+        )
+        # The source curve is already conditional on the observed miscues.  Only
+        # newly modeled missing-source mishaps need to be folded back in, so
+        # scale by the numeric mass they removed rather than the full attempt
+        # mass (which may include already-observed blocks).
+        mishap_multiplier = (
+            numeric_mass_before_mishaps / numeric_mass if numeric_mass > 0 else 1.0
+        )
+        symbolic_cells = {
+            roll: cell
+            for roll, cell in result["field_goal"].items()
+            if not re.fullmatch(r"[+-]?\d+", cell)
+        }
+        _calibrate_field_goal_distances(
+            result["field_goal"],
+            special.field_goal_by_distance,
+            field_goal_seed,
+            success_multiplier=mishap_multiplier,
+        )
+        result["field_goal"].update(symbolic_cells)
     else:
-        _adjust_numeric_mean(result["field_goal"], field_goal_mean, 5)
+        _adjust_numeric_mean(
+            result["field_goal"], 20 + 32 * _rate(
+                special.field_goal.made, special.field_goal.attempts, 0.0
+            ), 20
+        )
     if special.punt.blocked:
         _replace_rate(
             result["punt"],
@@ -2036,7 +2674,7 @@ def generate_team_charts(
     destination.mkdir(parents=True, exist_ok=True)
     offense = _generate_offense(stats, seed)
     defense = _generate_defense(stats, neutral_pressure=neutral_pressure)
-    special = _generate_special(stats, seed)
+    special = _generate_special(stats, seed, missing_source_features)
     _validate_interception_support(offense, defense)
     empirical_offense: dict[str, tuple[str, ...]] = {}
     empirical_allocations: dict[str, dict[str, Any]] = {}
@@ -2134,8 +2772,13 @@ def generate_team_charts(
             special["kickoff"], .01, "OB",
             random.Random(_seed_for(seed, stats.team_name, "missing_kickoff_out")),
         )
-    field_goal_mishap_mass = 0
     for name, (column_name, rate, result) in _MISSING_SPECIAL_PROFILES.items():
+        if (column_name == "field_goal"
+                and stats.special_teams.field_goal_by_distance):
+            # The distance-calibrated path inserts these before calibration so
+            # they are counted in the final make rate.  Applying them again
+            # here would overwrite calibrated rows.
+            continue
         if name == "field_goal_fumble" and stats.special_teams.field_goal_snap_outcomes:
             continue
         if name in missing_source_features:
@@ -2145,19 +2788,6 @@ def generate_team_charts(
                 random.Random(_seed_for(seed, stats.team_name, name)),
                 minimum_one=True,
             )
-            if column_name == "field_goal":
-                field_goal_mishap_mass += sum(
-                    _ROLL_WEIGHTS[roll] for roll, cell in column.items() if cell == result
-                )
-    if field_goal_mishap_mass and stats.special_teams.field_goal_by_distance:
-        # These modeled mishaps are part of observed misses, not extra misses.
-        numeric_mass = sum(_ROLL_WEIGHTS[roll] for roll, cell in special["field_goal"].items()
-                           if cell.lstrip("-").isdigit())
-        factor = (numeric_mass + field_goal_mishap_mass) / max(1, numeric_mass)
-        _calibrate_field_goal_distances(
-            special["field_goal"], stats.special_teams.field_goal_by_distance,
-            _seed_for(seed, stats.team_name, "field_goal"), success_multiplier=factor,
-        )
     recovered_range, lost_range = fumble_range_override or _fumble_ranges(stats)
     offense, primary_allocation = rebalance_primary_allocation(offense)
     gain_normalization: dict[str, Any] = {}

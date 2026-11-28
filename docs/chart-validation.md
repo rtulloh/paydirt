@@ -456,6 +456,95 @@ The existing engine validator checks each report against its frozen candidate an
 
 Every required team must have complete validated chart captures and content. The result retains the source values, ranks, normalized errors and underlying campaign validations, then rechecks manifests, actual report files (including symlink replacement) and visual artifacts. A successful component sets `selection_validated=true` while keeping `source_accepted=false`, `ready_for_owner_review=false` and `release_certified=false`. Source reconciliation, the complete campaign census, independent reference/transfer review, full regression, persistent preview URLs and owner review remain separate. Implementing this validator does not authorize opening held-out outcomes before the announced final freeze.
 
+## Field-goal column qualification
+
+Every numeric field-goal cell is the longest kick that row converts, so a kick
+from LOS distance `D` is good when the cell is numeric and `>= D`. Source
+distance is chart LOS plus 17. `paydirt.fg_chart_qualification` checks that
+contract without reference to any other chart and reports hard defects
+separately from reviewed advisories:
+
+```sh
+python3 scripts/audit_generated_charts.py --season-dir path/to/season \
+  --fg-qualify --fg-calibration path/to/field_goal_calibration.json \
+  --output .ai-audits/fg-qualification.json
+# 2024-style normalized source stats use --fg-source-stats <dir> instead.
+```
+
+Hard defects cover a numeric `0`, a blank cell, a non-monotone realized curve,
+a supplied baseline outside tolerance, and a column that drops block results the
+source actually recorded. A repeated value and a dominant cell are advisories
+only: the released 1983 and 2024 columns have a median longest flat run of
+16-22 LOS and a median dominant-cell share above 45%, so shape alone cannot
+condemn a column.
+
+Mishap coverage separates evidence from intent. Blocked kicks that appear in
+the team's source buckets are real outcomes, so `source_blocks_omitted` is a
+defect when the column carries none of them. Merely lacking a mishap family is
+the `no_mishap_result` advisory: 25 of 28 released 1983 columns have no
+field-goal fumble and 18 of 32 released 2024 columns have no block, and a hard
+rule would fail data already shipped. Penalties are counted separately because
+a foul rerolls the kick rather than replacing it.
+
+Generator note: the nflverse normalized stats carry blocked kicks per distance
+bucket and leave `field_goal.blocked` absent, while PFR populates the aggregate.
+`_field_goal_blocked_count` reads either and rejects a disagreeing pair, so the
+observed blocks reach the column and the `field_goal_block` modeled default is
+then correctly skipped.
+
+### No-good cells
+
+Rows that cannot convert any kick the team actually attempted are written `NG`,
+not a small number. A numeric cell of value `v` converts kicks of chart distance
+`<= v`, so a cell below the team's shortest observed attempt converts nothing the
+source ever tried. Writing `1` there asserted an 18-yard conversion the team never
+faced and, because the old short-miss tail clamped at `1`, produced walls of
+9-15 identical cells. `NG` is already supported end to end: the loader's cell
+grammar accepts it, `parse_result_string` treats it as a miss, the engine reports
+"No good", and `supported_generated_cell` permits it for `field_goal`.
+
+Recalibration stays idempotent because `NG` rows are counted in the dice-mass
+denominator. They are known misses that consume roll weight, not absent rows, so
+a second pass sees the same denominator and rewrites the identical ladder.
+
+Accuracy is unaffected: replacing every generated `1` with `NG` across all 88
+charts left 1977 and 1983 mean absolute aggregate error identical to four
+decimals, because a `1` and `NG` differ only at LOS 1 and no team attempted a
+kick that short.
+
+A team with no kicking evidence at all is a missing source rather than a 0%
+kicker. `_aggregate_field_goal_column` falls back to the documented reference
+curve at a neutral rate so synthetic teams and scaffolded seasons still
+generate playable columns.
+
+A flat run is a defect only when the team's own attempts contradict it. Realized
+probability is sampled from LOS 1 up, and each run is compared with the source
+attempts that fall inside the same span. The comparison uses the exact
+two-sided 95% Clopper-Pearson interval of that span rather than a fixed
+residual, because the span width is drawn by the chart itself. A fixed
+tolerance let a column choose the sample it was judged on: the same 2024
+Broncos source passed the two-cell released chart at 0.810 and failed the
+six-value v11 chart at 0.795, both against 4/4 attempts. Interval widths are
+0.44-0.98 at n=4 and 0.72-0.94 at n=47, so the test is strict where the book
+has evidence and silent where it does not.
+
+Spans below `min_plateau_attempts` (3) are recorded as `unverifiable`. A
+deviation larger than 0.15 inside an interval that still covers it is reported
+as the `span_residual_unproven` review advisory; it never fails a column. When
+the source records a shortest attempt, runs wholly below it are unreachable
+chip-shot regions: they are reported as suppressed plateaus rather than judged.
+Bucket distances are statistical kick yardage, so the offered floor is
+`min(bucket.distance) - 17`.
+
+Current results: all three published reference corpora pass -- `seasons/1977`
+28/28, `seasons/1983` 28/28 and the released 2024 charts 32/32. The regenerated
+v11 corpora pass 1977 28/28, 1983 28/28 and 2024 32/32. The first 2024
+calibration pass passes 31/32; its one defect is the Cowboys, whose two flat
+runs realize 1.000 and 0.995 against 11/12 and 6/9 source attempts. The Texans
+collapse that motivated DATA-052 is retained as a fixture but is now an advisory
+rather than a defect: its spans hold only 3-10 attempts, so an exact interval
+cannot distinguish it from the corrected column.
+
 ## Local reference-corpus preflight
 
 The private benchmark begins only after stable source and training evidence passes:

@@ -15,6 +15,7 @@ from paydirt.chart_engine_audit import (
     supported_audit_policies,
     validate_engine_report,
 )
+from paydirt.fg_chart_qualification import qualify_field_goal_chart
 
 
 def _cohort_output_collides(args: argparse.Namespace, prepared: Path | None = None) -> bool:
@@ -243,6 +244,92 @@ def _reference_corpus_result(args: argparse.Namespace) -> dict:
     return result
 
 
+def _field_goal_qualification_result(
+    season_dir: Path,
+    baseline_path: Path | None,
+    source_stats_dir: Path | None = None,
+    calibration_path: Path | None = None,
+) -> dict:
+    """Qualify every generated field-goal column in a season directory."""
+    import json
+
+    from paydirt.chart_generator import FieldGoalDistanceStats
+    from paydirt.chart_loader import load_team_chart
+
+    baseline = None
+    if baseline_path is not None:
+        baseline = json.loads(baseline_path.read_text())
+        if not isinstance(baseline, dict):
+            raise ValueError("Field-goal baseline must be a JSON object of LOS distance to probability")
+
+    stats_by_name: dict[str, dict] = {}
+    if calibration_path is not None:
+        calibration = json.loads(calibration_path.read_text())
+        if not isinstance(calibration.get("teams"), dict):
+            raise ValueError("Field-goal calibration file must contain a teams object")
+        for team_name, entry in calibration["teams"].items():
+            stats_by_name[team_name] = entry
+            if isinstance(entry, dict):
+                for key in (entry.get("team_name"), entry.get("team")):
+                    if isinstance(key, str):
+                        stats_by_name[key] = entry
+    if source_stats_dir is not None:
+        for stats_path in sorted(source_stats_dir.glob("*.json")):
+            stats = json.loads(stats_path.read_text())
+            for key in (stats.get("team_name"), stats_path.stem):
+                if isinstance(key, str):
+                    stats_by_name[key] = stats
+
+    teams = {}
+    chart_dirs = sorted(path for path in season_dir.iterdir() if path.is_dir())
+    for team_dir in chart_dirs:
+        if not (team_dir / "special.csv").is_file():
+            continue
+        chart = load_team_chart(str(team_dir))
+        source_stats = stats_by_name.get(team_dir.name, {})
+        source_special = source_stats.get("special_teams", source_stats)
+        source_field_goal = source_special.get("field_goal", {})
+        attempts = int(source_field_goal.get("attempts", 0) or 0)
+        made = int(source_field_goal.get("made", 0) or 0)
+        source_make_rate = made / attempts if attempts > 0 else None
+        source_buckets = tuple(
+            FieldGoalDistanceStats.from_dict(bucket)
+            for bucket in source_special.get("field_goal_by_distance", ()) or ()
+            if isinstance(bucket, dict) and int(bucket.get("attempts", 0) or 0) > 0
+        )
+        # Bucket distances are statistical kick yardage; the gate samples chart
+        # LOS distances (``chart_yards >= LOS``), which sit 17 yards lower.
+        observed_floor = (
+            min(bucket.distance for bucket in source_buckets) - 17
+            if source_buckets
+            else None
+        )
+        qualification = qualify_field_goal_chart(
+            chart.special_teams,
+            baseline=baseline,
+            source_make_rate=source_make_rate,
+            observed_floor=observed_floor,
+            source_buckets=source_buckets,
+        )
+        teams[team_dir.name] = qualification.to_dict()
+        teams[team_dir.name]["report"] = qualification.render_text()
+        teams[team_dir.name]["summary"] = qualification.render_compact()
+    if not teams:
+        raise ValueError(f"No team charts with special.csv found under {season_dir}")
+    passed = all(entry["passed"] for entry in teams.values())
+    return {
+        "passed": passed,
+        "scope": "Field-goal column shape and optional reviewed baseline curve; "
+                 "does not certify source reproduction or gameplay.",
+        "baseline": None if baseline_path is None else str(baseline_path.resolve()),
+        "source_stats": None if source_stats_dir is None else str(source_stats_dir.resolve()),
+        "field_goal_calibration": (
+            None if calibration_path is None else str(calibration_path.resolve())
+        ),
+        "teams": teams,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--season-dir", type=Path)
@@ -274,12 +361,41 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy", choices=supported_audit_policies(), default="chart-focused")
     parser.add_argument("--attempt-end-zone-interception-returns", action="store_true",
                         help="Both teams attempt own-end-zone INT returns; default automatic touchback")
+    parser.add_argument("--fg-qualify", action="store_true",
+                        help="Qualify every generated field-goal column in --season-dir")
+    parser.add_argument("--fg-baseline", type=Path,
+                        help="JSON map of LOS distance to reviewed make probability; implies --fg-qualify")
+    parser.add_argument("--fg-source-stats", type=Path,
+                        help="Normalized source stats directory supplying field-goal make rates and observed floors")
+    parser.add_argument("--fg-calibration", type=Path,
+                        help="Generated field_goal_calibration.json supplying PBP-enriched field-goal inputs")
     args = parser.parse_args(argv)
     output_allowed = True
     try:
         if _implementation_output_collides(args.output):
             output_allowed = False
             raise ValueError("Audit output must be separate from implementation, tests, configuration and guides")
+        if args.fg_qualify or args.fg_baseline is not None:
+            if args.season_dir is None:
+                raise ValueError("Field-goal qualification requires --season-dir")
+            if any(value is not None for value in (
+                args.contract, args.campaign_bundle, args.visual_capture, args.freeze,
+                args.visual_content, args.visual_selection, args.reference_corpus,
+                args.reference_paired, args.engine_report, args.source_inputs,
+                args.reproduced_dir,
+            )) or args.reference_weighted or args.reference_contexts or args.engine_only:
+                raise ValueError("Field-goal qualification cannot be combined with cohort or release options")
+            result = _field_goal_qualification_result(
+                args.season_dir, args.fg_baseline, args.fg_source_stats,
+                args.fg_calibration,
+            )
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with args.output.open("x") as stream:
+                stream.write(json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n")
+            print(f"{'PASS' if result['passed'] else 'FAIL'}: {args.output}", flush=True)
+            for name, entry in sorted(result["teams"].items()):
+                print(f"  {name}: {entry['summary']}", flush=True)
+            return 0 if result["passed"] else 1
         if args.reference_corpus is not None or args.reference_weighted or args.reference_contexts or args.reference_paired is not None:
             output_allowed = False
             result = _reference_corpus_result(args)

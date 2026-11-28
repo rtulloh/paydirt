@@ -77,7 +77,7 @@ def test_chart_viewer_preserves_loaded_chart_values(chart_game, side: str) -> No
     ("BLACK", "black"), ("INC", "black"), ("INT 7", "red"),
     ("F + 2", "red"), ("(2)", "green"), ("(-7)", "red"),
     ("[TD]", "green"), ("(TD)", "green"), ("B*", "green"),
-    ("QT", "neutral"), ("DS-", "red"),
+    ("QT", "red"), ("QT*", "red"), ("DS-", "red"),
 ])
 def test_chart_cell_colors_and_symbols_preserve_raw_tokens(chart_game, token: str, color: str) -> None:
     client, game_id, game = chart_game

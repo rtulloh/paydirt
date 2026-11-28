@@ -143,7 +143,7 @@ def test_empirical_quantization_controls_keep_sparse_events_and_all_variants() -
     ("B*", "green"), ("TD", "green"), ("DS+", "green"), ("2†", "green"),
     ("INT 5", "red"), ("F + 2", "red"), ("-1*", "red"), ("SACK 0*", "red"),
     ("OFF 5", "yellow"), ("DEF 5X", "yellow"), ("PI 8", "yellow"),
-    ("BLACK", "black"), ("INC", "black"), ("QT*", "neutral"), ("0", "neutral"),
+    ("BLACK", "black"), ("INC", "black"), ("QT*", "red"), ("0", "neutral"),
 ])
 def test_layout_explicitly_tracks_display_colors_apart_from_result_families(token, color) -> None:
     labels = chart_layout._outcome_features(token)

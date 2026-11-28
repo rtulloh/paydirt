@@ -143,7 +143,7 @@ def build_chart_book(chart: TeamChart, team: dict[str, Any], season: str) -> Cha
         special_plays=special_plays, special_teams=special_teams,
         legend=[
             {"color": "green", "label": "Green", "description": "Positive yardage, breakaway or touchdown"},
-            {"color": "red", "label": "Red", "description": "Negative yardage, sack, fumble, interception or missed kick"},
+            {"color": "red", "label": "Red", "description": "Negative yardage, QT, sack, fumble, interception or missed kick"},
             {"color": "yellow", "label": "Yellow", "description": "Penalty entry"},
             {"color": "black", "label": "Black", "description": "BLACK or INC entry"},
             {"color": "neutral", "label": "White", "description": "Blank, zero or other chart symbol"},

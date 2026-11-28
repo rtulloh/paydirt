@@ -79,6 +79,7 @@ def chart_cell_color(raw: str) -> str:
     if token.startswith(("OFF", "DEF", "PI")):
         return "yellow"
     if (token in {"SACK 0", "SACK 0*"} or token.startswith(("INT", "F"))
+            or token.startswith("QT")
             or unwrapped.startswith("-") or unwrapped == "DS-" or token == "NG"):
         return "red"
     if unwrapped in ("TD", "B", "B*", "GOOD") or unwrapped.startswith("DS"):
