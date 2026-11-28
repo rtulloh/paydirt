@@ -543,7 +543,7 @@ def adjust_empirical_offense(
     sampling: dict[str, dict[str, object]] = defaultdict(dict)
     for chart in sorted(by_chart):
         chart_sampling: dict[str, dict[str, object]] = {}
-        for team, adjusted in _adjust_chart(by_chart[chart], shrinkage, chart_sampling).items():
+        for team, adjusted in sorted(_adjust_chart(by_chart[chart], shrinkage, chart_sampling).items()):
             by_team[team].extend(adjusted)
             sampling[team][chart] = chart_sampling[team]
     return AdjustedEmpiricalSeason(
