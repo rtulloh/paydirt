@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from paydirt.computer_ai import computer_should_call_timeout_on_offense
 from paydirt.play_resolver import PlayType
 from tests.test_ai_offense_variety import synthetic_ai
 
@@ -37,8 +38,10 @@ def urgency_state(
     )
     ai.ai_behavior = deepcopy(game.season_rules.ai_behavior)
     ai.ai_behavior.hurry_up.q4_deficit_9_minutes = 3.0
+    ai.ai_behavior.hurry_up.q4_deficit_4_minutes = 2.0
     ai.ai_behavior.hurry_up.q4_any_minutes = 2.0
     ai.ai_behavior.two_minute_drill.q4_deficit_9_minutes = 3.0
+    ai.ai_behavior.two_minute_drill.q4_deficit_4_minutes = 2.0
     ai.ai_behavior.two_minute_drill.q4_always_minutes = 2.0
     return game, ai
 
@@ -173,3 +176,60 @@ def test_fourth_down_urgency_uses_season_score_count(
         game, distance=5, field_position=50, minutes_left=2.99,
         deficit=deficit,
     ) is expected
+
+
+@pytest.mark.parametrize(
+    ("minutes", "deficit", "can_go_for_two", "expected"),
+    [
+        (3.49, 8, False, False),
+        (3.01, 8, False, False),
+        (3.0, 8, False, False),
+        (3.483, 13, False, False),
+        (2.99, 8, False, True),
+        (2.99, 13, False, True),
+        (3.49, 8, True, False),
+        (2.99, 8, True, False),
+        (1.99, 8, True, True),
+        (3.49, 9, True, False),
+        (2.99, 9, True, True),
+    ],
+    ids=[
+        "1983-down-8-at-3-49",
+        "1983-down-8-at-3-01",
+        "1983-down-8-at-3-00",
+        "1983-down-13-at-3-29",
+        "1983-down-8-at-2-59",
+        "1983-down-13-at-2-59",
+        "two-point-down-8-at-3-49",
+        "two-point-down-8-at-2-59",
+        "two-point-down-8-at-1-59",
+        "two-point-down-9-at-3-49",
+        "two-point-down-9-at-2-59",
+    ],
+)
+def test_q4_offensive_timeout_waits_for_hurry_up(
+    minutes: float,
+    deficit: int,
+    can_go_for_two: bool,
+    expected: bool,
+) -> None:
+    game, ai = urgency_state(
+        minutes=minutes,
+        deficit=deficit,
+        can_go_for_two=can_go_for_two,
+    )
+
+    assert ai.should_call_timeout_on_offense(game) is expected
+    if expected:
+        assert ai._needs_hurry_up(game, minutes, 4, -deficit)
+
+
+def test_convenience_timeout_wrapper_uses_game_season_hurry_thresholds() -> None:
+    """Legacy callers must receive the season's configured pace gate."""
+    game, season_ai = urgency_state(minutes=4.5, deficit=14, can_go_for_two=True)
+    season_ai.ai_behavior.hurry_up.q4_deficit_9_minutes = 5.0
+    game.season_rules.ai_behavior = deepcopy(season_ai.ai_behavior)
+
+    assert season_ai._needs_hurry_up(game, 4.5, 4, -14)
+    assert season_ai.should_call_timeout_on_offense(game) is True
+    assert computer_should_call_timeout_on_offense(game) is True

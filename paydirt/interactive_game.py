@@ -4256,9 +4256,7 @@ def run_interactive_game(
         # Determine if CPU should call timeout (when CPU is on offense)
         cpu_call_timeout = False
         if not is_human_offense and cpu_ai:
-            from .computer_ai import computer_should_call_timeout_on_offense
-
-            cpu_call_timeout = computer_should_call_timeout_on_offense(game)
+            cpu_call_timeout = cpu_ai.should_call_timeout_on_offense(game)
 
         outcome = game.run_play_with_penalty_procedure(
             play_type,

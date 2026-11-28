@@ -172,6 +172,14 @@ The CPU uses shared clock-preservation thresholds across difficulty levels. Easy
 waste its timeout budget, and Hard does not receive a different timeout allowance.
 Two-minute warnings in the second and fourth quarters are handled automatically.
 
+A trailing CPU offense preserves its final-two-minute timeout policy. Outside
+that window, a fourth-quarter timeout is requested only after the same
+season-aware hurry-up gate used for pace has started a multi-score drive. This
+keeps a timeout from being spent ahead of an ordinary in-bounds snap: in a
+no-two-point season the down-8 gate starts below 3:00, while a conversion-era
+down 8 remains a one-possession state until its existing pace threshold. The
+end-of-half timeout rule is unchanged. `AI-035` tracks this coupling.
+
 A trailing CPU defense only spends a timeout while a comeback is still plausible.
 One- and two-score deficits keep the existing fourth-quarter windows: inside two
 minutes for any deficit, inside four minutes when trailing by at least eight, or
@@ -257,7 +265,7 @@ defensive timeout must not be mistaken for a completed play followed by a spike.
 
 In regulation Q4, the CPU requests hurry-up strictly below 3:00 when it trails by a deficit that requires at least two scoring possessions under the season's conversion rules. A no-two-point season treats an eight-point deficit as two scores; a season with two-point tries treats it as one. Exactly 3:00, earlier quarters, overtime, tied games, and CPU leads retain their existing pace.
 
-The qualifying state carries no-huddle through ordinary and special offensive branches. Passing calls may also use the existing out-of-bounds designation policy, so a timeout spent to preserve a late multi-score drive is followed by a compatible pace plan.
+The qualifying state carries no-huddle through ordinary and special offensive branches. Passing calls may also use the existing out-of-bounds designation policy. The fourth-quarter offensive timeout decision uses this same gate, so a timeout spent to preserve a late multi-score drive is followed by a compatible pace plan rather than an ordinary in-bounds play.
 
 ## Final Seconds Strategy
 

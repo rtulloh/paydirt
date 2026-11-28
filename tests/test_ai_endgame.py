@@ -107,7 +107,8 @@ def test_victory_plan_finishes_through_real_engine(endgame: Callable[..., tuple]
 
 @pytest.mark.parametrize("quarter,overtime,lead,position,seconds,expected", [
     (2, False, 7, 80, 6, True), (2, False, -7, 80, 10, True),
-    (2, False, -7, 80, 10.1, False),
+    (2, False, -7, 80, 15, True),
+    (2, False, -7, 80, 15.1, False),
     (4, False, 0, 80, 6, True), (4, False, -1, 80, 6, True),
     (4, False, -2, 80, 6, True), (4, False, -3, 70, 6, True),
     # AI-024: the boundary is the kicking chart, not a fixed 47-yard rule.

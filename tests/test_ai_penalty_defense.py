@@ -386,7 +386,7 @@ def test_late_game_guard_uses_the_post_decision_clock(
     assert declined_game.state.time_remaining == pytest.approx((seconds - 5) / 60)
     assert enforced_game.can_kneel_out_game() is enforced_kneels_out
     assert declined_game.can_kneel_out_game() is False
-    assert (accepted, index) == (True, 0) if enforced_kneels_out else (False, 0)
+    assert (accepted, index) == ((True, 0) if enforced_kneels_out else (False, 0))
 
 
 @pytest.mark.parametrize(

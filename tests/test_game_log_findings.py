@@ -68,6 +68,66 @@ def test_cpu_no_huddle_reaches_engine(
     ai.select_offense_with_clock_management.assert_called_once_with(game)
 
 
+@pytest.mark.parametrize("resumed", [False, True])
+@pytest.mark.parametrize("human_home", [False, True])
+def test_cli_cpu_offensive_timeout_uses_configured_ai(
+    monkeypatch: pytest.MonkeyPatch, resumed: bool, human_home: bool,
+) -> None:
+    """The CLI must not replace the season-aware AI with a default wrapper."""
+    monkeypatch.setattr(cli, "COMPACT_MODE", True)
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    game = make_sample_game()
+    game.state.is_home_possession = not human_home
+    game.state.quarter = 4
+    game.state.time_remaining = 4.5
+    game.state.home_score = 14
+    game.state.away_score = 28
+    game.state.home_timeouts = 3
+    ai = Mock(use_analysis=False)
+    ai.select_offense_with_clock_management.return_value = (
+        PlayType.SHORT_PASS, False, False, False, 0, False)
+    ai.should_call_timeout_on_offense.return_value = True
+    ai.should_call_timeout_on_defense.return_value = False
+    monkeypatch.setattr(cli, "create_computer_ai", lambda *args, **kwargs: ai)
+    monkeypatch.setattr(cli, "PaydirtGameEngine", lambda *args: game)
+    monkeypatch.setattr(cli, "clear_screen", lambda: None)
+    monkeypatch.setattr(cli, "display_game_status", lambda *args: None)
+    monkeypatch.setattr(cli, "get_human_defense_play", lambda *args: (DefenseType.STANDARD, False))
+    monkeypatch.setattr(cli, "get_kickoff_choice", lambda *args: False)
+    monkeypatch.setattr(cli, "_complete_touchdown_sequence", lambda game, outcome, *args: outcome)
+    monkeypatch.setattr("builtins.input", lambda prompt="": (
+        "A" if prompt == "\nYour choice: " and not human_home else ""))
+    monkeypatch.setattr(cli.random, "choice", lambda choices: "TAILS")
+    kickoff = SimpleNamespace(pending_penalty_decision=False, description="Synthetic kickoff")
+    monkeypatch.setattr(game, "kickoff", lambda **kwargs: kickoff)
+    charts = [game.state.home_chart, game.state.away_chart] if human_home else [
+        game.state.away_chart, game.state.home_chart]
+    monkeypatch.setattr(cli, "select_team", Mock(side_effect=charts))
+    monkeypatch.setattr(cli, "get_save_info", lambda *args: {
+        "saved_at": "test", "away_team": "AWAY", "home_team": "HOME", "away_score": 0,
+        "home_score": 0, "quarter": 4, "time_remaining": 4.5})
+    monkeypatch.setattr(cli, "load_game", lambda *args: (game, not human_home, human_home, None))
+    captured = {}
+
+    def play(*args: object, **kwargs: object) -> None:
+        captured.update(kwargs)
+        raise ReachedEngine
+
+    monkeypatch.setattr(game, "run_play_with_penalty_procedure", play)
+    monkeypatch.setattr(
+        "paydirt.computer_ai.computer_should_call_timeout_on_offense",
+        Mock(side_effect=AssertionError("default wrapper bypasses season AI")),
+    )
+    with pytest.raises(ReachedEngine):
+        if resumed:
+            cli.resume_game("synthetic.save")
+        else:
+            cli.run_interactive_game()
+
+    assert captured["call_timeout"] is True
+    ai.should_call_timeout_on_offense.assert_called_once_with(game)
+
+
 def punt_game(
     home: bool, penalty: str = "", return_result: str = "F",
 ) -> tuple[PaydirtGameEngine, PlayOutcome]:

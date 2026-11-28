@@ -38,6 +38,18 @@ FG_LONG_PROBABILITY = 0.15
 FG_LAST_SECONDS_PROBABILITY = 0.10
 FOURTH_DOWN_NO_HUDDLE_SECONDS = 25.0
 FOURTH_DOWN_NEXT_SNAP_SECONDS = 5.0
+# A kick needs one snap plus the engine's 5-10 second kick. The old flat
+# ten-second window punted on plays the half still had time for a kicker.
+#
+# Inside the opponent's 30 a punt is dominated regardless of the home season's
+# missed-kick spot rule. A punt only moves an opponent that already has the ball
+# on its own 20-30 back to about its own 20, and with seconds left the receiving
+# team cannot spend that field position before the period ends. The missed-spot
+# rule therefore does not decide this; only the chart's make probability and the
+# score/time state do. Outside the 30 the ordinary probability policy still
+# governs, because there a punt can still buy meaningful field position.
+END_OF_HALF_KICK_SECONDS = FOURTH_DOWN_NEXT_SNAP_SECONDS + 10.0
+END_OF_HALF_RED_ZONE = 70
 
 # A defensive timeout stops the clock but cannot shorten the opponent's current
 # possession. For a multi-score comeback, budget a bounded scoring drive for
@@ -371,13 +383,25 @@ class ComputerAI:
         # End-of-half FG: kick on any down when time is about to expire and the
         # kicking team's own chart makes the kick worthwhile. Exception: in Q4,
         # don't kick if trailing by more than 3 (need TD instead).
-        if quarter in [2, 4] and time_left <= 10 / 60:
+        #
+        # The window is one snap plus the engine's kick, not a flat ten seconds.
+        # Outside it the ordinary fourth-down bands would punt from inside the
+        # opponent's 30 with seconds left, which forfeits a scoring chance for
+        # field position the expiring half cannot use.
+        if quarter in [2, 4] and time_left <= END_OF_HALF_KICK_SECONDS / 60:
             fg_helps = (quarter == 2) or (score_diff >= -3)  # Q2 always; Q4 only if FG ties/wins
             if (self._field_goal_probability(game, 100 - field_pos)
                     >= FG_LAST_SECONDS_PROBABILITY and fg_helps):
                 self.last_mode = "End-of-Half FG"
                 use_no_huddle = True
                 return (PlayType.FIELD_GOAL, use_oob, use_no_huddle, False, 0, False)
+            if fg_helps and field_pos >= END_OF_HALF_RED_ZONE:
+                # The chart says this kick is not worth taking, so attempt the
+                # touchdown instead. A punt would trade the period's only
+                # scoring chance for field position that expires with it.
+                self.last_mode = "End-of-Half 4th Down"
+                go_play, _, _ = self._go_for_it_play(ytg)
+                return (go_play, use_oob, True, False, 0, False)
 
         # Last-chance touchdown attempts also take priority over fourth-down
         # conversion plays, which may gain yards without reaching the end zone.
@@ -1842,8 +1866,14 @@ class ComputerAI:
 
         Call timeouts when:
         - End of half/game and trying to score
-        - Clock is running and need to stop it
+        - The late-game pace gate has already started a hurry-up drive
         - Have timeouts remaining
+
+        The late-game timeout shares ``_needs_hurry_up`` rather than a separate
+        clock threshold. Spending a timeout to preserve clock while the offense
+        still intends to run an ordinary in-bounds play is worse than doing
+        neither, and season conversion rules determine whether a deficit is
+        one score or two.
         """
         state = game.state
         time_left = state.time_remaining
@@ -1880,8 +1910,9 @@ class ComputerAI:
         if quarter == 4:
             if score_diff < 0 and time_left <= 2.0:
                 return True  # Trailing in final 2 minutes
-            if score_diff <= -8 and time_left <= 4.0:
-                return True  # Down by more than TD with < 4 min
+            if (score_diff < 0
+                    and self._needs_hurry_up(game, time_left, quarter, score_diff)):
+                return True  # The pace gate has already started a hurry-up drive
 
         return False
 
@@ -2102,7 +2133,7 @@ def computer_should_call_timeout_on_defense(game: PaydirtGameEngine) -> bool:
 
 def computer_should_call_timeout_on_offense(game: PaydirtGameEngine) -> bool:
     """Check if CPU should call a timeout when on offense to preserve clock."""
-    ai = ComputerAI(aggression=0.5)
+    ai = ComputerAI(aggression=0.5, ai_behavior=game.season_rules.ai_behavior)
     return ai.should_call_timeout_on_offense(game)
 
 

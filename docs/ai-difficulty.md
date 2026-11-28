@@ -44,6 +44,21 @@ that can tie or win in the final seconds, an end-of-half kick with little time
 left, a multi-score urgency decision, victory formation and last-chance Hail
 Mary retain their own policies.
 
+## End-of-Half Fourth Downs
+
+The end-of-half window is one snap plus the engine's kick, which the engine
+charges at 5-10 seconds, rather than a flat ten seconds. That keeps a kick
+available on plays the period still has time for.
+
+Inside the opponent's 20 the CPU never punts at the end of a half. A punt cannot
+buy field position the expiring period can use: a touchback returns the ball to
+about its own 20, which is also where an unreturned missed kick leaves it under
+either the pre-1994 or post-1994 miss-spot rule. The home season's miss-spot rule
+therefore does not decide this. When the chart clears the last-seconds make gate
+the CPU kicks; when it does not, it attempts the touchdown instead. Score and
+time still govern the choice: a team needing a touchdown declines the kick, and
+a team protecting a lead can still run the clock.
+
 Charts without resolvable Field Goal rows (mock or partial charts in tests and
 legacy callers) use a documented distance-based fallback curve. Normal charted
 games do not take that path. The estimate never rolls gameplay dice. It models
@@ -337,6 +352,11 @@ The fourth-down *decision* is evaluated before the two-minute drill, so a punt o
 All three modes use the same offensive and defensive timeout thresholds and accounting.
 Neither aggression nor Hard analysis changes those thresholds. See [clock management](clock-management.md)
 for timeout ownership, stopped-clock safeguards, and modifier interactions.
+
+A trailing offense keeps its final-two-minute timeout and end-of-half rules. In
+the earlier fourth-quarter window it requests a timeout only when the shared
+season-aware hurry-up predicate is already active, so the timeout never leads
+the pace plan. `AI-035` tracks this coupling.
 
 A trailing defense keeps its one- and two-score timeout windows unchanged: four
 minutes at an eight-point deficit and five minutes at fourteen. A
