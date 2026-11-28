@@ -72,6 +72,7 @@ def _classify_directory(
     fumble_gain_policy: str | None = None,
     fumble_exclusion_policy: str | None = None,
     source_scope: ReviewedSourceScope | None = None,
+    diagnostic_fg_review: bool = False,
 ) -> tuple[
     list[EmpiricalPlay],
     list[FieldGoalAttempt],
@@ -90,7 +91,19 @@ def _classify_directory(
     ledger = []
     exclusions = []
     full_fumbles = []
+    # Some archived captures retain both the rendered and pre-render HTML for
+    # one game.  Treat those filenames as variants of one source game; loading
+    # both would double the schedule and assign unstable play numbers to the
+    # duplicate copy.
+    paths_by_game: dict[str, Path] = {}
     for path in sorted(html_dir.glob("*.htm*")):
+        game_id = path.name.split(".", 1)[0]
+        existing = paths_by_game.get(game_id)
+        if existing is None or (
+            existing.name.endswith(".raw.html") and not path.name.endswith(".raw.html")
+        ):
+            paths_by_game[game_id] = path
+    for path in sorted(paths_by_game.values()):
         source_date = _source_date(path)
         if through_date is not None and source_date is not None and source_date > through_date:
             continue
@@ -105,7 +118,13 @@ def _classify_directory(
         fitted_fumbles = classified.fumbles
         game_exclusions = []
         full_fumbles.extend(classified.fumbles)
-        if fumble_exclusion_policy is not None:
+        if diagnostic_fg_review:
+            from paydirt.historical_fumble_proxy import diagnostic_fitting_population
+
+            fitted_fumbles, game_exclusions = diagnostic_fitting_population(
+                game, classified, raw_sha256=raw_hash,
+            )
+        elif fumble_exclusion_policy is not None:
             from paydirt.historical_fumble_proxy import (
                 FITTING_POLICY,
                 POLICY_V2,
@@ -114,7 +133,12 @@ def _classify_directory(
 
             if fumble_exclusion_policy != FITTING_POLICY or fumble_gain_policy != POLICY_V2:
                 raise ValueError("Fitting exclusions require explicit version two historical policy")
-            fitted_fumbles, game_exclusions = fitting_population(game, fitting_classified, raw_sha256=raw_hash)
+            fitted_fumbles, game_exclusions = fitting_population(
+                game,
+                fitting_classified,
+                raw_sha256=raw_hash,
+                strict=classified,
+            )
             exclusions.extend(game_exclusions)
         elif classified.unsupported_fields:
             diagnostics["active_unsupported_required_fields"] += len(classified.unsupported_fields)
@@ -152,13 +176,21 @@ def _classify_directory(
     if source_scope:
         source_scope.assert_all_applied()
     if ledger_path is not None:
-        from paydirt.historical_fumble_proxy import fitting_metadata, policy_metadata
+        from paydirt.historical_fumble_proxy import (
+            diagnostic_fitting_metadata,
+            fitting_metadata,
+            policy_metadata,
+        )
 
         ledger_path.parent.mkdir(parents=True, exist_ok=True)
         ledger_path.write_text(json.dumps({
             "classification_seed": seed, "games": ledger,
             "fumble_gain_policy": fumble_gain_policy,
-            "fumble_fitting_policy": fitting_metadata(fumble_exclusion_policy, full_fumbles, fumbles, exclusions),
+            "fumble_fitting_policy": (diagnostic_fitting_metadata(
+                full_fumbles, list(fumbles), exclusions,
+                int(ledger[0]["game_id"][:4]) if ledger else 0,
+            ) if diagnostic_fg_review else fitting_metadata(
+                fumble_exclusion_policy, full_fumbles, list(fumbles), exclusions)),
             **({"reviewed_source_scope": source_scope.disclosure()} if source_scope else {}),
             **policy_metadata(fumble_gain_policy, diagnostics),
             "interpretation": "Raw source hashes and event-to-chart representations; "
@@ -316,6 +348,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="Retain unresolved historical events but exclude them uniformly from fitting")
     parser.add_argument("--source-scope", type=Path,
                         help="Hash-bound reviewed modeled scope; strict diagnostics remain in the ledger")
+    parser.add_argument(
+        "--diagnostic-fg-review", action="store_true",
+        help="Non-release field-goal review: omit unresolved fumble evidence from fitting",
+    )
     args = parser.parse_args(argv)
     profile = apply_profile_overrides(
         load_calibration_profile(args.calibration_profile),
@@ -341,18 +377,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if source_scope and (args.fumble_gain_policy != "historical_fumble_class_proxy_v2"
                          or args.fumble_exclusion_policy != "historical_isolated_fumble_exclusions_v1"):
         raise ValueError("Reviewed source scope requires explicit historical version-two fitting policy")
+    if args.diagnostic_fg_review and source_scope:
+        raise ValueError("Diagnostic field-goal review cannot combine with reviewed source scope")
     plays, field_goals, fumbles, diagnostics, games, source_rows = _classify_directory(
         html_dir, args.through_date, args.seed, audit_dir / "source-ledger.json", source_events,
         reconciliations, fumble_gain_policy=args.fumble_gain_policy,
         fumble_exclusion_policy=args.fumble_exclusion_policy,
         source_scope=source_scope,
+        diagnostic_fg_review=args.diagnostic_fg_review,
     )
 
     scope_disclosure = source_scope.disclosure() if source_scope else None
     scope_allowances = validate_source_scope_disclosure(scope_disclosure) if source_scope else {}
     if diagnostics.get("unreconciled_fumble_box", 0) != scope_allowances.get("unreconciled_fumble_box", 0):
         raise ValueError("Unsupported source fields: inconsistent fumble box; see source-ledger.json")
-    if any(event.lost is None for event in fumbles):
+    if any(event.lost is None for event in fumbles) and not args.diagnostic_fg_review:
         raise ValueError("Unsupported source fields: unknown fumble recovery; see source-ledger.json")
     if diagnostics.get("active_unsupported_required_fields", 0):
         raise ValueError("Unsupported source fields: missing required gain; see source-ledger.json")
@@ -461,10 +500,49 @@ def main(argv: Sequence[str] | None = None) -> int:
     if season is None:
         raise ValueError(f"No team statistics found in {stats_dir}")
     _copy_season_metadata(template, output, season)
+    calibration_audit = {
+        "interpretation": (
+            "Observed field-goal calibration inputs after PBP distance enrichment. "
+            "Makes, attempts and blocked kicks are source evidence; generated charts "
+            "are not certified by this file."
+        ),
+        "season": season,
+        "seed": args.seed,
+        "teams": {
+            team_name: {
+                "team_name": calibrated.team_name,
+                "field_goal": asdict(calibrated.special_teams.field_goal),
+                "field_goal_by_distance": [
+                    asdict(bucket)
+                    for bucket in calibrated.special_teams.field_goal_by_distance
+                ],
+            }
+            for _, team_name, calibrated, _, _, _ in prepared_teams
+        },
+    }
+    (output / "field_goal_calibration.json").write_text(
+        json.dumps(calibration_audit, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     manifest = {
         "neutral_pressure_model": neutral_pressure.evidence,
         "fumble_fitting_policy": fitting_disclosure,
         "fumble_gain_policy": args.fumble_gain_policy,
+        **({"diagnostic_field_goal_review": {
+            "release_certified": False,
+            "policy": "diagnostic_field_goal_review",
+            "interpretation": (
+                "Diagnostic visual review only. Unresolved fumble evidence is excluded from "
+                "fitting and retained in the source ledger; this output is not source "
+                "reproduction or release qualification."
+            ),
+            "excluded_events": sum(len(game["fitting_exclusions"]) for game in
+                                   json.loads((audit_dir / "source-ledger.json")
+                                              .read_text())["games"]),
+            "retained_source_conflicts": sum(len(game.get("source_conflicts", ())) for game in
+                                             json.loads((audit_dir / "source-ledger.json")
+                                                        .read_text())["games"]),
+        }} if args.diagnostic_fg_review else {}),
         **({"reviewed_source_scope": scope_disclosure} if source_scope else {}),
         "input_hashes": generation_input_hashes({
             "normalized_stats": sorted(stats_dir.glob("*.json")),

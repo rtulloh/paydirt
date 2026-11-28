@@ -118,12 +118,28 @@ FITTING_POLICY = "historical_isolated_fumble_exclusions_v1"
 
 
 def fitting_population(
-    game: PfrGame, classified: ClassifiedGame, *, raw_sha256: str,
+    game: PfrGame,
+    classified: ClassifiedGame,
+    *,
+    raw_sha256: str,
+    strict: ClassifiedGame | None = None,
 ) -> tuple[tuple[FumbleEvent, ...], list[dict]]:
-    """Exclude every unresolved fumble uniformly from fitting while retaining its evidence."""
+    """Exclude every unresolved fumble uniformly from fitting while retaining its evidence.
+
+    Args:
+        game: Parsed source game.
+        classified: Classification whose fitting-only exclusions should apply.
+        raw_sha256: Hash of the source HTML used to bind exclusion records.
+        strict: Optional unmodified classification.  When reviewed scope removes
+            an unrelated required field, its conflict check still runs against
+            this strict source so scope cannot hide source conflicts.
+
+    Returns:
+        Fitted fumbles and disclosure records for every omitted unresolved event.
+    """
     from .pfr_event_reconciliation import play_fingerprint
 
-    if classified.source_conflicts:
+    if (strict or classified).source_conflicts:
         raise ValueError("Fitting exclusions cannot suppress source conflicts")
     by_number = {event.play_number: event for event in classified.fumbles}
     plays = {play.number: play for play in game.plays}
@@ -143,6 +159,89 @@ def fitting_population(
             "scope": "fitting_only",
         }
     return tuple(event for event in classified.fumbles if event.play_number not in excluded), list(excluded.values())
+
+
+DIAGNOSTIC_SCOPE = "diagnostic_field_goal_review"
+_DIAGNOSTIC_UNRESOLVED = {"initial_gain", "fumble_gain_projection", "aborted_field_goal_projection"}
+
+
+def diagnostic_fitting_population(
+    game: PfrGame,
+    classified: ClassifiedGame,
+    *,
+    raw_sha256: str,
+) -> tuple[tuple[FumbleEvent, ...], list[dict]]:
+    """Exclude unresolved fumble evidence for an explicitly non-release review pass.
+
+    This path exists so a visual field-goal review can be generated from a season
+    whose unrelated fumble recoveries are unresolved.  It never edits the source
+    ledger and never grants release eligibility: callers must label the output
+    diagnostic and keep strict generation on :func:`fitting_population`.
+
+    Args:
+        game: Parsed source game.
+        classified: Strict classification from ``classify_pfr_game``.
+        raw_sha256: Hash of the source HTML used to bind exclusion records.
+
+    Returns:
+        Fitted fumbles and records for every unresolved event omitted from fitting.
+    """
+    from .pfr_event_reconciliation import play_fingerprint
+
+    plays = {play.number: play for play in game.plays}
+    by_number = {event.play_number: event for event in classified.fumbles}
+    excluded: dict[int, dict] = {}
+    for issue in classified.unsupported_fields:
+        number = issue.get("play_number")
+        if (not isinstance(number, int) or issue.get("field") not in _DIAGNOSTIC_UNRESOLVED
+                or number not in plays):
+            raise ValueError("Diagnostic fumble review supports only unresolved fumble evidence")
+        event = by_number.get(number)
+        if event is None:
+            raise ValueError("Diagnostic fumble review requires a matching fumble event")
+        excluded[number] = {
+            "event_id": f"{game.game_id}:{number}", "team": event.team,
+            "unit": event.unit, "lost": event.lost,
+            "mechanism": str(issue["field"]), "reason": str(issue.get("reason", "unknown")),
+            "raw_game_sha256": raw_sha256, "raw_play_sha256": play_fingerprint(plays[number]),
+            "scope": "diagnostic_fitting_only",
+        }
+    for event in classified.fumbles:
+        if event.lost is None and event.play_number not in excluded:
+            play = plays.get(event.play_number)
+            if play is None:
+                raise ValueError("Diagnostic fumble review requires source play identity")
+            excluded[event.play_number] = {
+                "event_id": f"{game.game_id}:{event.play_number}", "team": event.team,
+                "unit": event.unit, "lost": None,
+                "mechanism": "unknown_recovery", "reason": "Recovery ownership unresolved in source",
+                "raw_game_sha256": raw_sha256, "raw_play_sha256": play_fingerprint(play),
+                "scope": "diagnostic_fitting_only",
+            }
+    return tuple(event for event in classified.fumbles if event.play_number not in excluded), list(excluded.values())
+
+
+def diagnostic_fitting_metadata(
+    full: list[FumbleEvent], fitted: list[FumbleEvent], exclusions: list[dict], season: int,
+) -> dict:
+    """Describe a diagnostic-only fitting population without implying release qualification."""
+    from collections import Counter
+
+    return {
+        "contract_version": 1, "policy": DIAGNOSTIC_SCOPE, "release_certified": False,
+        "season": season, "historical_source_complete": False, "modeled_scope_eligible": False,
+        "interpretation": (
+            "Diagnostic field-goal review only: unresolved fumble evidence is omitted from "
+            "fitting while retained in the source ledger. Not source reproduction or release qualification."
+        ),
+        "full_events": len(full), "fitted_events": len(fitted), "excluded_events": len(exclusions),
+        "full_lost": sum(event.lost is True for event in full),
+        "fitted_lost": sum(event.lost is True for event in fitted),
+        "full_unknown_ownership": sum(event.lost is None for event in full),
+        "fitted_unknown_ownership": sum(event.lost is None for event in fitted),
+        "excluded_by_mechanism": dict(sorted(Counter(record["mechanism"] for record in exclusions).items())),
+        "exclusions": sorted(exclusions, key=lambda record: record["event_id"]),
+    }
 
 
 def fitting_metadata(

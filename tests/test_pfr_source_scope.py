@@ -553,3 +553,69 @@ def test_audit_keeps_exact_reviewed_sack_count_difference_as_finding(tmp_path, d
         assert contract["league"]["counts"]["sacks"] == 0
         assert report["checks"]["historical_source_complete"] is False
         assert any(item["code"] == "reviewed-sack-count-discrepancy" for item in report["findings"])
+
+
+def _unknown_recovery_game():
+    from tests.test_pfr_play_by_play import _game_html, _row
+
+    detail = ('<a href="/players/R/RushRo00.htm">Ron Runner</a> right tackle for 3 yards. '
+              'Ron Runner fumbles')
+    html = _game_html(_row(1, "1", "10", "PHI 20", detail))
+    from paydirt.pfr_play_by_play import parse_pfr_boxscore
+
+    game = parse_pfr_boxscore(html, "synthetic-2026")
+    return game, classify_pfr_game(game, fumble_gain_policy=POLICY_V2)
+
+
+def test_diagnostic_population_excludes_unknown_recovery_without_claiming_truth():
+    from paydirt.historical_fumble_proxy import (
+        diagnostic_fitting_metadata,
+        diagnostic_fitting_population,
+    )
+
+    game, classified = _unknown_recovery_game()
+    assert classified.fumbles[0].lost is None
+    fitted, exclusions = diagnostic_fitting_population(
+        game, classified, raw_sha256="a" * 64
+    )
+    assert fitted == ()
+    assert exclusions and exclusions[0]["scope"] == "diagnostic_fitting_only"
+    assert exclusions[0]["lost"] is None
+    assert exclusions[0]["raw_play_sha256"]
+    disclosure = diagnostic_fitting_metadata(
+        list(classified.fumbles), [], exclusions, 2026
+    )
+    assert disclosure["release_certified"] is False
+    assert disclosure["modeled_scope_eligible"] is False
+    assert disclosure["policy"] == "diagnostic_field_goal_review"
+    assert disclosure["full_unknown_ownership"] == 1
+
+
+def test_diagnostic_population_retains_conflicts_for_manifest_disclosure():
+    from dataclasses import replace
+
+    from paydirt.historical_fumble_proxy import diagnostic_fitting_population
+
+    game, classified = _unknown_recovery_game()
+    conflicts = ({"play_number": 1, "category": "description_without_official_attempt_credit"},)
+    conflicted = replace(classified, source_conflicts=conflicts)
+    _fitted, exclusions = diagnostic_fitting_population(
+        game, conflicted, raw_sha256="a" * 64
+    )
+    assert exclusions
+    # The function never mutates or hides the strict conflict record.
+    assert conflicted.source_conflicts == conflicts
+
+
+def test_strict_calibration_still_rejects_unknown_recovery():
+    from paydirt.chart_generator import TeamSeasonStats
+    from paydirt.pfr_play_by_play import calibrate_stats_from_pbp
+
+    stats = TeamSeasonStats.from_dict({
+        "season": 2026, "team_name": "Foxes", "short_name": "FOX",
+        "offense": {"rushing": {"attempts": 100}, "passing": {"attempts": 100}},
+        "defense": {"rushing": {"attempts": 100}, "passing": {"attempts": 100}},
+    })
+    _game, classified = _unknown_recovery_game()
+    with pytest.raises(ValueError, match="unknown fumble recovery"):
+        calibrate_stats_from_pbp(stats, "PHI", [], list(classified.fumbles))
