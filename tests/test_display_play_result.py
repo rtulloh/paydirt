@@ -780,7 +780,229 @@ class TestCompactFieldGoalDisplay:
 
         output = captured.getvalue()
         assert "FG 47 yards: NO GOOD" in output
-        assert "Needed: 30 yds" in output
+        assert "Needed" not in output
+
+        # The original attempt metadata must still reach the verbose display.
+        ig.COMPACT_MODE = False
+        with patch("sys.stdout", new_callable=StringIO) as verbose:
+            ig.display_play_result(
+                game, outcome, PlayType.FIELD_GOAL, DefenseType.STANDARD,
+                home_chart, offense_was_home=True,
+            )
+        assert "LOS need: 30 yards to the goal line" in verbose.getvalue()
+
+
+class TestFieldGoalMissReason:
+    """Miss wording explains the miss instead of echoing an internal LOS number."""
+
+    @staticmethod
+    def _reason(roll: int, cell: str, need: int):
+        return ig.field_goal_miss_reason(
+            dice_roll=roll, chart_result=cell, distance_to_goal=need
+        )
+
+    def test_ng_reports_a_direction_and_never_a_distance(self) -> None:
+        reason, detail = self._reason(30, "NG", 5)
+        assert reason in {"WIDE LEFT", "WIDE RIGHT", "SHORT"}
+        assert detail == ""
+
+    def test_same_roll_replays_to_the_same_wording(self) -> None:
+        for roll in range(10, 40):
+            first = self._reason(roll, "NG", 5)
+            second = self._reason(roll, "NG", 5)
+            assert first == second
+
+    def test_rolls_produce_both_wide_left_and_wide_right(self) -> None:
+        reasons = {self._reason(roll, "NG", 5)[0] for roll in range(10, 40)}
+        assert {"WIDE LEFT", "WIDE RIGHT"} <= reasons
+
+    def test_numeric_cell_below_the_need_is_short_and_states_the_gap(self) -> None:
+        reason, detail = self._reason(23, "3", 5)
+        assert reason == "SHORT"
+        assert "3" in detail and "5" in detail
+
+    def test_empty_cell_is_treated_as_a_plain_miss(self) -> None:
+        reason, detail = self._reason(12, "", 20)
+        assert reason in {"WIDE LEFT", "WIDE RIGHT", "SHORT"}
+        assert detail == ""
+
+    def test_blocked_and_snap_fumble_cells_are_not_rewritten(self) -> None:
+        for cell in ("BK -7", "F SNAP LOST 0", "F - 7"):
+            reason, detail = self._reason(18, cell, 20)
+            assert reason in {"WIDE LEFT", "WIDE RIGHT", "SHORT"}
+            assert detail == ""
+
+
+class TestFieldGoalMissDisplay:
+    """Both display modes report a reason and drop the unlabelled LOS number."""
+
+    def _miss_outcome(self, cell: str = "NG", roll: int = 30):
+        result = PlayResult(
+            result_type=ResultType.YARDS, yards=0, dice_roll=roll,
+            raw_result=cell, description="Field goal NO GOOD",
+        )
+        outcome = PlayOutcome(
+            play_type=PlayType.FIELD_GOAL, defense_type=DefenseType.STANDARD,
+            result=result, field_goal_made=False, description="Field goal NO GOOD",
+        )
+        outcome._fg_distance_to_goal = 5
+        outcome._fg_statistical_distance = 22
+        return outcome
+
+    def _display(self, outcome, game, chart):
+        ig.display_play_result(
+            game, outcome, PlayType.FIELD_GOAL, DefenseType.STANDARD,
+            chart, offense_was_home=True,
+        )
+
+    def test_compact_miss_names_the_reason_and_hides_the_los_number(self) -> None:
+        from paydirt.game_engine import PaydirtGameEngine
+
+        chart = create_mock_chart("STL '83", "St. Louis Cardinals")
+        game = PaydirtGameEngine(chart, create_mock_chart("TB '83", "Tampa Bay Buccaneers"))
+        ig.COMPACT_MODE = True
+
+        with patch("sys.stdout", new_callable=StringIO) as captured:
+            self._display(self._miss_outcome(), game, chart)
+
+        output = captured.getvalue()
+        assert "FG 22 yards: NO GOOD - " in output
+        assert "Needed" not in output
+        assert 'Roll: 30 → "NG"' in output
+
+    def test_verbose_miss_names_the_reason_and_labels_the_los_need(self) -> None:
+        from paydirt.game_engine import PaydirtGameEngine
+
+        chart = create_mock_chart("STL '83", "St. Louis Cardinals")
+        game = PaydirtGameEngine(chart, create_mock_chart("TB '83", "Tampa Bay Buccaneers"))
+        ig.COMPACT_MODE = False
+
+        with patch("sys.stdout", new_callable=StringIO) as captured:
+            self._display(self._miss_outcome(), game, chart)
+
+        output = captured.getvalue()
+        assert "NO GOOD! " in output
+        assert "LOS need: 5 yards to the goal line" in output
+
+    def test_good_field_goal_is_unchanged(self) -> None:
+        from paydirt.game_engine import PaydirtGameEngine
+
+        chart = create_mock_chart("STL '83", "St. Louis Cardinals")
+        game = PaydirtGameEngine(chart, create_mock_chart("TB '83", "Tampa Bay Buccaneers"))
+        result = PlayResult(
+            result_type=ResultType.YARDS, yards=0, dice_roll=33,
+            raw_result="35", description="Field goal GOOD",
+        )
+        outcome = PlayOutcome(
+            play_type=PlayType.FIELD_GOAL, defense_type=DefenseType.STANDARD,
+            result=result, field_goal_made=True, description="Field goal GOOD",
+        )
+        outcome._fg_distance_to_goal = 5
+        outcome._fg_statistical_distance = 22
+        ig.COMPACT_MODE = True
+
+        with patch("sys.stdout", new_callable=StringIO) as captured:
+            self._display(outcome, game, chart)
+
+        output = captured.getvalue()
+        assert "FG 22 yards: GOOD!" in output
+        assert "NO GOOD" not in output
+
+
+class TestFieldGoalRangeGate:
+    """The 4th-down prompt never offers a kick the chart cannot convert."""
+
+    @staticmethod
+    def _game(ball_position: int, cells: dict[int, str]):
+        from paydirt.game_engine import PaydirtGameEngine
+
+        chart = create_mock_chart("TB '83", "Tampa Bay Buccaneers")
+        chart.special_teams.field_goal = dict(cells)
+        game = PaydirtGameEngine(chart, create_mock_chart("STL '83", "St. Louis Cardinals"))
+        game.state.is_home_possession = True
+        game.state.ball_position = ball_position
+        game.state.down = 4
+        game.state.yards_to_go = 5
+        return game, chart
+
+    def test_in_range_when_chart_reach_covers_the_goal_line(self) -> None:
+        game, _ = self._game(75, {10: "40"})  # own 25 -> need 25
+        assert ig.field_goal_in_range(game) is True
+
+    def test_out_of_range_when_chart_reach_falls_short(self) -> None:
+        game, _ = self._game(72, {10: "40"})  # own 28 -> need 28, reach 40 -> in
+        assert ig.field_goal_in_range(game) is True
+        game.state.ball_position = 20  # own 20 -> need 80
+        assert ig.field_goal_in_range(game) is False
+
+    def test_hope_yards_extends_the_limit_exactly(self) -> None:
+        from paydirt.interactive_game import FIELD_GOAL_HOPE_YARDS
+
+        assert FIELD_GOAL_HOPE_YARDS == 5
+        # reach 40, own 45 -> need 55 = reach + 5, allowed
+        game, _ = self._game(55, {10: "40"})
+        assert ig.field_goal_in_range(game) is True
+        # one yard farther -> need 56 > reach + 5, refused
+        game.state.ball_position = 54
+        assert ig.field_goal_in_range(game) is False
+
+    def test_empty_chart_stays_unrestricted(self) -> None:
+        game, _ = self._game(10, {})
+        assert ig.field_goal_chart_reach(game) == 0
+        assert ig.field_goal_in_range(game) is True
+
+    def test_compact_prompt_hides_out_of_range_field_goal(self) -> None:
+        game, _ = self._game(20, {10: "40"})  # own 20, chart reach 40
+        ig.COMPACT_MODE = True
+        with patch("sys.stdout", new_callable=StringIO) as out:
+            calls = iter(["P"])
+            with patch("builtins.input", lambda *_: next(calls)):
+                ig._get_human_offense_play_compact(game, game.state, False)
+        text = out.getvalue()
+        assert "FG out of range" in text
+        assert "F=FG(" not in text
+
+    def test_compact_prompt_still_offers_an_in_range_kick(self) -> None:
+        game, _ = self._game(80, {10: "40"})  # own 20 from goal -> need 20
+        ig.COMPACT_MODE = True
+        with patch("sys.stdout", new_callable=StringIO) as out:
+            calls = iter(["P"])
+            with patch("builtins.input", lambda *_: next(calls)):
+                ig._get_human_offense_play_compact(game, game.state, False)
+        text = out.getvalue()
+        assert "F=FG(37yd)" in text
+        assert "FG out of range" not in text
+
+    def test_help_menu_matches_the_prompt_rule(self) -> None:
+        # reach 40, own 45 -> need 55 is inside the +5 hope window.
+        game, _ = self._game(55, {10: "40"})
+        ig.COMPACT_MODE = True
+        with patch("sys.stdout", new_callable=StringIO) as out:
+            calls = iter(["?", "P"])
+            with patch("builtins.input", lambda *_: next(calls)):
+                ig._get_human_offense_play_compact(game, game.state, False)
+        text = out.getvalue()
+        assert "[F] FIELD GOAL" in text
+        assert "(Out of range)" not in text
+
+    def test_help_menu_marks_a_kick_beyond_the_hope_window(self) -> None:
+        game, _ = self._game(54, {10: "40"})  # need 56 > reach + 5
+        ig.COMPACT_MODE = True
+        with patch("sys.stdout", new_callable=StringIO) as out:
+            calls = iter(["?", "P"])
+            with patch("builtins.input", lambda *_: next(calls)):
+                ig._get_human_offense_play_compact(game, game.state, False)
+        assert "(Out of range)" in out.getvalue()
+
+    def test_compact_f_is_rejected_when_out_of_range(self) -> None:
+        game, _ = self._game(20, {10: "40"})
+        ig.COMPACT_MODE = True
+        with patch("sys.stdout", new_callable=StringIO) as out:
+            calls = iter(["F", "P"])
+            with patch("builtins.input", lambda *_: next(calls)):
+                play_type, *_ = ig._get_human_offense_play_compact(game, game.state, False)
+        assert play_type is PlayType.PUNT
+        assert "out of range" in out.getvalue()
 
 
 class TestCompactPuntPenaltyTrace:

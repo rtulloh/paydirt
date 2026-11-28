@@ -523,7 +523,10 @@ def _get_human_offense_play_compact(
     z_option = ",Z" if easy_helper else ""
     if state.down == 4:
         fg_dist = fg_distance(state.ball_position)
-        print(f"  *** 4TH DOWN *** P=Punt, F=FG({fg_dist}yd), or go for it (1-9)")
+        if field_goal_in_range(game):
+            print(f"  *** 4TH DOWN *** P=Punt, F=FG({fg_dist}yd), or go for it (1-9)")
+        else:
+            print(f"  *** 4TH DOWN *** P=Punt, or go for it (1-9) - FG out of range ({fg_dist}yd)")
         print(
             f"  OFF: 1-9,Q,H,S,K,P,F | N,T,/{z_option} | ?=help (Default={default_play}/{default_name})"
         )
@@ -537,7 +540,7 @@ def _get_human_offense_play_compact(
 
         # Show full menu on '?'
         if choice == "?":
-            _show_full_offense_menu(state, no_huddle)
+            _show_full_offense_menu(game, no_huddle)
             continue
 
         # Handle Enter for default
@@ -602,6 +605,9 @@ def _get_human_offense_play_compact(
             print("  You called: Punt")
             return PlayType.PUNT, no_huddle, False, False, call_timeout, False
         elif choice_clean == "F":
+            if not field_goal_in_range(game):
+                print("  Field goal is out of range from here - choose another play")
+                continue
             print("  You called: Field Goal")
             return PlayType.FIELD_GOAL, no_huddle, out_of_bounds, in_bounds, call_timeout, False
 
@@ -637,8 +643,38 @@ def _get_human_offense_play_compact(
         print("  Invalid. 1-9,Q,H,S,K,P,F,N,T,W,/ or ? for help")
 
 
-def _show_full_offense_menu(state, no_huddle: bool):
+# A kick may be offered slightly beyond the chart's own reach. The board game
+# lets a coach try a hope kick, and a player can read the chart and decide.
+FIELD_GOAL_HOPE_YARDS = 5
+
+
+def field_goal_chart_reach(game: PaydirtGameEngine) -> int:
+    """Largest yardage in the possession team's Field Goal column (0 if none)."""
+    reach = 0
+    for cell in getattr(game.state.possession_team.special_teams, "field_goal", {}).values():
+        try:
+            reach = max(reach, int(str(cell).strip()))
+        except ValueError:
+            continue
+    return reach
+
+
+def field_goal_in_range(game: PaydirtGameEngine) -> bool:
+    """Whether a kick may be offered from this spot.
+
+    The limit is the chart's own reach plus ``FIELD_GOAL_HOPE_YARDS``, so a
+    coach can attempt a long shot the chart does not strictly support. Charts
+    with no Field Goal rows at all are left unrestricted.
+    """
+    reach = field_goal_chart_reach(game)
+    if reach <= 0:
+        return True
+    return 100 - game.state.ball_position <= reach + FIELD_GOAL_HOPE_YARDS
+
+
+def _show_full_offense_menu(game: PaydirtGameEngine, no_huddle: bool):
     """Display the full offense menu (called from compact mode with '?')."""
+    state = game.state
     print("\n  OFFENSIVE PLAY CALL")
     print("  " + "-" * 40)
 
@@ -646,7 +682,7 @@ def _show_full_offense_menu(state, no_huddle: bool):
         fg_dist = fg_distance(state.ball_position)
         print("\n  *** 4TH DOWN DECISION ***")
         print("    [P] PUNT              - Kick the ball away")
-        if state.ball_position >= 55:
+        if field_goal_in_range(game):
             print(f"    [F] FIELD GOAL        - {fg_dist}-yard attempt")
         else:
             print(f"    [F] Field Goal        - {fg_dist}-yard attempt (Out of range)")
@@ -726,7 +762,7 @@ def get_human_offense_play(
         print("    [P] PUNT              - Kick the ball away")
 
         # Field goal option with distance and recommendation
-        if state.ball_position >= 55:  # Roughly FG range (45 yards or less)
+        if field_goal_in_range(game):
             if fg_dist <= 35:
                 fg_note = "(Good range)"
             elif fg_dist <= 45:
@@ -766,6 +802,9 @@ def get_human_offense_play(
             if choice == "P":
                 return PlayType.PUNT, no_huddle, False, False, False, False
             elif choice == "F":
+                if not field_goal_in_range(game):
+                    print("  Field goal is out of range from here - choose another play")
+                    continue
                 return PlayType.FIELD_GOAL, no_huddle, False, False, False, False
             elif choice == "T":
                 # Call timeout before the play
@@ -1413,6 +1452,38 @@ def _tendency_summary_rows(tracker):
     ]
 
 
+_MISS_DIRECTION_BY_ROLL_REMAINDER = ("WIDE LEFT", "WIDE RIGHT", "WIDE LEFT", "SHORT")
+_MISS_DIRECTION_BY_ROLL_REMAINDER_NO_SHORT = ("WIDE LEFT", "WIDE RIGHT", "WIDE LEFT", "WIDE RIGHT")
+
+
+def field_goal_miss_reason(
+    *, dice_roll: int, chart_result: str, distance_to_goal: int
+) -> tuple[str, str]:
+    """Describe why a field goal missed.
+
+    Returns ``(reason, detail)``. ``reason`` is one of ``WIDE LEFT``,
+    ``WIDE RIGHT`` or ``SHORT``; ``detail`` is an optional extra sentence that is
+    only filled in when the chart cell carries a real yardage shortfall.
+
+    The direction is derived from the resolving dice roll, so replaying the same
+    roll produces the same text and no extra random draws are made.
+    """
+    cell = (chart_result or "").strip().upper()
+    roll = int(dice_roll or 0)
+
+    if cell == "NG" or not cell:
+        return _MISS_DIRECTION_BY_ROLL_REMAINDER[roll % 4], ""
+
+    try:
+        chart_yards = int(cell)
+    except ValueError:
+        return _MISS_DIRECTION_BY_ROLL_REMAINDER[roll % 4], ""
+
+    shortfall = max(0, distance_to_goal - chart_yards)
+    if shortfall <= 0:
+        return _MISS_DIRECTION_BY_ROLL_REMAINDER_NO_SHORT[roll % 4], ""
+    return "SHORT", f"Kick reached {chart_yards}, short of the {distance_to_goal} needed."
+
 def display_play_result(
     game: PaydirtGameEngine,
     outcome,
@@ -1619,9 +1690,16 @@ def display_play_result(
                 print(f"  {outcome.description}")
                 return
             else:
-                print(f"► FG {statistical_distance} yards: NO GOOD")
+                reason, detail = field_goal_miss_reason(
+                    dice_roll=dice_roll,
+                    chart_result=chart_result,
+                    distance_to_goal=distance_to_goal,
+                )
+                print(f"► FG {statistical_distance} yards: NO GOOD - {reason}")
+                if detail:
+                    print(f"  {detail}")
             print(
-                f"  ({format_dice_roll(dice_roll, result=chart_result, style='verbose')} | Needed: {distance_to_goal} yds)"
+                f"  ({format_dice_roll(dice_roll, result=chart_result, style='verbose')})"
             )
             return
 
@@ -1631,7 +1709,7 @@ def display_play_result(
 
         print(f"\n  {kicker} lines up for the {statistical_distance}-yard attempt...")
         print(f"  {format_dice_roll(dice_roll, result=chart_result, style='verbose')}")
-        print(f"  Distance needed: {distance_to_goal} yards to goal line")
+        print(f"  LOS need: {distance_to_goal} yards to the goal line")
 
         if outcome.field_goal_made and not fg_nullified:
             print(f"\n  >>> FIELD GOAL IS GOOD! ({kicker})")
@@ -1643,14 +1721,14 @@ def display_play_result(
             # Penalty accepted, half extended - show the penalty description
             print(f"\n  >> {outcome.description}")
         else:
-            # Miss - show what the kick achieved vs what was needed
-            reached_match = re.search(r"reached (\d+)", outcome.description)
-            if reached_match:
-                reached = int(reached_match.group(1))
-                print(f"\n  >> {kicker} kicks it... NO GOOD! Short!")
-                print(f"  Kick reached {reached} yards, needed {distance_to_goal}")
-            else:
-                print(f"\n  >> {kicker} kicks it... NO GOOD!")
+            reason, detail = field_goal_miss_reason(
+                dice_roll=dice_roll,
+                chart_result=chart_result,
+                distance_to_goal=distance_to_goal,
+            )
+            print(f"\n  >> {kicker} kicks it... NO GOOD! {reason}!")
+            if detail:
+                print(f"  {detail}")
         return
 
     if play_type == PlayType.KICKOFF:
