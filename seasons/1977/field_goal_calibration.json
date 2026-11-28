@@ -1,0 +1,3343 @@
+{
+  "interpretation": "Observed field-goal calibration inputs after PBP distance enrichment. Makes, attempts and blocked kicks are source evidence; generated charts are not certified by this file.",
+  "season": 1977,
+  "seed": 8306,
+  "teams": {
+    "49ers": {
+      "field_goal": {
+        "attempts": 19,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 50,
+        "made": 11,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 24,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 31,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 40,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 43,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 50,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        }
+      ],
+      "team_name": "49ers"
+    },
+    "Bears": {
+      "field_goal": {
+        "attempts": 27,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 47,
+        "made": 14,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 20,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 4,
+          "blocked": 0,
+          "distance": 29,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 39,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 40,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 44,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 53,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 56,
+          "made": 0
+        }
+      ],
+      "team_name": "Bears"
+    },
+    "Bengals": {
+      "field_goal": {
+        "attempts": 27,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 47,
+        "made": 19,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 20,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 23,
+          "made": 2
+        },
+        {
+          "attempts": 4,
+          "blocked": 0,
+          "distance": 24,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 2
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 35,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 57,
+          "made": 0
+        }
+      ],
+      "team_name": "Bengals"
+    },
+    "Bills": {
+      "field_goal": {
+        "attempts": 17,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 45,
+        "made": 9,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 30,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 40,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 45,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        }
+      ],
+      "team_name": "Bills"
+    },
+    "Broncos": {
+      "field_goal": {
+        "attempts": 19,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 48,
+        "made": 13,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 33,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 36,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 1
+        }
+      ],
+      "team_name": "Broncos"
+    },
+    "Browns": {
+      "field_goal": {
+        "attempts": 23,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 44,
+        "made": 17,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 27,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 37,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 41,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        }
+      ],
+      "team_name": "Browns"
+    },
+    "Buccaneers": {
+      "field_goal": {
+        "attempts": 17,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 40,
+        "made": 9,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 18,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 20,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        }
+      ],
+      "team_name": "Buccaneers"
+    },
+    "Cardinals": {
+      "field_goal": {
+        "attempts": 16,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 49,
+        "made": 7,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 47,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 49,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        }
+      ],
+      "team_name": "Cardinals"
+    },
+    "Chargers": {
+      "field_goal": {
+        "attempts": 23,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 47,
+        "made": 17,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 24,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 31,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 46,
+          "made": 2
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        }
+      ],
+      "team_name": "Chargers"
+    },
+    "Chiefs": {
+      "field_goal": {
+        "attempts": 18,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 37,
+        "made": 8,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 22,
+          "made": 2
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 23,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 49,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Chiefs"
+    },
+    "Colts": {
+      "field_goal": {
+        "attempts": 26,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 45,
+        "made": 17,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 31,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 45,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Colts"
+    },
+    "Cowboys": {
+      "field_goal": {
+        "attempts": 29,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 52,
+        "made": 18,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 18,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 20,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 21,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 38,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 44,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 49,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 1
+        }
+      ],
+      "team_name": "Cowboys"
+    },
+    "Dolphins": {
+      "field_goal": {
+        "attempts": 22,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 48,
+        "made": 10,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 41,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 49,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Dolphins"
+    },
+    "Eagles": {
+      "field_goal": {
+        "attempts": 15,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 44,
+        "made": 7,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 47,
+          "made": 0
+        }
+      ],
+      "team_name": "Eagles"
+    },
+    "Falcons": {
+      "field_goal": {
+        "attempts": 30,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 44,
+        "made": 13,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 31,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 40,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 47,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Falcons"
+    },
+    "Giants": {
+      "field_goal": {
+        "attempts": 23,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 51,
+        "made": 14,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 20,
+          "made": 2
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 22,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 53,
+          "made": 0
+        }
+      ],
+      "team_name": "Giants"
+    },
+    "Jets": {
+      "field_goal": {
+        "attempts": 25,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 48,
+        "made": 15,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 25,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Jets"
+    },
+    "Lions": {
+      "field_goal": {
+        "attempts": 19,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 47,
+        "made": 8,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        }
+      ],
+      "team_name": "Lions"
+    },
+    "Oilers": {
+      "field_goal": {
+        "attempts": 25,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 46,
+        "made": 16,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 18,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 5,
+          "blocked": 0,
+          "distance": 27,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 32,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 37,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 46,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Oilers"
+    },
+    "Packers": {
+      "field_goal": {
+        "attempts": 21,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 44,
+        "made": 13,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 19,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 31,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 39,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 44,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 53,
+          "made": 0
+        }
+      ],
+      "team_name": "Packers"
+    },
+    "Patriots": {
+      "field_goal": {
+        "attempts": 21,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 44,
+        "made": 15,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 18,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 24,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 30,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 35,
+          "made": 2
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 36,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 47,
+          "made": 0
+        }
+      ],
+      "team_name": "Patriots"
+    },
+    "Raiders": {
+      "field_goal": {
+        "attempts": 28,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 42,
+        "made": 20,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 20,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 28,
+          "made": 2
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 31,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 34,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 4,
+          "blocked": 0,
+          "distance": 39,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 40,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 42,
+          "made": 3
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        }
+      ],
+      "team_name": "Raiders"
+    },
+    "Rams": {
+      "field_goal": {
+        "attempts": 30,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 45,
+        "made": 18,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 18,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 20,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 24,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 29,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 36,
+          "made": 2
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 40,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 46,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Rams"
+    },
+    "Redskins": {
+      "field_goal": {
+        "attempts": 37,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 54,
+        "made": 21,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 19,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 25,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 35,
+          "made": 2
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 6,
+          "blocked": 0,
+          "distance": 40,
+          "made": 3
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 1
+        },
+        {
+          "attempts": 4,
+          "blocked": 0,
+          "distance": 45,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 46,
+          "made": 1
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 47,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 48,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 49,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 51,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 53,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 54,
+          "made": 1
+        }
+      ],
+      "team_name": "Redskins"
+    },
+    "Saints": {
+      "field_goal": {
+        "attempts": 12,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 31,
+        "made": 5,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 23,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 31,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 44,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Saints"
+    },
+    "Seahawks": {
+      "field_goal": {
+        "attempts": 18,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 51,
+        "made": 9,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 19,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 20,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 21,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 27,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 33,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 43,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 50,
+          "made": 0
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 51,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 52,
+          "made": 0
+        }
+      ],
+      "team_name": "Seahawks"
+    },
+    "Steelers": {
+      "field_goal": {
+        "attempts": 14,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 49,
+        "made": 9,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 22,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 27,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 32,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 37,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 40,
+          "made": 0
+        },
+        {
+          "attempts": 3,
+          "blocked": 0,
+          "distance": 43,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 47,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 49,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 51,
+          "made": 0
+        }
+      ],
+      "team_name": "Steelers"
+    },
+    "Vikings": {
+      "field_goal": {
+        "attempts": 17,
+        "blocked": 0,
+        "completions": 0,
+        "fumbles": 0,
+        "fumbles_lost": 0,
+        "interceptions": 0,
+        "long": 42,
+        "made": 8,
+        "out_of_bounds": 0,
+        "retained_fumble_incompletions": 0,
+        "sack_yards": 0,
+        "sacks": 0,
+        "touchdowns": 0,
+        "yards": 0
+      },
+      "field_goal_by_distance": [
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 21,
+          "made": 2
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 26,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 27,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 28,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 29,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 30,
+          "made": 1
+        },
+        {
+          "attempts": 2,
+          "blocked": 0,
+          "distance": 31,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 35,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 36,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 38,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 41,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 42,
+          "made": 1
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 43,
+          "made": 0
+        },
+        {
+          "attempts": 1,
+          "blocked": 0,
+          "distance": 45,
+          "made": 0
+        }
+      ],
+      "team_name": "Vikings"
+    }
+  }
+}
