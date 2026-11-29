@@ -50,6 +50,11 @@ FOURTH_DOWN_NEXT_SNAP_SECONDS = 5.0
 # governs, because there a punt can still buy meaningful field position.
 END_OF_HALF_KICK_SECONDS = FOURTH_DOWN_NEXT_SNAP_SECONDS + 10.0
 END_OF_HALF_RED_ZONE = 70
+# On fourth down inside the opponent's 30, a punt in the final minute cannot
+# buy field position the receiving team can use before the half ends. Kick if
+# the chart supports it; otherwise the extra down is worth more than the punt.
+# Earlier downs are excluded: the offense still has snaps to advance the ball.
+END_OF_HALF_PUNT_FORBIDDEN_SECONDS = 60.0
 
 # A defensive timeout stops the clock but cannot shorten the opponent's current
 # possession. For a multi-score comeback, budget a bounded scoring drive for
@@ -388,20 +393,32 @@ class ComputerAI:
         # Outside it the ordinary fourth-down bands would punt from inside the
         # opponent's 30 with seconds left, which forfeits a scoring chance for
         # field position the expiring half cannot use.
-        if quarter in [2, 4] and time_left <= END_OF_HALF_KICK_SECONDS / 60:
+        if quarter in [2, 4]:
+            final_snap_window = time_left <= END_OF_HALF_KICK_SECONDS / 60
             fg_helps = (quarter == 2) or (score_diff >= -3)  # Q2 always; Q4 only if FG ties/wins
-            if (self._field_goal_probability(game, 100 - field_pos)
-                    >= FG_LAST_SECONDS_PROBABILITY and fg_helps):
-                self.last_mode = "End-of-Half FG"
-                use_no_huddle = True
-                return (PlayType.FIELD_GOAL, use_oob, use_no_huddle, False, 0, False)
-            if fg_helps and field_pos >= END_OF_HALF_RED_ZONE:
-                # The chart says this kick is not worth taking, so attempt the
-                # touchdown instead. A punt would trade the period's only
-                # scoring chance for field position that expires with it.
-                self.last_mode = "End-of-Half 4th Down"
-                go_play, _, _ = self._go_for_it_play(ytg)
-                return (go_play, use_oob, True, False, 0, False)
+            # Inside the opponent's 30, a punt in the final minute of a half
+            # cannot buy field position the receiving team can use before the
+            # period ends. This is a fourth-down rule: on earlier downs the
+            # offense still has a snap to work with.
+            no_punt_zone = (
+                quarter in [2, 4]
+                and down == 4
+                and time_left <= END_OF_HALF_PUNT_FORBIDDEN_SECONDS / 60
+                and field_pos >= END_OF_HALF_RED_ZONE
+            )
+            if (final_snap_window or no_punt_zone) and fg_helps:
+                if (self._field_goal_probability(game, 100 - field_pos)
+                        >= FG_LAST_SECONDS_PROBABILITY):
+                    self.last_mode = "End-of-Half FG"
+                    use_no_huddle = True
+                    return (PlayType.FIELD_GOAL, use_oob, use_no_huddle, False, 0, False)
+                if no_punt_zone or field_pos >= END_OF_HALF_RED_ZONE:
+                    # The chart says this kick is not worth taking, so attempt
+                    # the touchdown instead. A punt would trade the period's
+                    # only scoring chance for field position that expires.
+                    self.last_mode = "End-of-Half 4th Down"
+                    go_play, _, _ = self._go_for_it_play(ytg)
+                    return (go_play, use_oob, True, False, 0, False)
 
         # Last-chance touchdown attempts also take priority over fourth-down
         # conversion plays, which may gain yards without reaching the end zone.

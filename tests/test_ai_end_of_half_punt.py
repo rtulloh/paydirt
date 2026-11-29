@@ -16,7 +16,7 @@ import pytest
 
 from paydirt.chart_loader import SpecialTeamsChart
 from paydirt.computer_ai import ComputerAI
-from paydirt.play_resolver import PlayType, field_goal_make_probability
+from paydirt.play_resolver import CHART_PLAY_TYPES, PlayType, field_goal_make_probability
 from tests.game_fixtures import make_sample_game
 
 
@@ -125,6 +125,71 @@ def test_end_of_half_does_not_punt_inside_the_opponent_thirty(opponent_yard_line
         ball_position=100 - opponent_yard_line,
     )
     assert _call(game, ai) == PlayType.FIELD_GOAL
+
+
+def test_q2_forty_nine_seconds_does_not_punt_from_the_opponent_twenty_four():
+    """AI-040 play-test: Q2 0:49, 4th & 13 at the opponent's 24 must not punt.
+
+    Forty-nine seconds leaves room for a snap and a kick, so the old
+    fifteen-second special case did not cover this state and it fell through to
+    ordinary fourth-down punting.
+    """
+    game, ai = _situation(
+        quarter=2, seconds=49, lead=-21,
+        distance=13, ball_position=76,
+    )
+    assert _call(game, ai) == PlayType.FIELD_GOAL
+
+
+def test_q4_forty_nine_seconds_does_not_punt_from_the_opponent_twenty_four():
+    """The same dominated punt exists in Q4 with the score tied."""
+    game, ai = _situation(
+        quarter=4, seconds=49, lead=0,
+        distance=13, ball_position=76,
+    )
+    assert _call(game, ai) == PlayType.FIELD_GOAL
+
+
+def test_q4_trailing_by_seven_converts_instead_of_punting():
+    """Needing a touchdown, the offense goes for it rather than punting."""
+    game, ai = _situation(
+        quarter=4, seconds=49, lead=-7,
+        distance=13, ball_position=76,
+    )
+    assert _call(game, ai) not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+
+
+def test_q2_forty_nine_seconds_goes_for_it_when_the_chart_cannot_kick():
+    """With no credible kick the same state converts instead of punting."""
+    game, ai = _situation(
+        quarter=2, seconds=49, lead=-21,
+        distance=13, ball_position=76,
+    )
+    game.state.possession_team.special_teams = SpecialTeamsChart(field_goal={})
+    play = _call(game, ai)
+    assert play not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+    assert play in CHART_PLAY_TYPES
+
+
+def test_no_punt_zone_needs_fourth_down():
+    """Inside a minute but before fourth down the offense keeps its normal call."""
+    game, ai = _situation(
+        quarter=2, seconds=49, lead=-21,
+        down=1, distance=13, ball_position=76,
+    )
+    assert _call(game, ai) not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+
+
+def test_punt_allowed_outside_the_opponent_thirty_under_a_minute():
+    """Past the 30, a Q2 punt with 0:49 still buys usable field position."""
+    game, ai = _situation(
+        quarter=2, seconds=49, lead=-21,
+        distance=13, ball_position=100 - 35,
+    )
+    game.state.possession_team.special_teams = SpecialTeamsChart(
+        field_goal={roll: "30" for roll in range(35, 40)}
+    )
+    assert _call(game, ai) == PlayType.PUNT
 
 
 def test_punt_remains_available_outside_the_opponent_thirty():
