@@ -169,7 +169,7 @@ def test_output_asset_symlink_is_rejected(source: Path, tmp_path: Path) -> None:
 def test_public_allowlist_contains_exact_released_seasons() -> None:
     module = builder()
     assert {year: len(teams) for year, teams in module.PUBLIC_SEASONS.items()} == {
-        "1977": 28, "1983": 28, "2024": 32, "2026": 2,
+        "1977": 28, "1983": 28, "2024": 32, "2025": 32, "2026": 2,
     }
     expected = set()
     for year, teams in module.PUBLIC_SEASONS.items():
@@ -184,12 +184,22 @@ def test_public_allowlist_contains_exact_released_seasons() -> None:
         "seasons/1983/ATTRIBUTION.md", "seasons/1983/generation-manifest.json",
         "seasons/1983/chart-audit.json", "seasons/2024/ATTRIBUTION.md",
         "seasons/2024/generation-manifest.json", "seasons/2024/chart-audit.json",
-        "seasons/2026/ai_behavior.yaml",
+        "seasons/2025/ATTRIBUTION.md", "seasons/2025/generation-manifest.json",
+        "seasons/2025/chart-audit.json", "seasons/2026/ai_behavior.yaml",
     })
     assert {name for name in module.PUBLIC_FILES if name.startswith("seasons/")} == expected
     assert len(module.PUBLIC_FILES) == len(set(module.PUBLIC_FILES))
     assert "paydirt-web/backend/http_adapter.py" not in module.PUBLIC_FILES
     assert all(not name.startswith((".ai-audits/", "private-data/")) for name in module.PUBLIC_FILES)
+
+
+def test_generated_2025_season_ships_playable_calendar() -> None:
+    """The browser bundle publishes 2025 charts and its season-desk calendar."""
+    module = builder()
+    assert "seasons/2025/chart-audit.json" in module.PUBLIC_FILES
+    assert "seasons/2025/generation-manifest.json" in module.PUBLIC_FILES
+    assert "seasons/2025/ATTRIBUTION.md" in module.PUBLIC_FILES
+    assert "config/season-schedules/2025.json" in module.PUBLIC_FILES
 
 
 def test_cli_builds_default_output(source: Path, capsys: pytest.CaptureFixture) -> None:

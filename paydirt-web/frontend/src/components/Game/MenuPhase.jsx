@@ -60,7 +60,7 @@ const MenuPhase = ({ onNewGame, onOpenGuide, onOpenSeasons, onOpenSaves }) => {
         <p className="text-gray-400 text-xl mb-12">
           Classic Football Board Game
         </p>
-        {browserMode && <p className="text-gray-400 mb-6">Public seasons: 1977, 1983, 2024 and 2026 sample teams</p>}
+        {browserMode && <p className="text-gray-400 mb-6">Public seasons: 1977, 1983, 2024, 2025 and 2026 sample teams</p>}
         <div className="space-y-4 flex flex-col items-center">
           {onOpenSeasons && <button onClick={onOpenSeasons} className="w-64 px-8 py-4 bg-amber-500 text-gray-950 rounded-lg font-bold hover:bg-amber-400 text-xl">SEASONS</button>}
           {onOpenSaves && <button onClick={onOpenSaves} className="w-64 px-8 py-4 bg-green-700 text-white rounded-lg font-bold hover:bg-green-600 text-xl">SAVED GAMES</button>}

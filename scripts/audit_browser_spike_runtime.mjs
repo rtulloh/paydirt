@@ -137,7 +137,7 @@ try {
   assert.equal(manifest.version, 1);
   assert.equal(manifest.scope, 'public-released-seasons');
   assert.deepEqual(Object.fromEntries(Object.entries(manifest.seasons).map(([year, teams]) => [year, teams.length])), {
-    '1977': 28, '1983': 28, '2024': 32, '2026': 2,
+    '1977': 28, '1983': 28, '2024': 32, '2025': 32, '2026': 2,
   });
   assert.equal(manifest.files.length, 1);
   assert.equal(manifest.files[0].url, 'python.zip');

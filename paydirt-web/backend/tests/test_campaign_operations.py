@@ -81,6 +81,17 @@ def test_unknown_template_never_generates_substitute_calendar():
         ops.load_template("not-a-year", SimpleNamespace())
 
 
+def test_generated_2025_template_is_offered_with_its_full_calendar():
+    """2025 ships a complete generated calendar, so it joins the templates."""
+    registry = OperationRegistry()
+    ops.register_campaign_operations(registry, routes)
+    templates = run(handler(routes, "/api/campaign/templates")())
+    offered = {template["season"]: template for template in templates["templates"]}
+    assert set(offered) == {"1983", "2024", "2025"}
+    assert offered["2025"]["teams"] == 32
+    assert offered["2025"]["weeks"] == 18
+
+
 def test_final_result_comes_only_from_linked_engine():
     @dataclass
     class Box:

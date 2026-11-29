@@ -26,7 +26,7 @@ test.afterEach(async ({ page }, testInfo) => {
 })
 
 // Observe genuine worker replies. All game-changing actions remain rendered UI clicks.
-for (const year of ['2026', '1977', '1983', '2024']) {
+for (const year of ['2026', '1977', '1983', '2024', '2025']) {
 test(`static ${year} build completes home and away games without an HTTP backend`, async ({ page, context }, testInfo) => {
   const errors = []
   const apiRequests = []
@@ -58,12 +58,12 @@ test(`static ${year} build completes home and away games without an HTTP backend
   const state = () => page.evaluate(() => window.__engineObserver.state)
   await page.goto('./')
   await expect(page.getByRole('button', { name: 'NEW GAME', exact: true })).toBeVisible({ timeout: 120_000 })
-  await expect(page.getByText(/Browser edition · Public seasons: 1977, 1983, 2024 and 2026 sample teams\./)).toBeVisible()
+  await expect(page.getByText(/Browser edition · Public seasons: 1977, 1983, 2024, 2025 and 2026 sample teams\./)).toBeVisible()
   const manifestResponse = await page.request.get(new URL('browser/manifest.json', page.url()).href)
   expect(manifestResponse.ok()).toBe(true)
   const manifest = await manifestResponse.json()
   const expectedTeams = manifest.seasons[year]
-  expect(expectedTeams.length).toBe(year === '2026' ? 2 : year === '2024' ? 32 : 28)
+  expect(expectedTeams.length).toBe(year === '2026' ? 2 : year === '1983' || year === '1977' ? 28 : 32)
   const ids = []
   for (const home of [true, false]) {
     await page.getByRole('button', { name: 'NEW GAME', exact: true }).click()

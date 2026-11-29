@@ -10,6 +10,24 @@ npm run test:e2e
 ```
 
 On Linux, use `npx playwright install --with-deps chromium`.
+
+`npx playwright install chromium` can exit successfully without installing a
+usable browser: the download is written under `~/Library/Caches/ms-playwright`
+on macOS and `~/.cache/ms-playwright` on Linux, and a blocked or stale build URL
+leaves a partial directory behind. The runner then fails with
+`Executable doesn't exist at ...chrome-headless-shell`. Check the exit status and
+the target directory, and point the runner at a cache that already holds the
+revision in `node_modules/playwright-core/browsers.json` when the download host
+is unavailable:
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" npm run test:e2e
+```
+
+A runner and browser cache from different Playwright releases do not match: the
+requested revision appears in that `browsers.json`, and an older or newer cached
+revision fails with the same missing-executable error. Keep the `@playwright/test`
+version in `package.json` and the cached revision in step when using this override.
 The defaults are backend **8000** and frontend **5173**. If either is occupied,
 choose free isolated ports instead of stopping an installed application:
 

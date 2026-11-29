@@ -11,8 +11,8 @@ is covered in the [web development guide](../paydirt-web/README.md).
 
 [Play the browser edition](https://rtulloh.github.io/paydirt/) using the
 same game screen and Python engine, with no installed Paydirt application or
-local game server. Choose from **1977 (28 teams), 1983 (28), 2024 (32)** and the
-fictional **2026 sample (2)**. The generated historical charts and disclosed
+local game server. Choose from **1977 (28 teams), 1983 (28), 2024 (32), 2025 (32)**
+and the fictional **2026 sample (2)**. The generated historical charts and disclosed
 accuracy notes remain included.
 
 Wait for **Loading the Python game engine…** to finish, then choose **NEW GAME**.
@@ -52,8 +52,8 @@ separate choice, and the CPU coaches the other side. **⇄** swaps both complete
 selections; if the two cards share a season, the picker offers the matching team
 edition automatically. Exhibitions use the **HOME** card's season rules; custom
 campaigns use their selected fixed rules year. Larger catalogs search by name, with an
-option to search all seasons. Published builds include generated 1977, 1983 and 2024
-teams plus the fictional 2026 Thunderhawks and Ironclads. Additional teams require
+option to search all seasons. Published builds include generated 1977, 1983, 2024 and
+2025 teams plus the fictional 2026 Thunderhawks and Ironclads. Additional teams require
 locally installed charts in the desktop or source application.
 
 End-zone interception returns are a game-time decision only. There is no pre-game

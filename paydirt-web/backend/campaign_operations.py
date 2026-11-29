@@ -118,9 +118,12 @@ def _catalog(context: Any, participant: dict) -> tuple[Path, Path]:
     return directory, team
 
 
+TEMPLATE_SEASONS = ("1983", "2024", "2025")
+
+
 def load_template(year: str, context: Any) -> dict:
     """Load only explicitly supported complete historical calendars."""
-    if year not in {"1983", "2024"}:
+    if year not in TEMPLATE_SEASONS:
         raise OperationError(404, "Unknown historical template")
     # The path is fixed by the supported catalog, never supplied by an import.
     path = Path(__file__).resolve().parents[2] / "config" / "season-schedules" / f"{year}.json"
@@ -372,7 +375,7 @@ def register_campaign_operations(registry: OperationRegistry, context: Any) -> N
     @registry.get("/api/campaign/templates")
     async def templates() -> dict:
         available = []
-        for year in ("1983", "2024"):
+        for year in TEMPLATE_SEASONS:
             try:
                 loaded = load_template(year, context)
                 available.append({"season": year, "teams": len(loaded["participants"]),

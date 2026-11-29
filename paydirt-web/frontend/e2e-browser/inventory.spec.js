@@ -1,7 +1,7 @@
 import { test, expect } from '../e2e/browser-fixture.js'
 
 // These are browser integration checks against the published bundle, not unit fixtures.
-const counts = { '1977': 28, '1983': 28, '2024': 32, '2026': 2 }
+const counts = { '1977': 28, '1983': 28, '2024': 32, '2025': 32, '2026': 2 }
 
 test('bundled inventory initializes every public team and renders its loaded charts', async ({ page, context }, testInfo) => {
   const apiRequests = []
@@ -48,7 +48,7 @@ test('bundled inventory initializes every public team and renders its loaded cha
     expect(response.status, method + ' ' + path + ': ' + JSON.stringify(response.body)).toBe(200)
     return response.body
   }
-  expect((await dispatch('GET', '/api/seasons')).seasons).toEqual(['2026', '2024', '1983', '1977'])
+  expect((await dispatch('GET', '/api/seasons')).seasons).toEqual(['2026', '2025', '2024', '1983', '1977'])
   const receipt = []
   for (const [year, count] of Object.entries(counts)) {
     const teams = (await dispatch('GET', '/api/teams/' + year)).teams
@@ -83,7 +83,7 @@ test('bundled inventory initializes every public team and renders its loaded cha
       expect(await dispatch('GET', '/api/game/state/' + game.game_id)).toEqual(before)
     }
   }
-  expect(receipt).toHaveLength(90)
+  expect(receipt).toHaveLength(Object.values(counts).reduce((total, teams) => total + teams, 0))
   expect(apiRequests).toEqual([])
   expect(errors).toEqual([])
   await testInfo.attach('complete-public-team-inventory', { body: JSON.stringify({ archive: manifest.files[0].sha256, teams: receipt }), contentType: 'application/json' })

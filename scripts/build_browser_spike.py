@@ -42,6 +42,15 @@ PUBLIC_SEASONS = {
         "Ravens", "Saints", "Seahawks", "Steelers", "Texans",
         "Titans", "Vikings",
     ),
+    "2025": (
+        "49ers", "Bears", "Bengals", "Bills", "Broncos",
+        "Browns", "Buccaneers", "Cardinals", "Chargers", "Chiefs",
+        "Colts", "Commanders", "Cowboys", "Dolphins", "Eagles",
+        "Falcons", "Giants", "Jaguars", "Jets", "Lions",
+        "Packers", "Panthers", "Patriots", "Raiders", "Rams",
+        "Ravens", "Saints", "Seahawks", "Steelers", "Texans",
+        "Titans", "Vikings",
+    ),
     "2026": (
         "Ironclads", "Thunderhawks",
     ),
@@ -56,6 +65,9 @@ SEASON_DOCUMENTS = (
     'seasons/2024/ATTRIBUTION.md',
     'seasons/2024/chart-audit.json',
     'seasons/2024/generation-manifest.json',
+    'seasons/2025/ATTRIBUTION.md',
+    'seasons/2025/chart-audit.json',
+    'seasons/2025/generation-manifest.json',
     "seasons/2026/ai_behavior.yaml",
 )
 
@@ -90,6 +102,7 @@ PUBLIC_FILES = (
     "paydirt-web/backend/native_library_operations.py",
     "config/season-schedules/1983.json",
     "config/season-schedules/2024.json",
+    "config/season-schedules/2025.json",
     "paydirt-web/backend/operations.py",
     "paydirt-web/backend/routes.py",
     "paydirt-web/backend/chart_viewer.py",
