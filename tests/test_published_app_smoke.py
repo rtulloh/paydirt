@@ -418,8 +418,8 @@ def test_reviewed_season_release_112_preserves_complete_season_profile() -> None
 
 
 @pytest.mark.parametrize("browser_error", [False, True])
-def test_packaged_ui_uses_api_seasons_and_selects_sample_teams(monkeypatch, tmp_path, browser_error):
-    """The driver reads the packaged API, then starts the sample game in the rendered UI."""
+def test_packaged_ui_waits_for_catalog_and_selects_combobox_teams(monkeypatch, tmp_path, browser_error):
+    """The driver waits for the catalog, then selects teams through the combobox."""
     import sys
     from types import SimpleNamespace
 
@@ -427,7 +427,10 @@ def test_packaged_ui_uses_api_seasons_and_selects_sample_teams(monkeypatch, tmp_
     expected = {"1977": 28, "1983": 28, "2024": 32, "2026": 2}
     sample = [{"id": "Ironclads", "name": "Harbor Bay Ironclads"},
               {"id": "Thunderhawks", "name": "Metro City Thunderhawks"}]
-    state = {"selected": [], "screenshot": False, "closed": False, "started": False}
+    state = {
+        "selected": [], "screenshot": False, "closed": False, "started": False,
+        "rendered": False, "open_side": None, "query": None,
+    }
     callbacks = {}
 
     class Control:
@@ -435,26 +438,49 @@ def test_packaged_ui_uses_api_seasons_and_selects_sample_teams(monkeypatch, tmp_
             self.name = name
 
         def count(self):
+            if self.name.startswith("option[value="):
+                return 1 if state["rendered"] else 0
             return 1
 
-        def select_option(self, value):
-            if self.name == "home-select":
-                assert value == "2026/Ironclads"
-                state["selected"].append("Ironclads")
-            elif self.name == "away-select":
-                assert value == "2026/Thunderhawks"
-                state["selected"].append("Thunderhawks")
-            else:
-                assert value == "2026"
-
-        def click(self):
-            if self.name == "START GAME":
-                assert len(state["selected"]) == 2
-                state["started"] = True
-
         def wait_for(self):
+            if self.name == "home-season":
+                state["rendered"] = True
+                return
             assert self.name == "coin-toss"
             assert state["started"]
+
+        def select_option(self, value):
+            assert self.name in {"home-season", "away-season"}
+            assert state["rendered"]
+            assert value == "2026"
+
+        def evaluate(self, expression):
+            assert "tagName" in expression
+            assert self.name in {"home-select", "away-select"}
+            return "input"
+
+        def click(self):
+            if self.name == "NEW GAME":
+                return
+            if self.name in {"home-select", "away-select"}:
+                assert state["rendered"]
+                state["open_side"] = self.name.split("-", 1)[0]
+                return
+            if self.name == "START GAME":
+                assert state["selected"] == ["Ironclads", "Thunderhawks"]
+                state["started"] = True
+
+        def fill(self, value):
+            assert state["open_side"] in {"home", "away"}
+            state["query"] = value
+
+    class OptionControl(Control):
+        def click(self):
+            assert state["open_side"] in {"home", "away"}
+            matches = [team for team in sample if f"{team['name']} 2026" == self.name]
+            assert matches and matches[0]["name"] == state["query"]
+            state["selected"].append(matches[0]["id"])
+            state["open_side"] = None
 
     class Page:
         def on(self, event, callback):
@@ -465,6 +491,8 @@ def test_packaged_ui_uses_api_seasons_and_selects_sample_teams(monkeypatch, tmp_
                 callbacks["pageerror"]("synthetic render failure")
 
         def get_by_role(self, role, *, name=None, exact=False):
+            if role == "option":
+                return OptionControl(name)
             return Control(name)
 
         def get_by_test_id(self, name):

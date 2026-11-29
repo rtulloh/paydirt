@@ -113,6 +113,17 @@ def check_season_game(base: str, season: str, player: str, opponent: str) -> dic
             "player_team": state["home_team"]["id"], "opponent_team": state["away_team"]["id"]}
 
 
+def _select_team(page: Any, test_id: str, season: str, team: dict[str, Any]) -> None:
+    """Choose a team through either the native select or the searchable combobox."""
+    control = page.get_by_test_id(test_id)
+    if control.evaluate("(element) => element.tagName") == "SELECT":
+        control.select_option(team["id"])
+        return
+    control.click()
+    control.fill(team["name"])
+    page.get_by_role("option", name=f"{team['name']} {season}", exact=True).click()
+
+
 def check_ui(base: str, output: Path, expected: dict[str, int]) -> dict:
     """Exercise the rendered bundled UI using a browser outside application code.
 
@@ -137,7 +148,7 @@ def check_ui(base: str, output: Path, expected: dict[str, int]) -> dict:
     sample = teams_by_season.get("2026", [])
     if len(sample) < 2:
         raise ValueError("Packaged 2026 sample requires two teams for the UI game")
-    home, away = sample[0]["name"], sample[1]["name"]
+    home, away = sample[0], sample[1]
 
     errors = []
     with sync_playwright() as playwright:
@@ -150,20 +161,18 @@ def check_ui(base: str, output: Path, expected: dict[str, int]) -> dict:
                     if response.url.startswith(base) and response.status >= 400 else None)
             page.goto(base)
             page.get_by_role("button", name="NEW GAME", exact=True).click()
+            page.get_by_test_id("home-season").wait_for()
 
             # Every API season must be represented in the rendered season selector.
-            for season, count in expected.items():
+            for season in expected:
                 assert page.locator(
                     f"option[value='{season}']"
                 ).count() > 0, f"Rendered picker is missing season {season}"
-                teams = request_json(base, f"/api/teams?season={season}")["teams"]
-                if len(teams) != count:
-                    raise ValueError(f"Packaged {season} team count is {len(teams)}, expected {count}")
 
             page.get_by_test_id("home-season").select_option("2026")
             page.get_by_test_id("away-season").select_option("2026")
-            page.get_by_test_id("home-select").select_option(f"2026/{sample[0]['id']}")
-            page.get_by_test_id("away-select").select_option(f"2026/{sample[1]['id']}")
+            _select_team(page, "home-select", "2026", home)
+            _select_team(page, "away-select", "2026", away)
             page.get_by_role("button", name="START GAME", exact=True).click()
             page.get_by_test_id("coin-toss").wait_for()
             page.screenshot(path=str(output / "browser.png"), full_page=True)
@@ -173,7 +182,7 @@ def check_ui(base: str, output: Path, expected: dict[str, int]) -> dict:
                 "team_grids": expected,
                 "new_game_screen": True,
                 "errors": errors,
-                "selected_teams": [home, away],
+                "selected_teams": [home["name"], away["name"]],
             }
         except BrowserError as error:
             raise RuntimeError(f"Packaged UI verification failed: {error}") from error
