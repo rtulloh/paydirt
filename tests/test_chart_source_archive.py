@@ -242,4 +242,5 @@ def test_quality_workflows_validate_public_charts_without_private_hosting(workfl
         {"directory": "1977", "season": 1977, "teams": 28},
         {"directory": "1983", "season": 1983, "teams": 28},
         {"directory": "2024", "season": 2024, "teams": 32},
+        {"directory": "2025", "season": 2025, "teams": 32},
     ]
