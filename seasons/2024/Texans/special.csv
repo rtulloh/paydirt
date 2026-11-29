@@ -1,5 +1,5 @@
 #,Kickoff,Kickoff Return,Punt,Punt Return,Int. Return,Field Goal,Extra Point
-10,65,OFF 10,32*,OFF 7,10,6,
+10,65,OFF 10,32*,OFF 5,10,6,
 11,DEF 5,OFF 10,52*,DEF 10,0,7,
 12,65,DEF 15,41*,36*,45,9,
 13,64,DEF 15,47*,10*,2,36,
@@ -28,4 +28,4 @@
 36,65,31,62,8,28,42,
 37,61,12,58,10,45,42,
 38,65,31,38*,OFF 10,0,41,
-39,62,OFF 10,BK -5,OFF 7,65,9,
+39,62,OFF 10,BK -5,OFF 5,65,9,
