@@ -16,8 +16,8 @@ describe('TeamSelectPhase', () => {
       json: () => Promise.resolve({
         seasons: ['2026'],
         teams: [
-          { id: 'Thunderhawks', name: 'Metro City Thunderhawks', short_name: 'MCT', team_color: '#0066CC' },
-          { id: 'Ironclads', name: 'Harbor Bay Ironclads', short_name: 'HBI', team_color: '#8B4513' },
+          { id: 'alpha', name: 'Synthetic Alpha', short_name: 'ALP', team_color: '#0066CC' },
+          { id: 'beta', name: 'Synthetic Beta', short_name: 'BET', team_color: '#8B4513' },
         ]
       })
     })

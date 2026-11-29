@@ -16,8 +16,8 @@ vi.mock('../../store/gameStore', () => ({
 }))
 
 const teams = [
-  { id: 'Thunderhawks', name: 'Metro City Thunderhawks', short_name: 'MCT' },
-  { id: 'Ironclads', name: 'Harbor Bay Ironclads', short_name: 'HBI' },
+  { id: 'alpha', name: 'Synthetic Alpha', short_name: 'ALP' },
+  { id: 'beta', name: 'Synthetic Beta', short_name: 'BET' },
 ]
 
 describe('Team selection interception return preferences', () => {
@@ -36,8 +36,7 @@ describe('Team selection interception return preferences', () => {
 
   async function selectTeams() {
     render(<TeamSelectPhase onTeamSelected={vi.fn()} onBackToMenu={vi.fn()} />)
-    fireEvent.click(await screen.findByRole('button', { name: /Metro City Thunderhawks/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Harbor Bay Ironclads/ }))
+    await screen.findByTestId('home-select')
   }
 
   async function submittedRequest() {
@@ -53,8 +52,8 @@ describe('Team selection interception return preferences', () => {
     await selectTeams()
     fireEvent.click(screen.getByRole('button', { name: 'hard' }))
     expect(await submittedRequest()).toMatchObject({
-      player_team: 'Thunderhawks',
-      opponent_team: 'Ironclads',
+      player_team: '2026/alpha',
+      opponent_team: '2026/beta',
       season: '2026',
       difficulty: 'hard',
       play_as_home: true,
