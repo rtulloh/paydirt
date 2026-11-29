@@ -598,6 +598,81 @@ def test_kickoff_oob_penalty_uses_the_illegal_kick_procedure() -> None:
     assert [(p.chart,p.result) for p in season.plays] == [('kickoff','OB')]
 
 
+def _penalty_rows(detail: str, number: int = 1) -> str:
+    """Pair a real play with its enforcement so the offense is attributable."""
+    snap = _row(
+        number, "2", "8", "PHI 30",
+        '<a href="/players/P/PassPh00.htm">Phil Passer</a> pass incomplete '
+        'intended for Ron Runner (no play)',
+    )
+    return snap + _row(number + 1, "2", "8", "PHI 30", detail)
+
+
+NOMINAL_PENALTY_CELLS = {
+    "OFF 5", "OFF 10", "OFF 15",
+    "DEF 5", "DEF 10", "DEF 15",
+    "DEF 5X", "DEF 10X", "DEF 15X",
+}
+
+
+@pytest.mark.parametrize(
+    ("penalty", "offender", "observed", "expected"),
+    [
+        # Illegal Block is a 5-yard defensive foul / 10-yard offensive foul,
+        # never the distance the official happened to march off.
+        ("Illegal Block", "SFO", 7, "DEF 5"),
+        ("Illegal Block", "SFO", 9, "DEF 5"),
+        ("Illegal Block", "PHI", 7, "OFF 10"),
+        ("Illegal Block", "PHI", 9, "OFF 10"),
+        # Illegal use of hands is 5 yards defensively, 10 offensively.
+        ("Illegal Use of Hands", "SFO", 11, "DEF 5"),
+        # Late hit / personal foul family is 15 yards.
+        ("Late Hit", "SFO", 9, "DEF 15"),
+        # Too many men on the field is 5 yards.
+        ("More than 11 on Field", "SFO", 6, "DEF 5"),
+        # Malformed source names still yield a valid chart cell.
+        ("!", "SFO", 6, "DEF 5"),
+    ],
+)
+def test_spot_or_unmapped_fouls_emit_nominal_chart_yardage(
+    penalty: str, offender: str, observed: int, expected: str,
+) -> None:
+    """PFR records the enforced distance, not the nominal foul yardage."""
+    rows = _penalty_rows(f'Penalty on {offender}: {penalty}, {observed} yards (accepted) (no play)')
+    season = classify_pfr_game(parse_pfr_boxscore(_game_html(rows), "nominal-foul"))
+    assert [play.result for play in season.plays] == [expected]
+
+
+def test_defensive_pass_interference_keeps_its_spot_yardage_and_first_down() -> None:
+    """DPI is a spot foul: raw yardage and automatic first down are correct."""
+    rows = _penalty_rows(
+        'Penalty on SFO: Defensive Pass Interference, 7 yards (accepted) (no play)')
+    season = classify_pfr_game(parse_pfr_boxscore(_game_html(rows), "dpi-spot"))
+    assert [play.result for play in season.plays] == ["PI 7"]
+
+
+def test_every_classified_penalty_uses_a_nominal_cell() -> None:
+    """No source row may become a chart penalty with an arbitrary distance."""
+    fouls = [
+        "Illegal Block", "Illegal Use of Hands", "Late Hit", "Personal Foul",
+        "Clipping", "Holding", "Offensive Holding", "Face Mask", "Roughing the Passer",
+        "More than 11 on Field", "Illegal Formation", "Illegal Motion", "Offside",
+        "Encroachment", "Delay of Game", "Unsportsmanlike Conduct", "!",
+    ]
+    rows = "".join(
+        _penalty_rows(
+            f'Penalty on {"PHI" if index % 2 else "SFO"}: {foul}, {index} yards (accepted) (no play)',
+            number=index,
+        )
+        for index, foul in enumerate(fouls, 1)
+    )
+    season = classify_pfr_game(parse_pfr_boxscore(_game_html(rows), "all-fouls"))
+    emitted = [play.result for play in season.plays]
+    assert emitted, "the fixture must exercise at least one penalty"
+    for cell in emitted:
+        assert cell in NOMINAL_PENALTY_CELLS, f"{cell} is not a nominal chart penalty"
+
+
 def test_qb_run_penalty_is_primary_sample_with_explicit_unknown_call():
     detail = ('<a href="/players/P/PassPh00.htm">Alex Signal</a> scrambles for 4 yards. '
               'Penalty on PHI: Offensive Holding, 10 yards (accepted) (no play)')

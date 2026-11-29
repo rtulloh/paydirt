@@ -496,6 +496,28 @@ def _other_linked_team(game: PfrGame, play: PfrPlay, team: str) -> str | None:
     return None
 
 
+def _nominal_penalty_yards(observed_yards: int) -> int:
+    """Snap an observed enforcement distance to the legal chart bands.
+
+    Chart penalties carry only the nominal 5/10/15-yard distances. A source
+    foul outside the known name map must not smuggle a spot distance or a
+    half-the-distance amount into a chart cell.
+
+    Args:
+        observed_yards: The distance the source says was enforced.
+
+    Returns:
+        The nearest nominal penalty distance in {5, 10, 15}.
+    """
+    if observed_yards <= 5:
+        return 5
+    if observed_yards < 10:
+        return 5 if observed_yards < 8 else 10
+    if observed_yards <= 10:
+        return 10
+    return 15
+
+
 def normalized_penalty_result(name: str, offense_foul: bool, observed_yards: int) -> str:
     """Encode nominal foul yardage; let the engine apply current field position.
 
@@ -503,22 +525,32 @@ def normalized_penalty_result(name: str, offense_foul: bool, observed_yards: int
     should be enforced again at every future field position.
     """
     lower = name.casefold()
-    yards = observed_yards
     if "holding" in lower:
         yards = 5 if "defensive holding" in lower else 10
     elif any(term in lower for term in (
         "offside", "false start", "encroachment", "neutral zone", "delay of game",
         "illegal contact", "illegal formation", "illegal shift", "illegal motion",
         "running into", "too many", "illegal substitution", "ineligible",
+        "more than 11", "12 men", "illegal use of hands",
     )):
         yards = 5
+    elif "illegal block" in lower:
+        # Illegal block is 10 yards; a defensive illegal block is 5.
+        yards = 5 if not offense_foul else 10
     elif any(term in lower for term in (
         "roughing", "unnecessary roughness", "personal foul", "unsportsmanlike",
         "face mask", "facemask", "clipping", "chop block", "horse collar",
+        "late hit", "spearing", "butt blocking",
     )):
         yards = 15
     elif any(term in lower for term in ("block in the back", "offensive pass interference")):
         yards = 10
+    else:
+        # Every other name is a foul we cannot map. PFR records the distance the
+        # official enforced (spot measurements, half-the-distance), which is not
+        # a nominal foul yardage. Snap it to the nearest legal chart band rather
+        # than trusting the raw number as a chart penalty.
+        yards = _nominal_penalty_yards(observed_yards)
     if yards <= 0:
         yards = 10
     automatic = not offense_foul and any(term in lower for term in (
