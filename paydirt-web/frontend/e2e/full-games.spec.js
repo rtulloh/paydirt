@@ -21,10 +21,13 @@ const snapshot = page => page.evaluate(async () => {
 async function startGame(page, { home, seed, player, receives }) {
   await page.setExtraHTTPHeaders({ 'X-Paydirt-Test-Seed': String(seed) })
   await expect(page.getByRole('heading', { name: 'SELECT TEAMS' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '2026', exact: true })).toBeVisible()
   const opponent = player === 'Ironclads' ? 'Thunderhawks' : 'Ironclads'
-  await page.getByRole('button', { name: new RegExp(player) }).click()
-  await page.getByRole('button', { name: new RegExp(opponent) }).click()
+  const homeTeam = home ? player : opponent
+  const awayTeam = home ? opponent : player
+  await page.getByTestId('home-season').selectOption('2026')
+  await page.getByTestId('away-season').selectOption('2026')
+  await page.getByTestId('home-select').selectOption(`2026/${homeTeam}`)
+  await page.getByTestId('away-select').selectOption(`2026/${awayTeam}`)
   await page.getByRole('button', { name: home ? 'HOME' : 'AWAY', exact: true }).click()
   await page.getByRole('button', { name: 'hard', exact: true }).click()
   const created = page.waitForResponse(r => r.url().endsWith('/api/game/new') && r.request().method() === 'POST')
