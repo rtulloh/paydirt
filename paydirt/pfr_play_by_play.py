@@ -527,11 +527,14 @@ def normalized_penalty_result(name: str, offense_foul: bool, observed_yards: int
     lower = name.casefold()
     if "holding" in lower:
         yards = 5 if "defensive holding" in lower else 10
+    elif "illegal use of hands" in lower:
+        # Offensive illegal use of hands is 10 yards; defensively it is 5.
+        yards = 5 if not offense_foul else 10
     elif any(term in lower for term in (
         "offside", "false start", "encroachment", "neutral zone", "delay of game",
         "illegal contact", "illegal formation", "illegal shift", "illegal motion",
         "running into", "too many", "illegal substitution", "ineligible",
-        "more than 11", "12 men", "illegal use of hands",
+        "more than 11", "12 men",
     )):
         yards = 5
     elif "illegal block" in lower:

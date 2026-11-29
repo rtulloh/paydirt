@@ -626,6 +626,9 @@ NOMINAL_PENALTY_CELLS = {
         ("Illegal Block", "PHI", 9, "OFF 10"),
         # Illegal use of hands is 5 yards defensively, 10 offensively.
         ("Illegal Use of Hands", "SFO", 11, "DEF 5"),
+        ("Illegal Use of Hands", "PHI", 11, "OFF 10"),
+        ("Illegal Use of Hands", "PHI", 7, "OFF 10"),
+        ("Illegal Use of Hands", "SFO", 7, "DEF 5"),
         # Late hit / personal foul family is 15 yards.
         ("Late Hit", "SFO", 9, "DEF 15"),
         # Too many men on the field is 5 yards.

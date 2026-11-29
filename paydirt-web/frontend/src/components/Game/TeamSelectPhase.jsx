@@ -61,7 +61,9 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
           carry(String(awayEdition?.id || '').split('/')[1] || String(defaultHome?.id || '').split('/')[1], firstSeason);
         const away = defaultAway && defaultAway.id !== defaultHome?.id
           ? defaultAway
-          : editions.find(team => team.id !== defaultHome?.id) || null;
+          : editions.find(team =>
+            String(team.season) === String(firstSeason) && team.id !== defaultHome?.id
+          ) || null;
         setCatalog(editions);
         setPlayerSeason(available[0]);
         setOpponentSeason(available[0]);
@@ -112,7 +114,14 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
 
   const canStart = !catalogLoading && !loadError && !starting && playerTeam && opponentTeam
     && playerTeam.id !== opponentTeam.id;
-  const rulesSeason = playerIsHome ? playerSeason : opponentSeason;
+  // The cards name the HOME and AWAY seats. The human control side is a
+  // separate choice, so the submitted player identity depends on playerIsHome.
+  const homeSelection = { team: playerTeam, season: playerSeason };
+  const awaySelection = { team: opponentTeam, season: opponentSeason };
+  const playerSelection = playerIsHome ? homeSelection : awaySelection;
+  const cpuSelection = playerIsHome ? awaySelection : homeSelection;
+  // The engine takes its rules from the home chart directory.
+  const rulesSeason = homeSelection.season;
 
   const handleStartGame = () => {
     if (!canStart) return;
@@ -123,12 +132,12 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        player_team: playerTeam.id,
+        player_team: playerSelection.team.id,
         season: rulesSeason,
-        player_season: playerSeason,
-        opponent_season: opponentSeason,
+        player_season: playerSelection.season,
+        opponent_season: cpuSelection.season,
         play_as_home: playerIsHome,
-        opponent_team: opponentTeam.id,
+        opponent_team: cpuSelection.team.id,
         difficulty,
         player_end_zone_interception_policy: 'ask',
         opponent_end_zone_interception_policy: 'auto',
@@ -145,7 +154,13 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
         updateGameState(data.game_state);
         setIsKickoff(true);
         setCurrentSeason(rulesSeason);
-        onTeamSelected?.({ playerTeam, opponentTeam, playerIsHome, playerSeason, opponentSeason });
+        onTeamSelected?.({
+          playerTeam: playerSelection.team,
+          opponentTeam: cpuSelection.team,
+          playerIsHome,
+          playerSeason: playerSelection.season,
+          opponentSeason: cpuSelection.season,
+        });
       })
       .catch(err => {
         setStartError(err.message || 'Could not start this game. Please retry.');
