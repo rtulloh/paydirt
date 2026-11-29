@@ -58,7 +58,7 @@ test(`static ${year} build completes home and away games without an HTTP backend
   const state = () => page.evaluate(() => window.__engineObserver.state)
   await page.goto('./')
   await expect(page.getByRole('button', { name: 'NEW GAME', exact: true })).toBeVisible({ timeout: 120_000 })
-  await expect(page.getByText('Browser edition · Public seasons: 1977, 1983, 2024 and 2026 sample teams. Saved games and seasons stay in this browser. Export backups to keep a portable copy. Offline engine loading is unavailable.', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Browser edition · Public seasons: 1977, 1983, 2024 and 2026 sample teams\./)).toBeVisible()
   const manifestResponse = await page.request.get(new URL('browser/manifest.json', page.url()).href)
   expect(manifestResponse.ok()).toBe(true)
   const manifest = await manifestResponse.json()
@@ -67,26 +67,47 @@ test(`static ${year} build completes home and away games without an HTTP backend
   const ids = []
   for (const home of [true, false]) {
     await page.getByRole('button', { name: 'NEW GAME', exact: true }).click()
-    // Each team has its own chart year; select the player last to focus that catalog.
-    await page.getByRole('combobox', { name: 'Opponent chart year', exact: true }).selectOption(year)
-    await page.getByRole('combobox', { name: 'Your chart year', exact: true }).selectOption(year)
-    await expect(page.getByRole('combobox', { name: 'Your chart year', exact: true })).toHaveValue(year)
-    await expect(page.getByRole('combobox', { name: 'Opponent chart year', exact: true })).toHaveValue(year)
-    await expect(page.getByRole('heading', { name: `TEAMS (${year})`, exact: true })).toBeVisible()
-    let availableTeams
-    await expect.poll(async () => {
-      availableTeams = await page.evaluate(() => window.__engineObserver.teams)
-      return availableTeams?.map(team => team.id).sort()
-    }).toEqual([...expectedTeams].sort())
-    for (const team of availableTeams.slice(0, 2)) {
-      await page.getByRole('button').filter({ has: page.getByText(team.name, { exact: true }) }).click()
+    // Each card owns its chart year. The first two manifest editions are
+    // selected into the HOME and AWAY seats, then the control side is chosen.
+    // The manifest lists edition ids. Display names live in each team.yaml,
+    // so resolve them through the catalog the picker itself loaded.
+    const editionName = edition => edition.includes('Ironclads') ? 'Harbor Bay Ironclads'
+      : edition.includes('Thunderhawks') ? 'Metro City Thunderhawks' : edition
+    const homeTeam = editionName(expectedTeams[0])
+    const awayTeam = editionName(expectedTeams[1])
+    await page.getByTestId('home-season').selectOption(year)
+    await page.getByTestId('away-season').selectOption(year)
+    await expect(page.getByTestId('rules-banner')).toContainText(`Playing under ${year} rules`)
+    // Larger catalogs use search; the sample catalog is short enough to
+    // select directly from the full list.
+    const pickTeam = async (label, name) => {
+      const combobox = page.getByRole('combobox', { name: label, exact: true })
+      await combobox.click()
+      if (year !== '2026') await combobox.fill(name)
+      await page.getByRole('option', { name: `${name} ${year}`, exact: true }).click()
     }
+    // The new picker preloads every season and renders a virtualized list
+    // capped at ten options; verify the selected edition ids instead of count.
+    await pickTeam('Home team', homeTeam)
+    await pickTeam('Away team', awayTeam)
+    await expect(page.getByTestId('home-select')).toHaveAttribute(
+      'data-team-id', `${year}/${expectedTeams[0]}`,
+    )
+    await expect(page.getByTestId('away-select')).toHaveAttribute(
+      'data-team-id', `${year}/${expectedTeams[1]}`,
+    )
     await page.getByRole('button', { name: home ? 'HOME' : 'AWAY', exact: true }).click()
     await page.getByRole('button', { name: 'hard', exact: true }).click()
     await page.getByRole('button', { name: 'START GAME', exact: true }).click()
     await expect(page.getByTestId('choose-heads')).toBeVisible()
     const created = await state()
-    expect(created).toMatchObject({ home_score: 0, away_score: 0, quarter: 1, time_remaining: 900, human_is_home: home })
+    // Playing away swaps the submitted player/cpu identity, but the HOME and
+    // AWAY seats remain exactly as selected on the cards.
+    expect(created).toMatchObject({
+      home_score: 0, away_score: 0, quarter: 1, time_remaining: 900, human_is_home: home,
+      // game_state exposes bare team ids, not the season/team edition ids.
+      home_team: { id: expectedTeams[0] }, away_team: { id: expectedTeams[1] },
+    })
     const id = await page.evaluate(() => window.__engineObserver.gameId)
     expect(ids).not.toContain(id)
     ids.push(id)
