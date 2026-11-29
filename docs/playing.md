@@ -10,7 +10,7 @@ From the repository root with [dependencies installed](installation.md):
 python -m paydirt --play --compact
 ```
 
-Choose your team, opponent, and home/away side, then follow the opening prompts.
+Choose the **Home** and **Away** teams — each side can use a different chart year — then choose **PLAY AS** for the side you coach and follow the opening prompts.
 Or choose teams explicitly (the example controls the home Thunderhawks):
 
 ```sh

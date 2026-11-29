@@ -5,7 +5,7 @@ set -e
 APP_NAME="Paydirt"
 APP_BUNDLE="${APP_NAME}.app"
 EXECUTABLE="paydirt"
-VERSION="${GITHUB_REF_NAME:-1.12.3}"
+VERSION="${GITHUB_REF_NAME:-1.13.0}"
 VERSION="${VERSION#v}"
 
 # Create .app bundle structure

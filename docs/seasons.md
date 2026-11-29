@@ -31,8 +31,10 @@ biases. Historical winners and playoff qualifiers are never forced.
 Choose **Seasons** from the web main menu to create or reopen a campaign. A campaign is your
 saved competition, separate from a chart year. You can keep several independent replays of the
 same historical year, or build a custom league from team editions across installed years.
-In exhibition team selection, **Search by name within year** filters only the active chart year.
-Changing the year or selection side clears the search and keeps the other selected edition.
+In exhibition team selection, the **Home** and **Away** cards each choose their own season
+and team edition. A searchable picker filters within that card's season and can optionally
+search all seasons; changing one card does not clear the other side. **PLAY AS** is separate
+from the two cards, and **⇄** swaps both complete selections.
 
 Use **New season** to choose an installed historical calendar or a custom league. Historical
 1983 and 2024 templates appear only when the full team/rule/calendar inputs are available;

@@ -5,6 +5,29 @@ play option; desktop downloads are optional alternatives. Browser games and
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.13.0 — Bowl Bound-style team selection and corrected chart penalties
+
+- Choose the **Home** and **Away** teams independently, each with its own season
+  and searchable team picker, then choose **PLAY AS** for the side you coach. This
+  replaces the previous single-year selector and makes cross-season exhibitions
+  and custom leagues easier to set up (#263).
+- Fixed **PLAY AS: AWAY** submitting the wrong player identity, which could swap
+  the displayed home/away teams, and corrected the default away selection so it
+  stays in the home season (#263).
+- Regenerated the 1977, 1983 and 2024 charts so penalty cells use nominal
+  yardage. Source fouls reported at non-nominal or half-distance yardage — such
+  as `DEF 7` — now emit the proper nominal `DEF 5`/`DEF 10`/`DEF 15` or
+  `OFF 10`, instead of an arbitrary number (#264). The remaining field-goal
+  calibration changes from DATA-052 are included.
+- Field-goal misses now say the kick was short by the actual yardage instead of
+  printing an unlabelled distance (#259).
+- End-of-half fourth downs inside the opponent's 20 now kick or go for it rather
+  than punting (#257).
+
+No season was added in this release; a fully sourced new season is scoped for
+the next minor release (#266). Open field-goal column-shape and defense-strength
+measurement follow-ups remain documented in #260–#262.
+
 ## v1.12.3 — Browser game layout and controls
 
 - The browser game puts play selection, the play log, and game controls in three

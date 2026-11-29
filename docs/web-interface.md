@@ -12,8 +12,8 @@ is covered in the [web development guide](../paydirt-web/README.md).
 [Play the browser edition](https://rtulloh.github.io/paydirt/) using the
 same game screen and Python engine, with no installed Paydirt application or
 local game server. Choose from **1977 (28 teams), 1983 (28), 2024 (32)** and the
-fictional **2026 sample (2)**. These are the unchanged publicly released charts;
-their existing accuracy notes and attribution remain included.
+fictional **2026 sample (2)**. The generated historical charts and disclosed
+accuracy notes remain included.
 
 Wait for **Loading the Python game engine…** to finish, then choose **NEW GAME**.
 The first load downloads the Python runtime and packages from a public CDN and
@@ -46,10 +46,15 @@ Links to GitHub, releases, and contributor documentation still need an internet 
 
 ## Starting a Browser Game
 
-Select each team's chart year independently, choose home and away teams, which team you
-control, and CPU difficulty. Swap sides moves the complete year/team selections. Exhibitions
-use the displayed home-year rules; custom campaigns use their selected fixed rules year.
-Published builds include generated 1977, 1983 and 2024 teams plus the fictional 2026 Thunderhawks and Ironclads. Additional teams require locally installed charts in the desktop or source application.
+Choose the **Home** and **Away** cards independently: each card has its own season
+selector and searchable team picker, so a game can mix chart years. **PLAY AS** is a
+separate choice, and the CPU coaches the other side. **⇄** swaps both complete
+selections; if the two cards share a season, the picker offers the matching team
+edition automatically. Exhibitions use the **HOME** card's season rules; custom
+campaigns use their selected fixed rules year. Larger catalogs search by name, with an
+option to search all seasons. Published builds include generated 1977, 1983 and 2024
+teams plus the fictional 2026 Thunderhawks and Ironclads. Additional teams require
+locally installed charts in the desktop or source application.
 
 End-zone interception returns are a game-time decision only. There is no pre-game
 return setting. When your team intercepts in its own end zone, the engine pauses
