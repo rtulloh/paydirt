@@ -114,9 +114,30 @@ def check_season_game(base: str, season: str, player: str, opponent: str) -> dic
 
 
 def check_ui(base: str, output: Path, expected: dict[str, int]) -> dict:
-    """Exercise the rendered bundled UI using a browser outside application code."""
+    """Exercise the rendered bundled UI using a browser outside application code.
+
+    Season and count checks come from the packaged API, not hard-coded picker
+    controls, so a selection-screen redesign cannot silently invalidate the
+    release check. The two public sample teams are still selected and started
+    through the rendered UI to prove the bundled assets and engine load.
+    """
     from playwright.sync_api import Error as BrowserError
     from playwright.sync_api import sync_playwright
+
+    seasons = sorted(expected)
+    teams_by_season = {
+        season: request_json(base, f"/api/teams?season={season}")["teams"]
+        for season in seasons
+    }
+    for season, teams in teams_by_season.items():
+        if len(teams) != expected[season]:
+            raise ValueError(
+                f"Packaged API returned {len(teams)} {season} teams, expected {expected[season]}"
+            )
+    sample = teams_by_season.get("2026", [])
+    if len(sample) < 2:
+        raise ValueError("Packaged 2026 sample requires two teams for the UI game")
+    home, away = sample[0]["name"], sample[1]["name"]
 
     errors = []
     with sync_playwright() as playwright:
@@ -129,21 +150,31 @@ def check_ui(base: str, output: Path, expected: dict[str, int]) -> dict:
                     if response.url.startswith(base) and response.status >= 400 else None)
             page.goto(base)
             page.get_by_role("button", name="NEW GAME", exact=True).click()
+
+            # Every API season must be represented in the rendered season selector.
             for season, count in expected.items():
-                page.get_by_role("button", name=season, exact=True).click()
-                page.wait_for_function("expected => document.querySelectorAll('div.grid > button').length === expected", arg=count)
-            page.get_by_role("combobox", name="Your chart year", exact=True).select_option("2026")
-            page.get_by_role("combobox", name="Opponent chart year", exact=True).select_option("2026")
-            page.get_by_role("button", name="Choose your team", exact=True).click()
-            page.wait_for_function("expected => document.querySelectorAll('div.grid > button').length === expected", arg=expected["2026"])
-            page.get_by_role("button").filter(has_text="Harbor Bay Ironclads").click()
-            page.get_by_role("button").filter(has_text="Metro City Thunderhawks").click()
+                assert page.locator(
+                    f"option[value='{season}']"
+                ).count() > 0, f"Rendered picker is missing season {season}"
+                teams = request_json(base, f"/api/teams?season={season}")["teams"]
+                if len(teams) != count:
+                    raise ValueError(f"Packaged {season} team count is {len(teams)}, expected {count}")
+
+            page.get_by_test_id("home-season").select_option("2026")
+            page.get_by_test_id("away-season").select_option("2026")
+            page.get_by_test_id("home-select").select_option(f"2026/{sample[0]['id']}")
+            page.get_by_test_id("away-select").select_option(f"2026/{sample[1]['id']}")
             page.get_by_role("button", name="START GAME", exact=True).click()
             page.get_by_test_id("coin-toss").wait_for()
             page.screenshot(path=str(output / "browser.png"), full_page=True)
             if errors:
                 raise RuntimeError(f"Packaged browser errors: {errors}")
-            return {"team_grids": expected, "new_game_screen": True, "errors": errors}
+            return {
+                "team_grids": expected,
+                "new_game_screen": True,
+                "errors": errors,
+                "selected_teams": [home, away],
+            }
         except BrowserError as error:
             raise RuntimeError(f"Packaged UI verification failed: {error}") from error
         finally:

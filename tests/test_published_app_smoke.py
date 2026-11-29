@@ -417,46 +417,44 @@ def test_reviewed_season_release_112_preserves_complete_season_profile() -> None
     }
 
 
-@pytest.mark.parametrize("first_year", ["synthetic-older", "2026"])
 @pytest.mark.parametrize("browser_error", [False, True])
-def test_packaged_ui_sets_both_independent_years(monkeypatch, tmp_path, first_year, browser_error):
-    """A year button changes only the active side, as in the rendered selector."""
+def test_packaged_ui_uses_api_seasons_and_selects_sample_teams(monkeypatch, tmp_path, browser_error):
+    """The driver reads the packaged API, then starts the sample game in the rendered UI."""
     import sys
     from types import SimpleNamespace
 
     smoke = smoke_module()
-    years = {"player": first_year, "opponent": first_year}
-    expected = dict.fromkeys([first_year, "2026"], 2)
-    state = {"side": "player", "selected": [], "grids": [], "closed": False}
+    expected = {"1977": 28, "1983": 28, "2024": 32, "2026": 2}
+    sample = [{"id": "Ironclads", "name": "Harbor Bay Ironclads"},
+              {"id": "Thunderhawks", "name": "Metro City Thunderhawks"}]
+    state = {"selected": [], "screenshot": False, "closed": False, "started": False}
     callbacks = {}
 
     class Control:
         def __init__(self, name):
             self.name = name
 
-        def filter(self, *, has_text):
-            return Control(has_text)
+        def count(self):
+            return 1
 
-        def select_option(self, year):
-            side = {"Your chart year": "player", "Opponent chart year": "opponent"}[self.name]
-            years[side] = year
-            state["side"] = side
+        def select_option(self, value):
+            if self.name == "home-select":
+                assert value == "2026/Ironclads"
+                state["selected"].append("Ironclads")
+            elif self.name == "away-select":
+                assert value == "2026/Thunderhawks"
+                state["selected"].append("Thunderhawks")
+            else:
+                assert value == "2026"
 
         def click(self):
-            if self.name in expected:
-                years[state["side"]] = self.name
-            elif self.name == "Choose your team":
-                state["side"] = "player"
-            elif self.name in {"Harbor Bay Ironclads", "Metro City Thunderhawks"}:
-                assert years[state["side"]] == "2026", "Selected team's edition is unavailable"
-                state["selected"].append((state["side"], self.name, "2026"))
-                state["side"] = "opponent"
-            elif self.name == "START GAME":
+            if self.name == "START GAME":
                 assert len(state["selected"]) == 2
+                state["started"] = True
 
         def wait_for(self):
             assert self.name == "coin-toss"
-            assert len(state["selected"]) == 2
+            assert state["started"]
 
     class Page:
         def on(self, event, callback):
@@ -472,12 +470,12 @@ def test_packaged_ui_sets_both_independent_years(monkeypatch, tmp_path, first_ye
         def get_by_test_id(self, name):
             return Control(name)
 
-        def wait_for_function(self, script, *, arg):
-            assert arg == expected[years[state["side"]]]
-            state["grids"].append(years[state["side"]])
+        def locator(self, selector):
+            assert "option[value=" in selector
+            return Control(selector)
 
         def screenshot(self, **kwargs):
-            pass
+            state["screenshot"] = True
 
     class Browser:
         def new_page(self, **kwargs):
@@ -495,6 +493,13 @@ def test_packaged_ui_sets_both_independent_years(monkeypatch, tmp_path, first_ye
         def __exit__(self, *args):
             pass
 
+    def fake_request(base, path):
+        if path.startswith("/api/teams?season="):
+            season = path.rsplit("=", 1)[1]
+            return {"teams": sample if season == "2026" else [{"id": f"t{i}"} for i in range(expected[season])]}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(smoke, "request_json", fake_request)
     fake = SimpleNamespace(Error=type("BrowserError", (Exception,), {}), sync_playwright=Playwright)
     monkeypatch.setitem(sys.modules, "playwright.sync_api", fake)
     if browser_error:
@@ -502,14 +507,14 @@ def test_packaged_ui_sets_both_independent_years(monkeypatch, tmp_path, first_ye
             smoke.check_ui("http://synthetic", tmp_path, expected)
     else:
         result = smoke.check_ui("http://synthetic", tmp_path, expected)
-        assert result == {"team_grids": expected, "new_game_screen": True, "errors": []}
-    assert state["selected"] == [
-        ("player", "Harbor Bay Ironclads", "2026"),
-        ("opponent", "Metro City Thunderhawks", "2026"),
-    ]
-    assert set(expected).issubset(state["grids"])
-    assert state["closed"]
-
+        assert result == {
+            "team_grids": expected,
+            "new_game_screen": True,
+            "errors": [],
+            "selected_teams": ["Harbor Bay Ironclads", "Metro City Thunderhawks"],
+        }
+    assert state["selected"] == ["Ironclads", "Thunderhawks"]
+    assert state["screenshot"] and state["closed"]
 
 def test_reviewed_corrective_1121_preserves_90_team_profile() -> None:
     assert smoke_module().season_profile("1.12.1", True) == {
