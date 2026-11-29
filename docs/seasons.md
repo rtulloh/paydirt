@@ -235,6 +235,24 @@ Example `roster.json` (position lists supply commentary names):
 }
 ```
 
+For generated seasons, rebuild narration rosters from the full season rather than one
+late-season roster snapshot. The snapshot omits reserve and injured starters, which can
+make a backup the first-listed quarterback. Use the same nflverse play-by-play and roster
+feed that supplied the charts:
+
+```sh
+python3 scripts/build_narration_rosters.py \
+  --play-by-play .ai-audits/chart-generation/2025-source/play_by_play_2025.csv.gz \
+  --season-dir seasons/2025 \
+  --roster-source /path/to/nflverse/roster_2025.csv.gz \
+  --write
+```
+
+The script orders each skill group by actual pass attempts, carries or receptions, recovers
+players missing from the snapshot, and keeps the roster feed's position assignment. It
+rewrites `roster.json` only; these files are narration metadata and are not part of the
+chart release identity.
+
 ## Season Rules
 
 Exhibitions use the **home team's season rules**, including cross-season games.

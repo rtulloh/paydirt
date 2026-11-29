@@ -1,24 +1,37 @@
 {
   "qb": [
-    "Clayton Tune",
-    "Kyler Murray"
+    "Kyler Murray",
+    "Clayton Tune"
   ],
   "rb": [
-    "DeeJay Dallas",
+    "James Conner",
+    "Trey Benson",
     "Michael Carter",
-    "Tony Jones"
+    "Emari Demercado",
+    "DeeJay Dallas",
+    "Tony Jones",
+    "Hassan Hall"
   ],
   "wr": [
-    "Greg Dortch",
     "Marvin Harrison Jr.",
+    "Michael Wilson",
+    "Greg Dortch",
+    "Zay Jones",
     "Xavier Weaver",
     "Zach Pascal",
-    "Zay Jones"
+    "Jeff Smith",
+    "Andre Baccellia",
+    "Daylen Baldwin",
+    "Daniel Arias",
+    "Tejhaun Palmer"
   ],
   "te": [
+    "Trey McBride",
     "Elijah Higgins",
     "Tip Reiman",
-    "Trey McBride"
+    "Sage Surratt",
+    "Bernhard Seikovits",
+    "Travis Vokolek"
   ],
   "ol": [
     "Christian Jones",

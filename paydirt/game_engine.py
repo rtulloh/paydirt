@@ -1783,6 +1783,25 @@ class PaydirtGameEngine:
 
         return (turnover, touchdown, safety)
 
+    def _rewrite_fumble_headline(self, result: PlayResult, headline: str) -> None:
+        """Replace a fumble's headline while keeping the roll that resolved it.
+
+        An end-zone rule rewrites the play text (safety, touchback, touchdown),
+        but the visible dice must still explain the result. A priority-chart QT
+        play is resolved by the quarterback's own column, so that roll is
+        appended when it exists; the original text is retained as the rule
+        explanation so the compact display keeps the full evidence.
+        """
+        evidence = ""
+        if result.qb_scramble_dice:
+            evidence = f" (QT roll: {result.qb_scramble_dice})"
+        elif result.breakaway_dice:
+            evidence = f" (Breakaway roll: {result.breakaway_dice})"
+        previous = result.description
+        result.description = f"{headline}{evidence}"
+        if evidence:
+            result.rule_explanation = f"{headline} | {previous}" if previous else headline
+
     def _handle_fumble(
         self,
         result: PlayResult,
@@ -1859,7 +1878,7 @@ class PaydirtGameEngine:
             # VI-12-D-ii: Fumble at/beyond opponent's end line
             end_zone_dist, white_desc = roll_white_dice()
             fumble_spot = 100 + end_zone_dist
-            result.description = f"Fumble into end zone ({white_desc} yards deep)"
+            self._rewrite_fumble_headline(result, f"Fumble into end zone ({white_desc} yards deep)")
 
             if offense_recovers:
                 touchdown = True
@@ -1870,7 +1889,7 @@ class PaydirtGameEngine:
                 self._record_turnover(interception=False)
                 self.state.switch_possession()
                 self.state.ball_position = 20  # Touchback
-                result.description = "Fumble recovered by defense in end zone - TOUCHBACK"
+                self._rewrite_fumble_headline(result, "Fumble recovered by defense in end zone - TOUCHBACK")
 
         elif raw_fumble_spot >= 100:
             # VI-12-D-i: Fumble within opponent's end zone (100-109)
@@ -1885,7 +1904,7 @@ class PaydirtGameEngine:
                 self._record_turnover(interception=False)
                 self.state.switch_possession()
                 self.state.ball_position = 20  # Touchback
-                result.description = "Fumble recovered by defense in end zone - TOUCHBACK"
+                self._rewrite_fumble_headline(result, "Fumble recovered by defense in end zone - TOUCHBACK")
 
         elif raw_fumble_spot <= 0:
             # Fumble in offense's own end zone (behind their goal line)
@@ -1894,7 +1913,7 @@ class PaydirtGameEngine:
                 # Offense recovers in own end zone = SAFETY
                 safety = True
                 self._score_safety()
-                result.description = "Fumble recovered by offense in own end zone - SAFETY"
+                self._rewrite_fumble_headline(result, "Fumble recovered by offense in own end zone - SAFETY")
             else:
                 # Defense recovers in opponent's end zone = TD for defense
                 turnover = True
@@ -1907,8 +1926,8 @@ class PaydirtGameEngine:
                 )
                 self.state.ball_position = 97
                 result.fumble_end_zone_touchdown = True
-                result.description = (
-                    f"{def_team} recovers the fumble in {off_team}'s end zone. TOUCHDOWN!"
+                self._rewrite_fumble_headline(
+                    result, f"{def_team} recovers the fumble in {off_team}'s end zone. TOUCHDOWN!"
                 )
                 result.rule_explanation = result.description
 
