@@ -1,7 +1,7 @@
 # Generated Chart Attribution
 
-Paydirt includes independent statistical reconstructions for the 1977, 1983 and 2024
-football seasons. The chart files were produced by this repository's chart
+Paydirt includes independent statistical reconstructions for the 1977, 1983, 2024
+and 2025 football seasons. The chart files were produced by this repository's chart
 generator and are distributed under the game's MIT License.
 
 ## 1977
@@ -26,6 +26,16 @@ The 2024 charts were generated from play-by-play and aggregate season data suppl
 by the nflverse project. nflverse play-by-play data is provided under the Creative
 Commons Attribution 4.0 International license (CC BY 4.0). No raw nflverse data or
 original Paydirt team charts are included.
+
+## 2025
+
+The 2025 charts were generated from play-by-play and aggregate season data supplied
+by the nflverse project. nflverse play-by-play data is provided under the Creative
+Commons Attribution 4.0 International license (CC BY 4.0). No raw nflverse data,
+private review evidence or original Paydirt team charts are included. The ordered
+fumble projection and shared interception-return allocation remain diagnostics:
+the generation manifest records `fit_accepted: false` and does not verify physical
+initial fumble gains.
 
 These unofficial charts are not endorsed by Sports Reference, nflverse, the NFL,
 Avalon Hill, or the original game designers. Team names and other trademarks belong

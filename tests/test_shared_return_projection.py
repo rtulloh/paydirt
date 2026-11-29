@@ -122,3 +122,16 @@ def test_input_mapping_order_does_not_change_projection() -> None:
     second = project(interception_outcomes={"int-3": "8", "int-2": "0", "int-1": "F + 40"},
                      shared_fumble_outcomes={"recovery-1": "F + 2", "int-1": "F + 40"})
     assert first == second
+
+
+def test_team_without_source_interceptions_keeps_measured_zero_f_risk() -> None:
+    """A measured zero-event consumer is an explicit zero, not a fabricated gain."""
+    baseline = {roll: "0" if roll % 2 else "7" for roll in chart_roll_weights()}
+    column, receipt = project(interception_outcomes={}, shared_fumble_outcomes={},
+                              shared_fumble_losses={}, terminal_exposures=12,
+                              baseline_column=baseline)
+    assert receipt["requested_nonfoul_f_probability"] == 0
+    assert receipt["ordinary_int_gains"] == []
+    assert receipt["source_shared_fumbles"] == 0
+    assert receipt["sparse_baseline_preserved"] is True
+    assert column == baseline

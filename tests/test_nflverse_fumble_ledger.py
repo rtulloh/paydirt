@@ -74,6 +74,62 @@ def test_same_player_second_fumble_requires_an_explicit_recovery_advance() -> No
     assert any("second fumbler" in reason for reason in missing.unsupported)
 
 
+def test_narrative_actor_overrides_truncated_provider_fumbler() -> None:
+    result = ledger(
+        fumble_recovery_1_player_id="carrier", fumble_recovery_1_player_name="A.Carrier",
+        fumbled_2_team="AAA", fumbled_2_player_id="recoverer",
+        fumbled_2_player_name="R.Recoverer",
+        fumble_recovery_2_team="AAA", fumble_recovery_2_player_id="recoverer",
+        fumble_recovery_2_player_name="R.Recoverer",
+        desc="A.Carrier sacked for -7 yards. FUMBLES, and recovers at AAA 39. "
+             "A.Carrier FUMBLES, recovered by AAA-R.Recoverer at AAA 40. "
+             "R.Recoverer to AAA 37 for 3 yards (A.Carrier). FUMBLES (A.Carrier), "
+             "recovered by AAA-R.Recoverer at AAA 26.",
+    )
+    assert [event.fumbling_player_id for event in result.events] == [
+        "carrier", "carrier", "recoverer"]
+    assert result.events[1].identity_basis == "explicit_narrative_actor"
+    assert result.events[2].identity_basis == "explicit_recovery_advance"
+    assert not result.unsupported
+
+
+def test_reviewed_actor_can_resolve_a_genuinely_unnamed_fumble_clause() -> None:
+    result = ledger(
+        fumbled_2_team="AAA", fumbled_2_player_id="recoverer",
+        fumbled_2_player_name="R.Recoverer",
+        desc="A.Carrier FUMBLES. FUMBLES, recovered by BBB-D.Defender.",
+    )
+    review = source.FumbleActorReview(
+        raw_play_sha256=result.raw_play_sha256, ordinal=2,
+        fumbling_team="AAA", fumbling_player_id="carrier",
+        evidence_sha256="a" * 64, evidence_page=2,
+    )
+    reviewed = source.apply_fumble_actor_reviews(result, [review])
+    assert reviewed.events[1].fumbling_player_id == "carrier"
+    assert reviewed.events[1].identity_basis == "reviewed_actor"
+
+
+def test_reviewed_actor_rejects_wrong_hash_ordinal_and_duplicate() -> None:
+    result = ledger()
+    review = source.FumbleActorReview(
+        raw_play_sha256=result.raw_play_sha256, ordinal=2,
+        fumbling_team="AAA", fumbling_player_id="carrier",
+        evidence_sha256="a" * 64, evidence_page=2,
+    )
+    for bad in (
+        replace(review, raw_play_sha256="b" * 64),
+        replace(review, ordinal=0),
+        replace(review, ordinal=3),
+        replace(review, fumbling_team=""),
+        replace(review, evidence_sha256=""),
+        replace(review, evidence_page=0),
+    ):
+        with pytest.raises(ValueError):
+            source.apply_fumble_actor_reviews(result, [bad])
+    with pytest.raises(ValueError):
+        source.apply_fumble_actor_reviews(result, [review, review])
+
+
 @pytest.mark.parametrize("origin,flags", [
     ("punt_snap", {"play_type": "run", "pass_attempt": 0, "sack": 0, "rush_attempt": 1,
                    "desc": "(Punt formation) A.Carrier Aborted. FUMBLES. FUMBLES."}),
@@ -141,7 +197,7 @@ def test_voided_play_retains_evidence_without_retained_credit(flags: dict) -> No
 def test_conflicting_recovery_and_missing_actor_remain_explicit() -> None:
     result = ledger(fumble_recovery_1_team="BBB", fumbled_2_player_id="")
     assert any("recovery" in reason for reason in result.unsupported)
-    assert any("second fumbler" in reason for reason in result.unsupported)
+    assert result.events[1].identity_basis == "explicit_narrative_actor"
 
 
 def test_reviewed_event_losses_bind_hash_order_and_actor() -> None:

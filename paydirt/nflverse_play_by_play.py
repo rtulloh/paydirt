@@ -24,8 +24,12 @@ from .fumble_source import (
 from .nflverse_fumble_ledger import (
     DiagnosticFumbleProjection,
     DiagnosticJointFumbleProjection,
+    FumbleActorReview,
+    FumbleEventReview,
     FumbleLossReview,
     FumbleSourceLedger,
+    apply_fumble_actor_reviews,
+    apply_fumble_event_reviews,
     apply_fumble_loss_reviews,
     build_fumble_ledger,
     project_fumble_ledger,
@@ -307,12 +311,16 @@ def classify_nflverse_rows(
     *, fumble_gain_policy: str | None = None,
     fumble_projection_mode: str | None = None,
     fumble_loss_reviews: Iterable[FumbleLossReview] = (),
+    fumble_actor_reviews: Iterable[FumbleActorReview] = (),
+    fumble_event_reviews: Iterable[FumbleEventReview] = (),
 ) -> ClassifiedNflverseSeason:
     """Classify regular-season nflverse rows into empirical chart outcomes."""
     validate_fumble_gain_policy(fumble_gain_policy)
     if fumble_projection_mode not in (None, *FUMBLE_PROJECTION_MODES):
         raise ValueError("Unknown fumble projection mode")
     review_stream = tuple(fumble_loss_reviews)
+    actor_stream = tuple(fumble_actor_reviews)
+    event_stream = tuple(fumble_event_reviews)
     if review_stream and fumble_projection_mode is None:
         raise ValueError("Fumble loss reviews require an explicit projection mode")
     if fumble_projection_mode is not None and fumble_gain_policy != "source_reported_gain_proxy_v1":
@@ -322,7 +330,19 @@ def classify_nflverse_rows(
     reviews_by_hash: defaultdict[str, list[FumbleLossReview]] = defaultdict(list)
     for review in review_stream:
         reviews_by_hash[review.raw_play_sha256].append(review)
+    actors_by_hash: defaultdict[str, list[FumbleActorReview]] = defaultdict(list)
+    for review in actor_stream:
+        if not isinstance(review, FumbleActorReview):
+            raise TypeError("Fumble actor review stream requires typed values")
+        actors_by_hash[review.raw_play_sha256].append(review)
+    events_by_hash: defaultdict[str, list[FumbleEventReview]] = defaultdict(list)
+    for review in event_stream:
+        if not isinstance(review, FumbleEventReview):
+            raise TypeError("Fumble event review stream requires typed values")
+        events_by_hash[review.raw_play_sha256].append(review)
     used_reviews: set[str] = set()
+    used_actor_reviews: set[str] = set()
+    used_event_reviews: set[str] = set()
     projections: list[FumbleGainProjection] = []
     plays: list[EmpiricalPlay] = []
     field_goals: list[FieldGoalAttempt] = []
@@ -356,9 +376,15 @@ def classify_nflverse_rows(
                 or any(_text(row, name).casefold() == "blocked" for name in (
                     "field_goal_result", "extra_point_result"))):
             ledger = build_fumble_ledger(row, fallback_number)
+            if fumble_projection_mode is not None and ledger.raw_play_sha256 in actors_by_hash:
+                ledger = apply_fumble_actor_reviews(ledger, actors_by_hash[ledger.raw_play_sha256])
+                used_actor_reviews.add(ledger.raw_play_sha256)
             if fumble_projection_mode is not None and ledger.raw_play_sha256 in reviews_by_hash:
                 ledger = apply_fumble_loss_reviews(ledger, reviews_by_hash[ledger.raw_play_sha256])
                 used_reviews.add(ledger.raw_play_sha256)
+            if fumble_projection_mode is not None and ledger.raw_play_sha256 in events_by_hash:
+                ledger = apply_fumble_event_reviews(ledger, events_by_hash[ledger.raw_play_sha256])
+                used_event_reviews.add(ledger.raw_play_sha256)
             fumble_ledgers.append(ledger)
         flag_text = _text(row, "two_point_attempt").casefold()
         known_conversion_flag = (_number(row, "two_point_attempt") in (0, 1)
@@ -419,9 +445,12 @@ def classify_nflverse_rows(
                 and (ledger.origin in {"rushing", "receiving", "sack", "punt_snap", "interception", "blocked_punt", "blocked_field_goal"}
                      or len(ledger.events) > 1)):
             returning_team = _text(row, "return_team").upper() or defense
-            if ledger.origin == "interception" and (
-                    len(ledger.events) != 1 or ledger.events[0].fumbling_team != returning_team
-                    or returning_team != defense):
+            if ledger.origin == "interception" and returning_team != defense:
+                unsupported_fields.append({"game_id": game_id, "play_number": _play_number(row, fallback_number),
+                                           "field": "fumble_ownership", "reason": "conflicting interception-return fumbler"})
+                continue
+            if (ledger.origin == "interception" and len(ledger.events) == 1
+                    and ledger.events[0].fumbling_team != returning_team):
                 unsupported_fields.append({"game_id": game_id, "play_number": _play_number(row, fallback_number),
                                            "field": "fumble_ownership", "reason": "conflicting interception-return fumbler"})
                 continue
@@ -455,11 +484,21 @@ def classify_nflverse_rows(
             event_id = f"{game_id}:{_play_number(row, fallback_number)}"
             if _flag(row, "fumble"):
                 shared = [event for event in (joint.events if joint else ()) if event.exposure == "shared_return"]
-                if len(shared) != 1:
+                first = [event for event in shared if event.source_event_id.endswith(":F1")]
+                ordered_chain = (ledger is not None and len(ledger.events) > 1
+                                 and ledger.events[0].fumbling_team == returning_team
+                                 and ledger.events[0].possession_changed)
+                if ordered_chain:
+                    selected = first
+                elif len(shared) == 1:
+                    selected = shared
+                else:
+                    selected = []
+                if len(selected) != 1:
                     unsupported_fields.append({"game_id": game_id, "play_number": _play_number(row, fallback_number),
                                                "field": "fumble_ownership", "reason": "unsupported INT-F shared subset"})
                     continue
-                int_outcomes[returning_team][shared[0].source_event_id] = shared[0].chart_result
+                int_outcomes[returning_team][selected[0].source_event_id] = selected[0].chart_result
             else:
                 if event_id in int_outcomes[returning_team]:
                     raise ValueError("Duplicate interception return source event")
@@ -668,9 +707,6 @@ def classify_nflverse_rows(
                 if ledger.origin == "punt_snap":
                     plays.append(_empirical_play(row, event.team, "special_teams", "punt", event.chart_result, fallback_number))
                 else:
-                    assert fumble_gain_policy is not None
-                    projected = _project_fumble(row, event.lost, fallback_number, fumble_gain_policy)
-                    projections.append(projected)
                     if ledger.origin == "sack":
                         plays.append(_empirical_play(row, offense, "offense", _pass_chart(row), "QT", fallback_number, defense))
                         chart = "qb_time"
@@ -682,7 +718,7 @@ def classify_nflverse_rows(
                             chart = inferred_rushing_chart(ledger.source_event_id, seed)
                             diagnostics["inferred_primary_rushing_fumble_family"] += 1
                     plays.append(_empirical_play(row, offense, "offense", chart, event.chart_result, fallback_number, defense))
-                    diagnostics[f"fumble_gain_basis_{projected.modeled_gain_basis}"] += 1
+                    diagnostics[f"fumble_gain_basis_{event.modeled_gain_basis}"] += 1
                 continue
 
         # Required outcome facts stay unknown rather than becoming zero/retained.
@@ -700,14 +736,17 @@ def classify_nflverse_rows(
                 "fumbled_2_team", "fumbled_2_player_id", "fumbled_2_player_name",
                 "fumble_recovery_2_team", "fumble_recovery_2_player_id",
             )) or len(re.findall(r"\bfumbles\b", final_description, re.IGNORECASE)) > 1):
-                diagnostics["multiple_fumble_sequences"] += 1
-                unsupported_fields.append({
-                    "game_id": game_id, "play_number": _play_number(row, fallback_number),
-                    "field": "fumble_ownership",
-                    "reason": "multiple fumbles require separate ownership and credit events",
-                })
-                if fumble_gain_policy is not None:
-                    continue
+                # A completed joint projection already owns these events; the
+                # ordinary play branch below still records the originating play.
+                if joint is None:
+                    diagnostics["multiple_fumble_sequences"] += 1
+                    unsupported_fields.append({
+                        "game_id": game_id, "play_number": _play_number(row, fallback_number),
+                        "field": "fumble_ownership",
+                        "reason": "multiple fumbles require separate ownership and credit events",
+                    })
+                    if fumble_gain_policy is not None:
+                        continue
             elif _flag(row, "interception"):
                 # The global flag can describe the interceptor's later fumble,
                 # which is not an offensive passing-fumble calibration event.
@@ -860,6 +899,10 @@ def classify_nflverse_rows(
         event_counts[attempt.team]["field_goal_attempts"] += 1
     if set(reviews_by_hash) != used_reviews:
         raise ValueError("Unused or mismatched fumble loss review binding")
+    if set(actors_by_hash) != used_actor_reviews:
+        raise ValueError("Unused or mismatched fumble actor review binding")
+    if set(events_by_hash) != used_event_reviews:
+        raise ValueError("Unused or mismatched fumble event review binding")
     return ClassifiedNflverseSeason(
         plays=tuple(plays),
         field_goals=tuple(field_goals),
@@ -891,6 +934,8 @@ def load_nflverse_play_by_play(
     *, fumble_gain_policy: str | None = None,
     fumble_projection_mode: str | None = None,
     fumble_loss_reviews: Iterable[FumbleLossReview] = (),
+    fumble_actor_reviews: Iterable[FumbleActorReview] = (),
+    fumble_event_reviews: Iterable[FumbleEventReview] = (),
 ) -> ClassifiedNflverseSeason:
     """Read and classify regular-season rows from one nflverse CSV file."""
     source_path = Path(path)
@@ -898,4 +943,6 @@ def load_nflverse_play_by_play(
         return classify_nflverse_rows(csv.DictReader(source), seed=seed,
                                       fumble_gain_policy=fumble_gain_policy,
                                       fumble_projection_mode=fumble_projection_mode,
-                                      fumble_loss_reviews=fumble_loss_reviews)
+                                      fumble_loss_reviews=fumble_loss_reviews,
+                                      fumble_actor_reviews=fumble_actor_reviews,
+                                      fumble_event_reviews=fumble_event_reviews)

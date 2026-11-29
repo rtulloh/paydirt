@@ -4,7 +4,7 @@
 
 ## Available Seasons
 
-Version 1.10.4 includes **1977**, **1983**, and **2024** chart sets generated from season statistics and
+The repository includes **1977**, **1983**, **2024**, and **2025** chart sets generated from season statistics and
 play-by-play, plus the fictional **2026** Thunderhawks and Ironclads sample. The generated
 historical charts are independent reconstructions; source and license details are in the
 [chart attribution](../CHART_ATTRIBUTION.md). The supplied rule model is not a claim that every
@@ -14,7 +14,7 @@ professional-league rule for those seasons is implemented.
 
 The 1977 and 1983 charts are independent statistical reconstructions generated from historical
 play-by-play and aggregate season data, including archived Pro Football Reference records.
-The 2024 charts are independent reconstructions generated from nflverse play-by-play and
+The 2024 and 2025 charts are independent reconstructions generated from nflverse play-by-play and
 aggregate season data; nflverse play-by-play is provided under CC BY 4.0. The generated chart
 files are distributed under Paydirt's MIT License. No raw source data or original Paydirt team
 charts are included. These unofficial charts are not endorsed by Sports Reference, nflverse,
@@ -37,7 +37,7 @@ search all seasons; changing one card does not clear the other side. **PLAY AS**
 from the two cards, and **⇄** swaps both complete selections.
 
 Use **New season** to choose an installed historical calendar or a custom league. Historical
-1983 and 2024 templates appear only when the full team/rule/calendar inputs are available;
+1983, 2024 and 2025 templates appear only when the full team/rule/calendar inputs are available;
 they begin with empty results. Actual historical scores do not determine your outcomes.
 A custom league lets you select year/team editions, divisions and conferences, and one shared
 rules year. Choose a single or home-and-away round robin, or enter individual fixtures.
@@ -137,7 +137,7 @@ See [saved games](saved-games-and-standings.md) for recovery and compatibility b
 ## Season Data Locations
 
 For a source checkout, put data under the repository's `seasons/` directory. Release builds
-contain numeric `seasons/1977`, `seasons/1983`, `seasons/2024`, and `seasons/2026` directories. The tracked
+contain numeric `seasons/1977`, `seasons/1983`, `seasons/2024`, `seasons/2025`, and `seasons/2026` directories. The tracked
 1983 charts use `seasons/1983` in both the source tree and packaged application.
 Private comparison charts belong outside `seasons/`, in ignored local audit storage. The separate
 user-data directory is used by bundled applications, not ordinary source runs.

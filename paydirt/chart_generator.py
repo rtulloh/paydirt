@@ -1283,6 +1283,30 @@ def project_shared_return_column(
     for source in (interception_outcomes, shared_fumble_outcomes):
         if any(not isinstance(key, str) or not key.strip() for key in source):
             raise ValueError("Shared source events require unique nonempty identities")
+    if not interception_outcomes:
+        # No source interception (and therefore no shared-return entry) was
+        # observed for this consumer. Keep the aggregate fallback column rather
+        # than fabricating an ordinary-gain sample; the requested nonfoul F
+        # probability is exactly the measured zero.
+        physical = Counter({cell: _ROLL_WEIGHTS[roll] for roll, cell in baseline_column.items()})
+        penalty_mass = sum(mass for cell, mass in physical.items() if is_return_foul(cell))
+        return dict(baseline_column), {
+            "model": "diagnostic_exchangeable_shared_return_v1", "fit_accepted": False,
+            "terminal_exposures_per_source_season": float(exposure),
+            "terminal_exposure_fraction": [exposure.numerator, exposure.denominator],
+            "source_shared_fumbles": 0, "interception_fumble_subset": 0,
+            "source_shared_fumble_ids": [], "source_individual_losses": 0,
+            "source_fumble_gains": [], "ordinary_int_gains": [],
+            "requested_nonfoul_f_probability": 0.0,
+            "requested_penalty_probability": penalty_mass / _TOTAL_WEIGHT,
+            "physical_nonfoul_f_probability": 0.0,
+            "physical_penalty_mass": penalty_mass, "physical_fumble_mass": 0,
+            "physical_denominator": _TOTAL_WEIGHT,
+            "physical_distribution": dict(sorted(physical.items())),
+            "conditional_nonfoul_gain_target": None, "physical_initial_gains_verified": False,
+            "sparse_baseline_preserved": True,
+            "objective": "No source interception observed; aggregate fallback preserved.",
+        }
     fumble_gains = []
     for cell in shared_fumble_outcomes.values():
         match = re.fullmatch(r"F(?: ([+-]) (\d+))?", cell) if isinstance(cell, str) else None
@@ -1306,7 +1330,7 @@ def project_shared_return_column(
     if fumble_gains and (not exposure or len(fumble_gains) > exposure):
         raise ValueError("Shared F risk is infeasible for the measured terminal exposures")
     f_probability = Fraction(len(fumble_gains), exposure) if exposure else Fraction(0)
-    if f_probability < 1 and not ordinary_gains:
+    if f_probability < 1 and not ordinary_gains and fumble_gains:
         raise ValueError("Shared ordinary distribution requires supported INT gains")
     penalty_values = [cell.strip().upper() for roll, cell in baseline_column.items()
                       if is_return_foul(cell)

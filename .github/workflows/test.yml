@@ -187,6 +187,9 @@ jobs:
           - directory: '2024'
             season: 2024
             teams: 32
+          - directory: '2025'
+            season: 2025
+            teams: 32
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7.1.0

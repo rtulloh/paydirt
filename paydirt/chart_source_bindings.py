@@ -118,9 +118,14 @@ def modern_source_bindings(bundle: Path, project: Path, groups: dict[str, list[s
             or set(mapping.values()) != set(manifest.get("teams", mapping.values()))):
         raise ValueError("Modern team map differs from the generation team scope")
     source = bundle / groups["play_by_play"][0]
+    from .nflverse_fumble_ledger import FumbleActorReview, FumbleEventReview, FumbleLossReview
+    loss_reviews = tuple(review for review in reviews if isinstance(review, FumbleLossReview))
+    actor_reviews = tuple(review for review in reviews if isinstance(review, FumbleActorReview))
+    event_reviews = tuple(review for review in reviews if isinstance(review, FumbleEventReview))
     classified = generator.load_nflverse_play_by_play(
         source, seed=int(values["--seed"]), fumble_gain_policy=policy,
-        fumble_projection_mode=mode, fumble_loss_reviews=reviews)
+        fumble_projection_mode=mode, fumble_loss_reviews=loss_reviews,
+        fumble_actor_reviews=actor_reviews, fumble_event_reviews=event_reviews)
     if classified.unsupported_fields:
         raise ValueError(f"Unsupported typed source fields: {len(classified.unsupported_fields)}")
     if type(manifest.get("games")) is not int or manifest["games"] != classified.games:

@@ -187,6 +187,7 @@ def test_workflows_enforce_both_public_generated_cohorts(workflow: str) -> None:
     matrix = yaml.safe_load(text)["jobs"]["chart-quality"]["strategy"]["matrix"]["include"]
     assert {"directory": "1983", "season": 1983, "teams": 28} in matrix
     assert {"directory": "2024", "season": 2024, "teams": 32} in matrix
+    assert {"directory": "2025", "season": 2025, "teams": 32} in matrix
     assert "--expected-teams" in text
     assert "continue-on-error" not in text[text.index("  chart-quality:"):].split("\n  build:")[0]
 

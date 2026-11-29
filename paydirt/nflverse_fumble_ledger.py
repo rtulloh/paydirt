@@ -27,6 +27,7 @@ class SourceFumbleOccurrence:
     individual_lost: bool | None
     identity_basis: str
     physical_initial_yards: int | None = None
+    exposure_override: str | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,18 @@ class FumbleLossReview:
 
 
 @dataclass(frozen=True)
+class FumbleActorReview:
+    """A reviewed actor correction for an ambiguous, hash-bound fumble clause."""
+
+    raw_play_sha256: str
+    ordinal: int
+    fumbling_team: str
+    fumbling_player_id: str
+    evidence_sha256: str
+    evidence_page: int
+
+
+@dataclass(frozen=True)
 class FumbleSourceLedger:
     """One originating play plus ordered conditional events and nullable facts."""
 
@@ -78,6 +91,8 @@ class FumbleSourceLedger:
     statistical_player_id: str | None = None
     statistical_player_name: str | None = None
     loss_reviews: tuple[FumbleLossReview, ...] = ()
+    actor_reviews: tuple[FumbleActorReview, ...] = ()
+    event_reviews: tuple[FumbleEventReview, ...] = ()
 
 
 def _text(row: Mapping[str, object], name: str) -> str:
@@ -125,7 +140,42 @@ def _advance(description: str, name: str | None) -> int | None:
         r"(?:\s+to\s+(?:[A-Z]{2,3}\s+-?\d+|50))?\s+for\s+(-?\d+)\s+yards?\b"
     )
     values = re.findall(pattern, description, re.IGNORECASE)
+    if not values:
+        zero = re.findall(
+            rf"(?<![\w.])(?:\d+-)?{re.escape(name)}"
+            r"(?:\s+to\s+(?:[A-Z]{2,3}\s+-?\d+|50))?\s+for\s+no\s+gain\b",
+            description, re.IGNORECASE)
+        return 0 if len(zero) == 1 else None
     return int(values[0]) if len(values) == 1 else None
+
+
+def _narrative_actor(description: str) -> str | None:
+    """Return the last named actor outside parenthetical forcer clauses."""
+    stripped = re.sub(r"\([^)]*\)", "", description)
+    matches = list(re.finditer(
+        r"(?<![\w.])(?:[A-Z]{2,3}-)?(?:\d+-)?"
+        r"([A-Z][a-z]?\.\s?[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*)*)",
+        stripped,
+    ))
+    return matches[-1].group(1).rstrip(".") if matches else None
+
+
+def _named_identity(
+    row: Mapping[str, object], name: str | None,
+) -> tuple[str, str, str] | None:
+    """Resolve a narrative name only when provider fields identify it uniquely."""
+    if not name:
+        return None
+    identities = set()
+    for key in row:
+        if not key.endswith("_player_name") or _text(row, key).casefold() != name.casefold():
+            continue
+        prefix = key.removesuffix("_player_name")
+        team = _text(row, f"{prefix}_team").upper()
+        player_id = _text(row, f"{prefix}_player_id")
+        if team and player_id:
+            identities.add((team, player_id, name))
+    return identities.pop() if len(identities) == 1 else None
 
 
 def _origin(row: Mapping[str, object], description: str) -> str:
@@ -168,25 +218,32 @@ def build_fumble_ledger(row: Mapping[str, object], fallback_number: int = 0) -> 
     raw = _text(row, "desc")
     final = re.split(r"(?:and )?the play was REVERSED\.", raw, flags=re.IGNORECASE)[-1].strip()
     actions = tuple(re.finditer(r"\bfumbles\b", final, re.IGNORECASE))
+    muff_actions = tuple(re.finditer(r"\bmuffs\b", final, re.IGNORECASE))
     second = _identity(row, "fumbled_2")
     second_recovery = _identity(row, "fumble_recovery_2")
     count = max(len(actions), 2 if any(second) or any(second_recovery) else
                 1 if _boolean(row, "fumble") else 0)
     play_number = _integer(row, "play_id")
     event_id = f"{_text(row, 'game_id')}:{fallback_number if play_number is None else play_number}"
-    retained = bool(_boolean(row, "fumble")) and _text(row, "play_type") != "no_play" and not (
-        _boolean(row, "penalty") and "offsetting" in final.casefold())
+    loose_ball_only = bool(muff_actions) and not actions
+    if loose_ball_only:
+        count = 0
+    retained = (not loose_ball_only and bool(_boolean(row, "fumble"))
+                and _text(row, "play_type") != "no_play" and not (
+                    _boolean(row, "penalty") and "offsetting" in final.casefold()))
     row_lost = _boolean(row, "fumble_lost")
     origin = _origin(row, final)
     events: list[SourceFumbleOccurrence] = []
     segments: list[SourceRecoverySegment] = []
     unsupported: list[str] = []
-    if len(actions) != count:
+    if loose_ball_only:
+        pass
+    elif len(actions) != count:
         unsupported.append("structured and final-narrative fumble counts differ")
     if not _text(row, "game_id"):
         unsupported.append("missing source game identity")
     if origin in {"interception", "kickoff_return", "punt_return",
-                  "blocked_punt", "blocked_field_goal", "blocked_extra_point"}:
+                  "blocked_punt", "blocked_field_goal", "blocked_extra_point"} and not loose_ball_only:
         first_identity = _identity(row, "fumbled_1")
         before = final[:actions[0].start()] if actions else final
         if not any(first_identity):
@@ -198,9 +255,13 @@ def build_fumble_ledger(row: Mapping[str, object], fallback_number: int = 0) -> 
             1 if actions else None, before))
     for index in range(count):
         ordinal = index + 1
-        actor = _identity(row, f"fumbled_{ordinal}")
-        basis = "provider_identity"
+        provider_actor = _identity(row, f"fumbled_{ordinal}")
         before = final[actions[index - 1].end():actions[index].start()] if 0 < index < len(actions) else ""
+        actor, basis = provider_actor, "provider_identity"
+        if index:
+            narrative_actor = _named_identity(row, _narrative_actor(before))
+            if narrative_actor and any(provider_actor) and narrative_actor != provider_actor:
+                actor, basis = narrative_actor, "explicit_narrative_actor"
         if index and not any(actor) and events:
             previous = events[-1]
             previous_actor = (previous.recovering_team, previous.recovering_player_id,
@@ -255,7 +316,7 @@ def build_fumble_ledger(row: Mapping[str, object], fallback_number: int = 0) -> 
     return FumbleSourceLedger(
         event_id, source_record_hash(row), tuple(row.items()), raw, final, origin, retained,
         kind, _integer(row, "yards_gained"), row_lost, tuple(events), tuple(segments),
-        len(re.findall(r"\bmuffs\b", final, re.IGNORECASE)), tuple(unsupported),
+        len(muff_actions), tuple(unsupported),
         statistical_player_id=credit_player or None, statistical_player_name=credit_name or None)
 
 
@@ -282,6 +343,78 @@ def apply_fumble_loss_reviews(
         accepted.append(review)
         seen.add(review.ordinal)
     return replace(ledger, events=tuple(events), loss_reviews=tuple(accepted))
+
+
+def apply_fumble_actor_reviews(
+    ledger: FumbleSourceLedger, reviews: Iterable[FumbleActorReview],
+) -> FumbleSourceLedger:
+    """Apply hash/event/evidence-bound actor corrections without guessing losses."""
+    events = list(ledger.events)
+    accepted = list(ledger.actor_reviews)
+    seen = {review.ordinal for review in accepted}
+    for review in reviews:
+        if (not ledger.retained or review.raw_play_sha256 != ledger.raw_play_sha256
+                or type(review.ordinal) is not int or not 1 <= review.ordinal <= len(events)
+                or type(review.evidence_page) is not int or review.evidence_page <= 0
+                or re.fullmatch(r"[0-9a-f]{64}", review.evidence_sha256) is None
+                or review.ordinal in seen):
+            raise ValueError("Invalid or duplicate fumble actor review binding")
+        if not review.fumbling_team or not review.fumbling_player_id:
+            raise ValueError("Fumble actor review requires a team and player")
+        event = events[review.ordinal - 1]
+        events[review.ordinal - 1] = replace(
+            event, fumbling_team=review.fumbling_team,
+            fumbling_player_id=review.fumbling_player_id,
+            fumbling_player_name=None, identity_basis="reviewed_actor")
+        accepted.append(review)
+        seen.add(review.ordinal)
+    return replace(ledger, events=tuple(events), actor_reviews=tuple(accepted))
+
+
+@dataclass(frozen=True)
+class FumbleEventReview:
+    """A reviewed event gain or primary designation bound to one raw event."""
+
+    raw_play_sha256: str
+    ordinal: int
+    fumbling_team: str
+    fumbling_player_id: str
+    evidence_sha256: str
+    evidence_page: int
+    modeled_gain: int | None = None
+    primary: bool | None = None
+
+
+def apply_fumble_event_reviews(
+    ledger: FumbleSourceLedger, reviews: Iterable[FumbleEventReview],
+) -> FumbleSourceLedger:
+    """Apply hash/event/evidence-bound gain or primary corrections without guessing."""
+    events = list(ledger.events)
+    accepted = list(ledger.event_reviews)
+    seen = {review.ordinal for review in accepted}
+    for review in reviews:
+        if (not ledger.retained or review.raw_play_sha256 != ledger.raw_play_sha256
+                or type(review.ordinal) is not int or not 1 <= review.ordinal <= len(events)
+                or type(review.evidence_page) is not int or review.evidence_page <= 0
+                or re.fullmatch(r"[0-9a-f]{64}", review.evidence_sha256) is None
+                or review.ordinal in seen
+                or (review.modeled_gain is None and review.primary is None)
+                or (review.modeled_gain is not None and type(review.modeled_gain) is not int)
+                or (review.primary is not None and type(review.primary) is not bool)):
+            raise ValueError("Invalid or duplicate fumble event review binding")
+        event = events[review.ordinal - 1]
+        if (review.fumbling_team, review.fumbling_player_id) != (
+                event.fumbling_team, event.fumbling_player_id):
+            raise ValueError("Fumble event review does not match the ordered actor")
+        changes: dict[str, object] = {}
+        if review.modeled_gain is not None:
+            changes["physical_initial_yards"] = review.modeled_gain
+        if review.primary is not None:
+            changes["exposure_override"] = "primary" if review.primary else "shared_return"
+        events[review.ordinal - 1] = replace(event, **changes)
+        accepted.append(review)
+        seen.add(review.ordinal)
+    return replace(ledger, events=tuple(events), event_reviews=tuple(accepted))
 
 
 @dataclass(frozen=True)
@@ -346,6 +479,10 @@ def project_fumble_ledger(
                 continue
             primary = event.ordinal == 1 and ledger.origin in {
                 "rushing", "receiving", "sack", "punt_snap"}
+            if event.exposure_override == "primary":
+                primary = True
+            elif event.exposure_override == "shared_return":
+                primary = False
             exposure = "primary" if primary else (
                 ledger.origin if event.ordinal == 1 and ledger.origin in {
                     "kickoff_return", "punt_return"} else "shared_return")

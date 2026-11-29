@@ -7,6 +7,7 @@ datas = [
     ('seasons/1977', 'seasons/1977'),
     ('seasons/1983', 'seasons/1983'),
     ('seasons/2024', 'seasons/2024'),
+    ('seasons/2025', 'seasons/2025'),
     ('seasons/2026', 'seasons/2026'),
     ('CHART_ATTRIBUTION.md', '.'),
     # Include the MIT LICENSE and README files

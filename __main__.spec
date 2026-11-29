@@ -8,6 +8,7 @@ a = Analysis(
     datas=[('seasons/1977', 'seasons/1977'),
     ('seasons/1983', 'seasons/1983'),
            ('seasons/2024', 'seasons/2024'),
+    ('seasons/2025', 'seasons/2025'),
            ('seasons/2026', 'seasons/2026'),
            ('CHART_ATTRIBUTION.md', '.'), ('LICENSE', '.'), ('README.md', '.'),
            ('docs/images', 'docs/images'), ('docs/*.md', 'docs')],

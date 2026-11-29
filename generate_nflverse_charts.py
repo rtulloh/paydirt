@@ -37,7 +37,7 @@ from paydirt.empirical_adjustment import (
 from paydirt.fumble_source import FUMBLE_GAIN_POLICIES
 from paydirt.gain_recipe import prepare_gain_recipe
 from paydirt.generated_source_audit import generation_input_hashes
-from paydirt.nflverse_fumble_ledger import FumbleLossReview
+from paydirt.nflverse_fumble_ledger import FumbleActorReview, FumbleEventReview, FumbleLossReview
 from paydirt.nflverse_play_by_play import FUMBLE_PROJECTION_MODES, load_nflverse_play_by_play
 from paydirt.pfr_play_by_play import EmpiricalPlay, calibrate_stats_from_pbp
 
@@ -50,7 +50,9 @@ def _load_team_map(path: Path) -> dict[str, str]:
     return {str(key).upper(): str(value) for key, value in data.items()}
 
 
-def _load_fumble_reviews(path: Path | None) -> tuple[tuple[FumbleLossReview, ...], list[Path]]:
+def _load_fumble_reviews(
+    path: Path | None,
+) -> tuple[tuple[FumbleLossReview | FumbleActorReview | FumbleEventReview, ...], list[Path]]:
     """Verify portable evidence bytes/pages before trusting typed review facts."""
     if path is None:
         return (), []
@@ -68,7 +70,10 @@ def _load_fumble_reviews(path: Path | None) -> tuple[tuple[FumbleLossReview, ...
         pdf = (path.parent / relative).resolve()
         try:
             data = pdf.read_bytes()
-            review = FumbleLossReview(**values)
+            review_type = (FumbleLossReview if "lost" in values else
+                           FumbleEventReview if "modeled_gain" in values or "primary" in values
+                           else FumbleActorReview)
+            review = review_type(**values)
         except (OSError, TypeError) as exc:
             raise ValueError("Invalid fumble review evidence or typed fields") from exc
         if not data.startswith(b"%PDF-") or hashlib.sha256(data).hexdigest() != review.evidence_sha256:
@@ -324,10 +329,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_dir = Path(args.audit_dir)
     team_map = _load_team_map(Path(args.team_map))
     reviews, review_evidence = _load_fumble_reviews(args.fumble_loss_reviews)
+    loss_reviews = tuple(review for review in reviews if isinstance(review, FumbleLossReview))
+    actor_reviews = tuple(review for review in reviews if isinstance(review, FumbleActorReview))
+    event_reviews = tuple(review for review in reviews if isinstance(review, FumbleEventReview))
     season_data = load_nflverse_play_by_play(args.pbp, seed=args.seed,
                                              fumble_gain_policy=args.fumble_gain_policy,
                                              fumble_projection_mode=args.fumble_projection_mode,
-                                             fumble_loss_reviews=reviews)
+                                             fumble_loss_reviews=loss_reviews,
+                                             fumble_actor_reviews=actor_reviews,
+                                             fumble_event_reviews=event_reviews)
     exposures, measurement_evidence = (_load_shared_exposures(
         args.shared_return_exposures, Path(args.pbp), set(team_map), expected_games=season_data.games)
         if args.shared_return_exposures else ({}, []))
