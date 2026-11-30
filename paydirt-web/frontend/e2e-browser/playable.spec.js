@@ -195,6 +195,9 @@ test(`static ${year} build completes home and away games without an HTTP backend
         break
       }
       if (await page.getByTestId('overtime-announcement').isVisible()) {
+        // The card can also surface mid-scan, so the generic control path below
+        // records and dismisses it. Count it exactly once here for the normal case.
+        if (!await isActionable(page.getByTestId('overtime-continue'))) continue
         overtimeAnnouncements++
         expect(before.quarter).toBe(5)
         expect(before.home_score).toBe(before.away_score)
@@ -247,46 +250,72 @@ test(`static ${year} build completes home and away games without an HTTP backend
       // wait on a separate stale locator assertion if an automatic result closes.
       const selectedText = (await button.allTextContents()).join('').trim()
       if (!selectedText) {
-        await expect.poll(async () => Boolean(await findEnabledProcedure(page))
-          || await page.getByTestId('halftime').isVisible()
-          || await page.getByTestId('game-over').isVisible(),
-        { message: 'A disappeared control must expose its next phase' }).toBe(true)
-        continue
-      }
-      if (selectedText === 'KICK XP (1 PT)') {
-        const twoPoint = page.getByRole('button', { name: 'GO FOR 2!', exact: true })
-        if (Number(year) >= 1994) await expect(twoPoint).toBeVisible()
-        else await expect(twoPoint).toHaveCount(0)
-        patChoices++
-      }
-      const count = await replyCount()
-      const closesResult = selectedText === 'CONTINUE'
-      try {
-        await button.click(closesResult ? { timeout: 2000 } : {})
-        if (selectedPlay) plays++
-      } catch (error) {
-        // A result may close through response-driven UI progress while click
-        // waits for its animation. Only that vanished UI-only control may be
-        // reevaluated; transport errors and a still-present button must fail.
-        if (error.name !== 'TimeoutError' || !closesResult || await button.isVisible()) throw error
+        // The control may have been replaced by a normal snap or the overtime
+        // card, not only by another procedure button.
         await expect.poll(async () => {
-          if (await replyCount() > count) return true
-          if (await page.getByTestId('halftime').isVisible() || await page.getByTestId('game-over').isVisible()) return true
+          if (await findEnabledProcedure(page)) return true
+          if (await page.getByTestId('halftime').isVisible()) return true
+          if (await page.getByTestId('overtime-announcement').isVisible()) return true
+          if (await page.getByTestId('game-over').isVisible()) return true
           for (const selector of ['[data-testid^="offense-play-"]', '[data-testid^="defense-play-"]']) {
-            const controls = page.locator(selector)
-            for (const control of await controls.all()) {
+            for (const control of await page.locator(selector).all()) {
               if (await isActionable(control)) return true
             }
           }
-          return Boolean(await findEnabledProcedure(page))
-        }, { message: 'A vanished result must expose an advanced engine or actionable phase' }).toBe(true)
+          return false
+        }, { message: 'A disappeared control must expose its next phase' }).toBe(true)
+        continue
+      }
+      if (selectedText === 'KICK XP (1 PT)') {
+        // The CPU may auto-resolve its own try while this poll is deciding, so
+        // accept the card disappearing. While it remains, two-point eligibility
+        // must match the season rules exactly.
+        const twoPoint = page.getByRole('button', { name: 'GO FOR 2!', exact: true })
+        const kickXp = page.getByRole('button', { name: 'KICK XP (1 PT)', exact: true })
+        if (Number(year) >= 1994) {
+          await expect.poll(async () => await twoPoint.count() > 0 || await kickXp.count() === 0,
+            { message: 'A visible try must offer the two-point choice' }).toBe(true)
+          if (await twoPoint.count()) patChoices++
+        } else {
+          await expect(twoPoint).toHaveCount(0)
+          patChoices++
+        }
+      }
+      const count = await replyCount()
+      const closesResult = selectedText === 'CONTINUE'
+      const startsOvertime = selectedText === 'START OVERTIME'
+      if (startsOvertime) {
+        overtimeAnnouncements++
+        expect((await state()).quarter).toBe(5)
+      }
+      // The CPU can resolve an own try while this poll is choosing a control,
+      // so a procedure button may detach before its click lands. Fail fast and
+      // let the next loop evaluate the advanced phase instead of hanging.
+      const procedure = !selectedPlay && selectedText !== 'CONTINUE'
+      try {
+        await button.click(closesResult ? { timeout: 2000 } : procedure ? { timeout: 3000 } : {})
+        if (selectedPlay && !startsOvertime) plays++
+      } catch (error) {
+        if (error.name !== 'TimeoutError' || (!closesResult && !procedure)) throw error
+        if (await button.isVisible()) {
+          // A still-visible control that cannot be clicked must expose an
+          // advanced phase (for example a CPU-resolved try) or fail the test.
+          const advanced = await replyCount() > count || await findEnabledProcedure(page)
+            || await page.getByTestId('halftime').isVisible()
+            || await page.getByTestId('game-over').isVisible()
+          if (!advanced) throw error
+        }
+        continue
       }
       await expect.poll(async () => {
         if (await replyCount() > count) return true
         // Closing a result panel changes only the UI; it sends no engine operation.
         if (closesResult && !await button.isVisible()) return true
         if (await page.getByTestId('game-over').isVisible()) return true
-        return await page.getByRole('button', { name: 'EXECUTE PLAY', exact: true }).isVisible()
+        // Starting overtime is UI-only until the opening KICK OFF is taken.
+        if (await page.getByTestId('overtime-announcement').isVisible()) return true
+        return Boolean(await findEnabledProcedure(page))
+          || await page.getByRole('button', { name: 'EXECUTE PLAY', exact: true }).isVisible()
           || await page.getByRole('button', { name: 'NORMAL PUNT', exact: true }).isVisible()
       }).toBe(true)
       // Let React finish response-driven phase changes without changing the engine clock.
