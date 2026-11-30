@@ -151,6 +151,10 @@ def _validate_object(template: Any, decoded: dict) -> None:
         '_offense_rng': random.Random | None,
         '_defense_rng': random.Random | None,
         '_decision_rng': random.Random | None,
+        # Read-only audit fields default to None on a fresh coach, so their
+        # live types cannot be inferred from the template object.
+        'last_defense_detail': dict | None,
+        '_last_blend_situational': bool | None,
     }
     for name, value in decoded.items():
         if type(template) is game_engine.PaydirtGameEngine and name in engine_hints:
