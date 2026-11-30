@@ -41,6 +41,7 @@ const initialGameState = {
   fieldPosition: '',
   isOvertime: false,
   otPeriod: 0,
+  overtimePending: false,
   noHuddleMode: false,
   selectedModifier: null, // 'T', '+', 'S', or null
 }
@@ -113,6 +114,7 @@ export const useGameStore = create((set, get) => ({
     // overtime state
     const isOvertime = state.is_overtime || false
     const otPeriod = state.ot_period || 0
+    const overtimePending = state.overtime_pending || false
     
     // human_team_id comes from backend
     const human_team_id = state.human_team_id || state.humanTeamId
@@ -146,6 +148,7 @@ export const useGameStore = create((set, get) => ({
       canGoForTwo: state.can_go_for_two === true,
       isOvertime: isOvertime,
       otPeriod: otPeriod,
+      overtimePending,
       // Reset no-huddle mode on possession change
       noHuddleMode: possessionChanged ? false : get().noHuddleMode,
       // Update season from backend if provided

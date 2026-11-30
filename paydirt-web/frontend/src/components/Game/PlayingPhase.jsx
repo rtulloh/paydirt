@@ -15,6 +15,7 @@ import PlayModifiers from './PlayModifiers';
 import GamePlayArea from './GamePlayArea';
 import GameControls from './GameControls.tsx';
 import Halftime from './Halftime';
+import OvertimeAnnouncement from './OvertimeAnnouncement';
 import ChartViewer from './ChartViewer';
 import { useGameStore } from '../../store/gameStore';
 import { checkPendingPat, deriveKickoffTeams, derivePlayLogTeams } from '../../utils/gameFlowLogic';
@@ -74,6 +75,7 @@ const PlayingPhase = () => {
     pendingPenaltyData,
     isKickoff,
     halftimePending,
+    overtimePending,
     setIsKickoff,
     pendingPat,
     setPendingPat,
@@ -108,13 +110,14 @@ const PlayingPhase = () => {
   const [cpuDecisionRetry, setCpuDecisionRetry] = useState(0);
   const cpuDecisionPendingRef = useRef(false);
   const [showHalftime, setShowHalftime] = useState(false);
+  const [showOvertime, setShowOvertime] = useState(false);
   const halftimeShownRef = useRef(false);
   const halftimeAcknowledgedRef = useRef(false);
-  const normalPlayBlocked = halftimePending || showHalftime || isKickoff;
+  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || showOvertime || isKickoff;
   // A click callback may predate the render that displays the halftime overlay.
   const blocksNormalPlay = () => {
     const current = useGameStore.getState();
-    return normalPlayBlocked || current.halftimePending || current.isKickoff;
+    return normalPlayBlocked || current.halftimePending || current.overtimePending || current.isKickoff;
   };
   const cpuPatInFlightRef = useRef(false);
   const [saveRecovery, setSaveRecovery] = useState(0);
@@ -151,6 +154,16 @@ const PlayingPhase = () => {
       setShowHalftime(true);
     }
   }, [halftimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice, localExecuting]);
+  // Overtime is announced once, before its opening kickoff.
+  useEffect(() => {
+    if (!overtimePending) {
+      setShowOvertime(false);
+      return;
+    }
+    if (!pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice && !localExecuting) {
+      setShowOvertime(true);
+    }
+  }, [overtimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice, localExecuting]);
   // Sync pendingPat from store to local state to show PAT panel
   // Only show if player scored (CPU auto-handles their own PAT)
   useEffect(() => {
@@ -1191,8 +1204,16 @@ const PlayingPhase = () => {
           />
         )}
 
+        {showOvertime && !showHalftime && (
+          <OvertimeAnnouncement
+            homeTeam={homeTeam}
+            awayTeam={awayTeam}
+            onContinue={() => setShowOvertime(false)}
+          />
+        )}
+
         {/* Inline Kickoff Banner - More Prominent */}
-        {isKickoff && !localExecuting && !localLastResult && !showHalftime && !localShowEndZoneChoice && !localShowPenaltyChoice && (
+        {isKickoff && !localExecuting && !localLastResult && !showHalftime && !showOvertime && !localShowEndZoneChoice && !localShowPenaltyChoice && (
           <div className="px-4 py-4 mx-4 mt-4 bg-gradient-to-r from-blue-800 to-blue-600 rounded-xl text-center shadow-lg border-2 border-blue-400">
             <div className="text-2xl font-bold text-white mb-3 uppercase tracking-wider">KICKOFF</div>
             <div className="text-lg text-blue-100 mb-4">

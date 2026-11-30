@@ -436,6 +436,8 @@ class GameStateResponse(BaseModel):
     can_go_for_two: bool = False
     is_overtime: bool = False
     ot_period: int = 0
+    # Engine-owned: overtime has just begun and its opening kickoff is still owed.
+    overtime_pending: bool = False
     home_stats: Optional[dict[str, int]] = None
     away_stats: Optional[dict[str, int]] = None
     season: str = "1983"  # Season year for replay saving
@@ -666,6 +668,24 @@ def _arm_kickoff(game: dict[str, Any], engine, *, from_safety: bool = False) -> 
         game["safety_free_kick"] = bool(from_safety)
     game["is_kickoff"] = True
 
+
+def _start_owed_overtime(game: dict[str, Any], engine) -> bool:
+    """Advance a tied, expired regulation game to its opening overtime kickoff.
+
+    The core engine leaves Q4 at 0:00 for its caller to start overtime. Every
+    finalized web action and checkpoint restore must do that here, before the
+    response is built, so the browser never sits at a dead 0:00 regulation
+    state. Returns True only on the transition that started overtime.
+    """
+    if not engine.needs_overtime():
+        return False
+    engine.start_overtime()
+    game["pending_pat"] = False
+    game["is_kickoff"] = True
+    game["safety_free_kick"] = False
+    game["overtime_pending"] = True
+    return True
+
 def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = None) -> GameStateResponse:
     human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
     is_home_possession = game["engine"].state.is_home_possession
@@ -730,6 +750,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         pending_pat=pending_pat,
         can_go_for_two=can_go_for_two,
         is_overtime=game["engine"].state.is_overtime,
+        overtime_pending=game.get("overtime_pending", False),
         halftime_pending=game["engine"].halftime_pending(),
         ot_period=game["engine"].state.ot_period,
         home_stats=home_stats,
@@ -1410,7 +1431,11 @@ async def execute_play(request: PlayRequest):
             pending_interception = True
             scoring, is_pending_pat, pre_kickoff_ball_position = False, False, None
 
-    response_game_state = game_state_to_response(game, is_kickoff=scoring and not is_pending_pat)
+    overtime_started = _start_owed_overtime(game, engine)
+    response_game_state = game_state_to_response(
+        game,
+        is_kickoff=overtime_started or (scoring and not is_pending_pat),
+    )
 
     # Parse dice from description for frontend display
     dice_details = parse_dice_from_description(result.description)
@@ -1676,6 +1701,7 @@ async def perform_kickoff(request: KickoffRequest):
 
     # Clear the kickoff flag - we're performing the kickoff now
     game["is_kickoff"] = False
+    game["overtime_pending"] = False
 
     home_abbrev = game["home_team"].short_name or game["home_team"].id or "HOME"
     away_abbrev = game["away_team"].short_name or game["away_team"].id or "AWAY"
@@ -1984,7 +2010,10 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         dice_roll_offense=0,
         dice_roll_defense=0,
         result=play_result,
-        game_state=game_state_to_response(game, is_kickoff=scoring and not is_pending_pat),
+        game_state=game_state_to_response(
+            game,
+            is_kickoff=_start_owed_overtime(game, engine) or (scoring and not is_pending_pat),
+        ),
     )
 
 
@@ -2181,6 +2210,7 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
             game["pending_pat"] = True
             game["is_kickoff"] = False
             game["engine"].setup_for_pat()
+        _start_owed_overtime(game, game["engine"])
         state = game_state_to_response(game)
         pending_result = _restored_pending_result(game["engine"])
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, OSError) as exc:

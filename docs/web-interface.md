@@ -128,7 +128,10 @@ from the two-yard line. Both choices use the engine’s untimed try result;
 a failed two-point attempt scores zero. The same choices apply when you play
 as the home or away team, including a saved game with a pending try. Follow kickoff and halftime prompts to continue; halftime appears once the engine reports
 the first half over (after any outstanding try or penalty decision), and the team that received the opening
-kickoff kicks off the second half. The final-score screen confirms game completion.
+kickoff kicks off the second half. If regulation ends tied, an **OVERTIME** announcement appears
+once any outstanding try or penalty decision is resolved. Choose **START OVERTIME** to continue to
+the overtime kickoff; the coin-toss winner receives. A game saved at tied Q4 0:00 resumes at the same
+overtime prompt. The final-score screen confirms game completion.
 
 The core engine determines legal choices, timing, scoring, and results; the browser displays them.
 CLI keyboard commands in [Playing](playing.md) do not describe browser shortcuts.
