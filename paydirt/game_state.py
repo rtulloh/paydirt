@@ -86,7 +86,11 @@ class GameState:
     ot_first_possession_complete: bool = False
     ot_first_possession_scored: bool = False
     ot_first_possession_was_td: bool = False
-    ot_coin_toss_winner_is_home: bool = False  # Who won the OT coin toss
+    ot_coin_toss_winner_is_home: bool | None = False  # Who won the OT coin toss
+    # False while the toss winner is known but the receiving side is not yet chosen.
+    ot_coin_toss_resolved: bool = True
+    # The team that receives this overtime period's opening kick, once chosen.
+    ot_receiving_home: bool | None = None
     is_playoff: bool = False  # Is this a playoff game?
     # Which team kicked off to open the game (None until the opening kick).
     # The other team kicks off to start the second half.

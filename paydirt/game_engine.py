@@ -7874,29 +7874,33 @@ class PaydirtGameEngine:
             and self.season_rules.overtime.enabled
         )
 
-    def start_overtime(self, coin_toss_winner_is_home: bool | None = None) -> str:
+    def start_overtime(
+        self,
+        coin_toss_winner_is_home: bool | None = None,
+        defer_coin_toss: bool = False,
+    ) -> str:
         """
-        Start overtime period.
+        Start the overtime period and record who won its coin toss.
 
         Args:
-            coin_toss_winner_is_home: True if home team wins coin toss, False if away.
-                                     If None, randomly determined (away team calls).
+            coin_toss_winner_is_home: True if home wins the toss, False if away.
+                None flips a coin unless `defer_coin_toss` is set.
+            defer_coin_toss: Leave the opening possession unresolved so a caller
+                (for example the web coin-toss screen) can resolve it with
+                `resolve_overtime_coin_toss`.
 
         Returns:
             Description of the overtime start
         """
         self._reject_pending_end_zone_snap()
-        # Get overtime rules for this season
         rules = self.get_overtime_rules()
 
-        # Coin toss - visiting team calls
-        if coin_toss_winner_is_home is None:
-            # Random coin toss - 50/50
+        if coin_toss_winner_is_home is None and not defer_coin_toss:
             coin_toss_winner_is_home = random.random() < 0.5
 
         self.state.ot_coin_toss_winner_is_home = coin_toss_winner_is_home
+        self.state.ot_coin_toss_resolved = False
 
-        # Start overtime
         self.state.is_overtime = True
         self.state.ot_period = 1
         self.state.quarter = 5  # OT is "quarter 5"
@@ -7908,9 +7912,6 @@ class PaydirtGameEngine:
         self.state.ot_first_possession_scored = False
         self.state.ot_first_possession_was_td = False
 
-        # Winner receives (per 1983 rules and most eras)
-        self.state.is_home_possession = coin_toss_winner_is_home
-
         # Reset timeouts - each team gets 3 for OT
         self.state.home_timeouts = 3
         self.state.away_timeouts = 3
@@ -7920,12 +7921,64 @@ class PaydirtGameEngine:
         self.state.down = 1
         self.state.yards_to_go = 10
 
+        if coin_toss_winner_is_home is None:
+            return "OVERTIME! The overtime coin toss decides who gets the ball."
+
+        return "OVERTIME! " + self.resolve_overtime_coin_toss(
+            coin_toss_winner_is_home=coin_toss_winner_is_home
+        )
+
+    def resolve_overtime_coin_toss(
+        self,
+        coin_toss_winner_is_home: bool | None = None,
+        winner_receives: bool | None = None,
+    ) -> str:
+        """
+        Resolve the overtime toss and give the ball to the correct kicking side.
+
+        `is_home_possession` tracks the team holding the ball for the next kick,
+        so the receiving team is the *opposite* of the kicking team. When the
+        era's rules give the toss winner the ball, the loser kicks; when they
+        do not, the winner kicks. `winner_receives` lets the winner's own
+        receive/kick choice override the era default.
+
+        Args:
+            coin_toss_winner_is_home: True if home won the toss, False if away.
+                Defaults to the recorded toss winner.
+            winner_receives: The winner's choice. Defaults to the season rule.
+
+        Returns:
+            Description of the toss result and opening possession
+        """
+        if not self.state.is_overtime:
+            raise ValueError("Overtime has not started")
+        if coin_toss_winner_is_home is None:
+            coin_toss_winner_is_home = self.state.ot_coin_toss_winner_is_home
+        if coin_toss_winner_is_home is None:
+            raise ValueError("The overtime coin toss winner is not known")
+
+        rules = self.get_overtime_rules()
+        if winner_receives is None:
+            winner_receives = rules.coin_toss_winner_receives
+
+        self.state.ot_coin_toss_winner_is_home = coin_toss_winner_is_home
+        self.state.ot_coin_toss_resolved = True
+        receiving_home = (
+            coin_toss_winner_is_home if winner_receives else not coin_toss_winner_is_home
+        )
+        # Possession is the team with the ball: the receiver, once it catches on.
+        self.state.ot_receiving_home = receiving_home
+        self.state.is_home_possession = receiving_home
+
         winner_name = (
             self.state.home_chart.short_name
             if coin_toss_winner_is_home
             else self.state.away_chart.short_name
         )
-        return f"OVERTIME! {winner_name} wins the coin toss and will receive."
+        receiver_name = (
+            self.state.home_chart.short_name if receiving_home else self.state.away_chart.short_name
+        )
+        return f"{winner_name} wins the overtime coin toss. {receiver_name} will receive."
 
     def _check_overtime_end(self):
         """Check if overtime period has ended and handle accordingly."""
@@ -7954,8 +8007,17 @@ class PaydirtGameEngine:
         self.state.ot_first_possession_scored = False
         self.state.ot_first_possession_was_td = False
 
-        # Alternate possession for new OT period
-        self.state.is_home_possession = not self.state.ot_coin_toss_winner_is_home
+        # The team that received the previous period kicks this one off, so the
+        # receiving side alternates.
+        previous_receiver = self.state.ot_receiving_home
+        if previous_receiver is None:
+            winner = self.state.ot_coin_toss_winner_is_home
+            previous_receiver = (
+                winner if self.get_overtime_rules().coin_toss_winner_receives else not winner
+            )
+        self.state.ot_receiving_home = not previous_receiver
+        self.state.is_home_possession = not previous_receiver
+        self.state.ot_coin_toss_resolved = False
 
     def check_overtime_score(
         self, scored: bool, was_touchdown: bool, scoring_team_is_home: bool

@@ -57,6 +57,22 @@ def test_checkpoint_restores_full_session_after_registry_loss(client, difficulty
     assert json.loads(second) == json.loads(checkpoint)
 
 
+def test_checkpoint_without_toss_fields_restores_as_resolved(client):
+    """Saves from before the toss screen retain their already-resolved OT state."""
+    game_id = new_game(client)
+    exported = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    payload = json.loads(exported)
+    attrs = payload['engine']['attrs']['state']['attrs']
+    attrs.pop('ot_coin_toss_resolved')
+    attrs.pop('ot_receiving_home')
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(payload)})
+    assert restored.status_code == 200, restored.text
+    state = routes.games[restored.json()['game_id']]['engine'].state
+    assert state.ot_coin_toss_resolved is True
+    assert state.ot_receiving_home is None
+
+
 def test_checkpoint_corruption_is_atomic(client):
     game_id = new_game(client)
     before = set(routes.games)

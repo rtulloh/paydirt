@@ -29,6 +29,8 @@ describe('PlayLogDisplay', () => {
     [1, 850, 'Q1 14:10'],
     [4, 9, 'Q4 0:09'],
     [4, 0, 'Q4 0:00'],
+    [5, 600, 'OT1 10:00'],
+    [6, 45, 'OT2 0:45'],
     [1, undefined, 'Q1 --:--'],
   ])('formats quarter %s, seconds %s as a clock', (quarter, timeRemaining, label) => {
     render(<PlayLogDisplay plays={[{ quarter, timeRemaining, description: 'Timed play' }]} />)

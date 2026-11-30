@@ -74,6 +74,34 @@ def test_scoring_history_keeps_visible_score_marker(client):
     assert body['result']['touchdown'] is True
     assert body['game_state']['play_history'][0]['scoreChange'] == f"SCORE! {body['game_state']['home_score']}-{body['game_state']['away_score']}"
 
+
+def test_overtime_history_is_recorded_in_its_period(client):
+    """A play after the overtime kickoff is logged as OT, not a regulation quarter."""
+    created = client.post('/api/game/new', json={'season': '2026', 'player_team': 'Ironclads',
+        'opponent_team': 'Thunderhawks', 'play_as_home': True}).json()
+    identity = created['game_id']
+    game = routes.games[identity]
+    engine = game['engine']
+    engine.state.quarter, engine.state.time_remaining = 4, 0
+    engine.state.home_score = engine.state.away_score = 16
+    engine.start_overtime(coin_toss_winner_is_home=True)
+    game['is_kickoff'] = False
+    engine.state.ball_position = 40
+    resolved = PlayResult(result_type=ResultType.YARDS, yards=4, raw_result='4')
+
+    with (patch('paydirt.game_engine.resolve_play_with_penalties',
+                return_value=PenaltyChoice(play_result=resolved)),
+          patch('paydirt.game_engine.random.uniform', return_value=30)):
+        response = client.post('/api/game/execute', json={
+            'game_id': identity, 'player_play': '1', 'cpu_play': 'A',
+        })
+
+    assert response.status_code == 200, response.text
+    entry = response.json()['game_state']['play_history'][0]
+    assert entry['quarter'] == 5
+    assert entry['action'] == 'execute'
+    assert entry['timeRemaining'] == int(engine.get_overtime_rules().period_length_minutes * 60)
+
 @pytest.mark.parametrize(('kind', 'expected_spot', 'kicking_home'), [
     ('normal', 35, True), ('receiving-foul', 45, True),
     ('kicking-foul', 25, True), ('safety', 20, True), ('halftime', 35, False),

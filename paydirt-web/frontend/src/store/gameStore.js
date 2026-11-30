@@ -42,6 +42,9 @@ const initialGameState = {
   isOvertime: false,
   otPeriod: 0,
   overtimePending: false,
+  otCoinTossPending: false,
+  otCoinTossWinner: null,
+  otRules: null,
   noHuddleMode: false,
   selectedModifier: null, // 'T', '+', 'S', or null
 }
@@ -97,7 +100,11 @@ export const useGameStore = create((set, get) => ({
   clearModifiers: () => set({ selectedModifier: null }),
   
   updateGameState: (state) => {
-    if (Array.isArray(state.play_history)) set({playLog:state.play_history,authoritativeHistory:true});
+    // A response that carries engine history owns the log for this update only.
+    // The browser's action handlers still append their display entry after the
+    // response, so a later response without history must not suppress it.
+    const authoritativeHistory = Array.isArray(state.play_history)
+    if (authoritativeHistory) set({playLog:state.play_history});
     const possession = state.possession
     // Backend sends player_offense, not human_plays_offense
     const playerIsOnOffense = state.player_offense !== undefined ? state.player_offense : true
@@ -115,6 +122,9 @@ export const useGameStore = create((set, get) => ({
     const isOvertime = state.is_overtime || false
     const otPeriod = state.ot_period || 0
     const overtimePending = state.overtime_pending || false
+    const otCoinTossPending = state.ot_coin_toss_pending || false
+    const otCoinTossWinner = state.ot_coin_toss_winner || null
+    const otRules = state.ot_rules || null
     
     // human_team_id comes from backend
     const human_team_id = state.human_team_id || state.humanTeamId
@@ -149,6 +159,10 @@ export const useGameStore = create((set, get) => ({
       isOvertime: isOvertime,
       otPeriod: otPeriod,
       overtimePending,
+      otCoinTossPending,
+      otCoinTossWinner,
+      otRules,
+      authoritativeHistory,
       // Reset no-huddle mode on possession change
       noHuddleMode: possessionChanged ? false : get().noHuddleMode,
       // Update season from backend if provided

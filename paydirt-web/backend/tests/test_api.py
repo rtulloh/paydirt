@@ -1709,7 +1709,9 @@ def test_overtime_endpoint_starts_overtime():
     overtime_data = overtime_response.json()
     assert overtime_data["success"] is True
     assert overtime_data["is_overtime"] is True
-    assert overtime_data["is_kickoff"] is True
+    # Starting overtime opens the coin toss; the kickoff waits for its result.
+    assert overtime_data["is_kickoff"] is False
+    assert overtime_data["game_state"]["ot_coin_toss_pending"] is True
     assert "game_state" in overtime_data
 
 

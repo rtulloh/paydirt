@@ -76,6 +76,7 @@ const PlayingPhase = () => {
     isKickoff,
     halftimePending,
     overtimePending,
+    otRules,
     setIsKickoff,
     pendingPat,
     setPendingPat,
@@ -111,6 +112,8 @@ const PlayingPhase = () => {
   const cpuDecisionPendingRef = useRef(false);
   const [showHalftime, setShowHalftime] = useState(false);
   const [showOvertime, setShowOvertime] = useState(false);
+  // The overtime coin toss lives on the announcement card until possession is set.
+  const [otToss, setOtToss] = useState(null);
   const halftimeShownRef = useRef(false);
   const halftimeAcknowledgedRef = useRef(false);
   const normalPlayBlocked = halftimePending || showHalftime || overtimePending || showOvertime || isKickoff;
@@ -154,16 +157,66 @@ const PlayingPhase = () => {
       setShowHalftime(true);
     }
   }, [halftimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice, localExecuting]);
-  // Overtime is announced once, before its opening kickoff.
+  // Overtime is announced once the engine opens it and stays up through the
+  // coin toss; only CONTINUE or a won-toss choice closes it.
   useEffect(() => {
     if (!overtimePending) {
       setShowOvertime(false);
+      setOtToss(null);
       return;
     }
-    if (!pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice && !localExecuting) {
+    if (!pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice) {
       setShowOvertime(true);
     }
-  }, [overtimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice, localExecuting]);
+  }, [overtimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice]);
+
+  const resolveOvertimeToss = async (body) => {
+    if (!gameId || localExecuting) return;
+    const isChoice = body.choice != null;
+    setLocalExecuting(true);
+    setActionError(null);
+    try {
+      const res = await gameFetch(`${API_BASE}/api/game/overtime/coin-toss`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_id: gameId, ...body }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      // The choice response omits the toss fields; keep the visible result.
+      setOtToss(prev => ({
+        coinResult: data.coin_result ?? prev?.coinResult ?? null,
+        playerWonToss: data.player_won_toss ?? prev?.playerWonToss ?? false,
+        choiceRequired: data.choice_required,
+      }));
+      updateGameState(data.game_state);
+      if (data.choice_required) {
+        // Stay on the card for the winner's receive/kick choice.
+        return;
+      }
+      if (isChoice || data.player_won_toss) {
+        // The winner chose, or the player won and the card is closing on the
+        // response; possession is set and the kickoff is armed.
+        setShowOvertime(false);
+      }
+      // A lost toss keeps the card up so the player sees the result and
+      // CONTINUE opens the kickoff.
+    } catch (err) {
+      setActionError(err.message || 'The overtime coin toss failed. Please try again.');
+    } finally {
+      setLocalExecuting(false);
+    }
+  };
+
+  const handleOvertimeCall = (call) => {
+    // The screen owns the visible flip so the server agrees with what is shown.
+    const coinResult = Math.random() > 0.5 ? 'heads' : 'tails';
+    void resolveOvertimeToss({ call, coin_result: coinResult });
+  };
+
+  const handleOvertimeChoice = (choice) => {
+    void resolveOvertimeToss({ choice });
+  };
   // Sync pendingPat from store to local state to show PAT panel
   // Only show if player scored (CPU auto-handles their own PAT)
   useEffect(() => {
@@ -1208,6 +1261,12 @@ const PlayingPhase = () => {
           <OvertimeAnnouncement
             homeTeam={homeTeam}
             awayTeam={awayTeam}
+            humanIsHome={humanIsHome}
+            rules={otRules}
+            rulesSeason={store.rulesSeason || store.currentSeason}
+            toss={otToss}
+            onCall={handleOvertimeCall}
+            onChoice={handleOvertimeChoice}
             onContinue={() => setShowOvertime(false)}
           />
         )}

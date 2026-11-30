@@ -129,9 +129,14 @@ a failed two-point attempt scores zero. The same choices apply when you play
 as the home or away team, including a saved game with a pending try. Follow kickoff and halftime prompts to continue; halftime appears once the engine reports
 the first half over (after any outstanding try or penalty decision), and the team that received the opening
 kickoff kicks off the second half. If regulation ends tied, an **OVERTIME** announcement appears
-once any outstanding try or penalty decision is resolved. Choose **START OVERTIME** to continue to
-the overtime kickoff; the coin-toss winner receives. A game saved at tied Q4 0:00 resumes at the same
-overtime prompt. The final-score screen confirms game completion.
+once any outstanding try or penalty decision is resolved. It states the governing rules for the game
+(the home team's season rules, even in a cross-season matchup): the period length, whether sudden
+death or modified sudden death applies, and whether a tied overtime period ends the game as a tie.
+Call the overtime coin toss with **HEADS** or **TAILS**. If you win, choose **RECEIVE** or
+**KICK OFF**; if the CPU wins, it elects to receive and **CONTINUE** opens the kickoff. The toss and
+every overtime play are written to the play log, labelled `OT1`, `OT2`, and so on. A game saved at
+tied Q4 0:00 or during the toss resumes at the same overtime prompt. The final-score screen confirms
+game completion.
 
 The core engine determines legal choices, timing, scoring, and results; the browser displays them.
 CLI keyboard commands in [Playing](playing.md) do not describe browser shortcuts.

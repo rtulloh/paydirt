@@ -22,3 +22,30 @@ it.each([{pending_penalty_decision:true,penalty_choice:{description:'Choose foul
 it('clears pending choice on a different restore',()=>{useGameStore.setState({restoredPendingResult:{pending_penalty_decision:true}});useGameStore.getState().restoreSession({game_id:'plain',game_state:{}});expect(useGameStore.getState().restoredPendingResult).toBeNull()});
 
 it('keeps an expired regulation touchdown in play until its owed try resolves',()=>{useGameStore.getState().restoreSession({game_id:'owed',game_state:{game_over:true,pending_pat:true}});expect(useGameStore.getState()).toMatchObject({gamePhase:'playing',gameOver:true,pendingPat:true})});
+
+it('restores the overtime toss, its winner and the home-governed rules',()=>{
+ useGameStore.getState().restoreSession({game_id:'ot',game_state:{
+  is_overtime:true,ot_period:1,overtime_pending:true,is_kickoff:false,
+  ot_coin_toss_pending:true,ot_coin_toss_winner:null,rules_season:'2025',
+  ot_rules:{format:'modified_sudden_death',period_length_minutes:10,coin_toss_winner_receives:true},
+ }});
+ expect(useGameStore.getState()).toMatchObject({
+  isOvertime:true,otPeriod:1,overtimePending:true,otCoinTossPending:true,otCoinTossWinner:null,
+  otRules:{format:'modified_sudden_death',period_length_minutes:10,coin_toss_winner_receives:true},
+ });
+});
+it('clears the overtime toss once it is resolved',()=>{
+ useGameStore.setState({otCoinTossPending:true,otCoinTossWinner:null});
+ useGameStore.getState().updateGameState({is_overtime:true,ot_coin_toss_pending:false,ot_coin_toss_winner:'home'});
+ expect(useGameStore.getState()).toMatchObject({otCoinTossPending:false,otCoinTossWinner:'home'});
+});
+
+it('accepts a component entry after an authoritative response without history',()=>{
+ useGameStore.getState().reset();
+ useGameStore.getState().updateGameState({play_history:[{description:'Engine kickoff'}]});
+ useGameStore.getState().updateGameState({quarter:5,time_remaining:600});
+ useGameStore.getState().addToPlayLog({description:'OT coin toss'});
+ expect(useGameStore.getState().playLog).toEqual([
+  {description:'Engine kickoff'},{description:'OT coin toss'},
+ ]);
+});

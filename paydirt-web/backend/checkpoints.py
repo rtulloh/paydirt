@@ -58,6 +58,9 @@ RECORD_EXTRAS = {
 RECORD_DEFAULTS = {
     game_state.ScoringPlay: {'try_result': '', 'try_kind': ''},
     game_state.PlayOutcome: {'pending_fumble_facts': None},
+    # Added with the interactive overtime coin toss. Older saves had no toss
+    # screen, so their recorded winner was already resolved.
+    game_state.GameState: {'ot_coin_toss_resolved': True, 'ot_receiving_home': None},
 }
 
 OBJECT_TYPES = {
@@ -393,7 +396,7 @@ def restore_checkpoint(data: dict, game: dict) -> dict:
             or engine.season_rules is not codec.refs['rules']):
         raise ValueError('Engine chart/rule references differ from the bound editions')
     if (type(state) is not game_state.GameState or type(state.quarter) is not int
-            or not 1 <= state.quarter <= 5 or type(state.down) is not int or not 1 <= state.down <= 4
+            or not 1 <= state.quarter <= 4 + state.ot_period or type(state.down) is not int or not 1 <= state.down <= 4
             or not isinstance(state.time_remaining, (int, float)) or not 0 <= state.time_remaining <= 15
             or type(state.home_score) is not int or state.home_score < 0
             or type(state.away_score) is not int or state.away_score < 0

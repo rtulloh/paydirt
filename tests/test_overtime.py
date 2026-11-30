@@ -258,9 +258,115 @@ class TestGameEngineOvertime:
         assert game.state.quarter == 5
         assert game.state.time_remaining == 15.0  # 1983 rules
         assert game.state.ot_coin_toss_winner_is_home is True
-        assert game.state.is_home_possession is True  # Winner receives
+        # The toss winner receives, so home has the ball to start OT.
+        assert game.state.ot_coin_toss_resolved is True
+        assert game.state.ot_receiving_home is True
+        assert game.state.is_home_possession is True
         assert "OVERTIME" in msg
     
+    def test_start_overtime_can_defer_the_coin_toss(self, game):
+        """A deferred toss starts the period without awarding possession."""
+        game.state.quarter = 4
+        game.state.time_remaining = 0
+        game.state.home_score = 14
+        game.state.away_score = 14
+
+        msg = game.start_overtime(defer_coin_toss=True)
+
+        assert game.state.is_overtime is True
+        assert game.state.quarter == 5
+        assert game.state.ot_coin_toss_resolved is False
+        assert game.state.ot_coin_toss_winner_is_home is None
+        assert "coin toss" in msg.lower()
+
+    def test_start_overtime_resolves_the_toss_for_legacy_callers(self, game):
+        """A caller that does not defer still gets a resolved toss."""
+        game.state.quarter = 4
+        game.state.time_remaining = 0
+        game.state.home_score = 14
+        game.state.away_score = 14
+
+        game.start_overtime(coin_toss_winner_is_home=True)
+
+        assert game.state.ot_coin_toss_resolved is True
+        assert game.state.ot_coin_toss_winner_is_home is True
+
+    def test_coin_toss_winner_receives_by_default(self, game):
+        """The era default gives the toss winner the ball."""
+        game.season_rules.overtime.coin_toss_winner_receives = True
+        game.state.quarter = 4
+        game.state.time_remaining = 0
+        game.state.home_score = 14
+        game.state.away_score = 14
+        game.start_overtime(defer_coin_toss=True)
+
+        msg = game.resolve_overtime_coin_toss(coin_toss_winner_is_home=True)
+
+        assert game.state.ot_coin_toss_resolved is True
+        assert game.state.ot_coin_toss_winner_is_home is True
+        assert game.state.ot_receiving_home is True
+        assert game.state.is_home_possession is True
+        assert "will receive" in msg
+
+    def test_era_that_kicks_off_gives_the_ball_to_the_loser(self, game):
+        """A rule where the toss winner kicks leaves the loser receiving."""
+        game.season_rules.overtime.coin_toss_winner_receives = False
+        game.state.quarter = 4
+        game.state.time_remaining = 0
+        game.state.home_score = 14
+        game.state.away_score = 14
+        game.start_overtime(defer_coin_toss=True)
+
+        game.resolve_overtime_coin_toss(coin_toss_winner_is_home=True)
+
+        # Home won the toss and must kick, so away receives.
+        assert game.state.ot_receiving_home is False
+        assert game.state.is_home_possession is False
+
+    def test_winner_choice_overrides_the_era_default(self, game):
+        """The toss winner's receive/kick choice wins over the era default."""
+        game.season_rules.overtime.coin_toss_winner_receives = True
+        game.state.quarter = 4
+        game.state.time_remaining = 0
+        game.state.home_score = 14
+        game.state.away_score = 14
+        game.start_overtime(defer_coin_toss=True)
+
+        game.resolve_overtime_coin_toss(coin_toss_winner_is_home=True, winner_receives=False)
+
+        assert game.state.ot_receiving_home is False
+        assert game.state.is_home_possession is False
+
+    def test_resolve_requires_the_toss_winner(self, game):
+        """Resolving without a known winner is an error."""
+        game.state.is_overtime = True
+        game.state.ot_coin_toss_winner_is_home = None
+
+        with pytest.raises(ValueError, match="coin toss winner"):
+            game.resolve_overtime_coin_toss()
+
+    def test_resolve_requires_overtime(self, game):
+        """Resolving before overtime starts is an error."""
+        with pytest.raises(ValueError, match="Overtime has not started"):
+            game.resolve_overtime_coin_toss(coin_toss_winner_is_home=True)
+
+    def test_new_overtime_period_gives_the_kick_to_the_opening_receiver(self, game):
+        """The team that received the opening kick kicks off the next OT period."""
+        game.state.quarter = 4
+        game.state.time_remaining = 0
+        game.state.home_score = 14
+        game.state.away_score = 14
+        game.start_overtime(coin_toss_winner_is_home=True)
+
+        game.state.is_playoff = True  # Playoff overtime continues past one period.
+        game.state.time_remaining = 0
+        game._check_overtime_end()
+
+        assert game.state.ot_period == 2
+        # The opening receiver (home) kicks off the second period, so away receives.
+        assert game.state.ot_receiving_home is False
+        assert game.state.is_home_possession is False
+
     def test_start_overtime_resets_timeouts(self, game):
         """Starting overtime should reset timeouts to 3 each."""
         game.state.home_timeouts = 0

@@ -11,13 +11,24 @@ async function findEnabledProcedure(page) {
     page.getByRole('button', { name: 'KICK OFF', exact: true }),
     page.getByRole('button', { name: 'KICK XP (1 PT)', exact: true }),
     page.getByRole('button', { name: /^\[1\]/ }),
-    ...['TAKE TOUCHBACK', 'CONTINUE', 'NORMAL PUNT', 'EXECUTE PLAY', 'START OVERTIME']
+    ...['TAKE TOUCHBACK', 'CONTINUE', 'NORMAL PUNT', 'EXECUTE PLAY', 'START OVERTIME',
+        'HEADS', 'RECEIVE']
       .map(name => page.getByRole('button', { name, exact: true })),
   ]
   for (const control of controls) {
     if (await isActionable(control)) return control
   }
   return null
+}
+
+// Check all normal snap controls in one round trip. Probing each locator
+// separately can exceed expect.poll's window while a checkpoint save briefly
+// disables the buttons between an engine reply and React's next commit.
+async function hasEnabledPlayControl(page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll(
+    '[data-testid^="offense-play-"], [data-testid^="defense-play-"]',
+  )).some(element => !element.disabled && element.getClientRects().length > 0
+    && getComputedStyle(element).visibility !== 'hidden'))
 }
 
 // A tied Q4 0:00 save must resume into the announced overtime kickoff. This
@@ -77,10 +88,23 @@ async function resumeTiedOvertime(page) {
   await page.getByRole('button', { name: /^Resume / }).click()
   await expect(page.getByTestId('overtime-announcement')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'OVERTIME' })).toBeVisible()
+  // The governing (home) rules are stated before play, and no kickoff is offered
+  // until the toss is resolved.
+  await expect(page.getByTestId('overtime-rules')).toContainText('2026 rules')
+  await expect(page.getByTestId('overtime-rules')).toContainText('10-minute overtime period')
   await expect(page.getByRole('button', { name: 'KICK OFF', exact: true })).toHaveCount(0)
-  await page.getByTestId('overtime-continue').click()
+  // Deterministic Math.random (0.75) lands heads and wins the human's call.
+  await page.getByTestId('ot-choose-heads').click()
+  await expect(page.getByText(/You won the toss/i)).toBeVisible()
+  await page.getByTestId('ot-choose-receive').click()
   await expect(page.getByTestId('overtime-announcement')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'KICK OFF', exact: true })).toBeVisible()
+  // Complete history must expose the OT toss and its period label, not just
+  // the latest regulation entry.
+  const log = page.getByRole('region', { name: 'Play log' })
+  await page.getByRole('button', { name: 'Show complete history' }).click()
+  await expect(log.getByText(/OT1 10:00/)).toBeVisible()
+  await expect(log.getByText(/wins the overtime coin toss/i)).toBeVisible()
 }
 
 test.afterEach(async ({ page }, testInfo) => {
@@ -196,12 +220,21 @@ test(`static ${year} build completes home and away games without an HTTP backend
       }
       if (await page.getByTestId('overtime-announcement').isVisible()) {
         // The card can also surface mid-scan, so the generic control path below
-        // records and dismisses it. Count it exactly once here for the normal case.
-        if (!await isActionable(page.getByTestId('overtime-continue'))) continue
-        overtimeAnnouncements++
+        // records and resolves it. Count it exactly once here for the normal case.
+        const heads = page.getByTestId('ot-choose-heads')
+        const tails = page.getByTestId('ot-choose-tails')
+        const receive = page.getByTestId('ot-choose-receive')
+        const kick = page.getByTestId('ot-choose-kick')
+        const tossControl = (await isActionable(heads) && heads)
+          || (await isActionable(tails) && tails)
+          || (await isActionable(receive) && receive)
+          || (await isActionable(kick) && kick)
+        if (!tossControl) continue
+        // Count the announcement on its first toss action only.
+        if (before.ot_coin_toss_pending && !overtimeAnnouncements) overtimeAnnouncements++
         expect(before.quarter).toBe(5)
         expect(before.home_score).toBe(before.away_score)
-        await page.getByTestId('overtime-continue').click()
+        await tossControl.click()
         continue
       }
       if (await page.getByTestId('halftime').isVisible()) {
@@ -284,9 +317,11 @@ test(`static ${year} build completes home and away games without an HTTP backend
       const count = await replyCount()
       const closesResult = selectedText === 'CONTINUE'
       const startsOvertime = selectedText === 'START OVERTIME'
+      const overtimeToss = selectedText === 'HEADS' || selectedText === 'RECEIVE'
+      if (overtimeToss) overtimeAnnouncements++
       if (startsOvertime) {
-        overtimeAnnouncements++
         expect((await state()).quarter).toBe(5)
+        expect((await state()).ot_coin_toss_pending).toBe(true)
       }
       // The CPU can resolve an own try while this poll is choosing a control,
       // so a procedure button may detach before its click lands. Fail fast and
@@ -294,7 +329,7 @@ test(`static ${year} build completes home and away games without an HTTP backend
       const procedure = !selectedPlay && selectedText !== 'CONTINUE'
       try {
         await button.click(closesResult ? { timeout: 2000 } : procedure ? { timeout: 3000 } : {})
-        if (selectedPlay && !startsOvertime) plays++
+        if (selectedPlay && !startsOvertime && !overtimeToss) plays++
       } catch (error) {
         if (error.name !== 'TimeoutError' || (!closesResult && !procedure)) throw error
         if (await button.isVisible()) {
@@ -314,6 +349,9 @@ test(`static ${year} build completes home and away games without an HTTP backend
         if (await page.getByTestId('game-over').isVisible()) return true
         // Starting overtime is UI-only until the opening KICK OFF is taken.
         if (await page.getByTestId('overtime-announcement').isVisible()) return true
+        // A snap can return straight to the next normal play controls with no
+        // procedure button in between; those controls are the advanced phase.
+        if (await hasEnabledPlayControl(page)) return true
         return Boolean(await findEnabledProcedure(page))
           || await page.getByRole('button', { name: 'EXECUTE PLAY', exact: true }).isVisible()
           || await page.getByRole('button', { name: 'NORMAL PUNT', exact: true }).isVisible()

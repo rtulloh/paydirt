@@ -438,6 +438,11 @@ class GameStateResponse(BaseModel):
     ot_period: int = 0
     # Engine-owned: overtime has just begun and its opening kickoff is still owed.
     overtime_pending: bool = False
+    # Engine-owned overtime toss: pending until the receiving side is chosen.
+    ot_coin_toss_pending: bool = False
+    ot_coin_toss_winner: Optional[str] = None
+    # The home team's season rules govern a cross-season game, including OT.
+    ot_rules: Optional[dict[str, Any]] = None
     home_stats: Optional[dict[str, int]] = None
     away_stats: Optional[dict[str, int]] = None
     season: str = "1983"  # Season year for replay saving
@@ -669,19 +674,44 @@ def _arm_kickoff(game: dict[str, Any], engine, *, from_safety: bool = False) -> 
     game["is_kickoff"] = True
 
 
+def _overtime_rules_payload(engine) -> dict[str, Any]:
+    """Describe the governing overtime rules for the browser screen.
+
+    The home team's season directory owns the rules, so a cross-season "what if"
+    game is described by its home edition, not by the chart years alone.
+    """
+    rules = engine.get_overtime_rules()
+    return {
+        "format": rules.format.value,
+        "period_length_minutes": rules.period_length_minutes,
+        "max_periods_regular": rules.max_periods_regular,
+        "max_periods_playoff": rules.max_periods_playoff,
+        "can_end_in_tie_regular": rules.can_end_in_tie_regular,
+        "can_end_in_tie_playoff": rules.can_end_in_tie_playoff,
+        "coin_toss_winner_receives": rules.coin_toss_winner_receives,
+        "is_playoff": bool(engine.state.is_playoff),
+    }
+
+
+def _overtime_toss_pending(engine) -> bool:
+    return bool(engine.state.is_overtime and not engine.state.ot_coin_toss_resolved)
+
+
 def _start_owed_overtime(game: dict[str, Any], engine) -> bool:
-    """Advance a tied, expired regulation game to its opening overtime kickoff.
+    """Advance a tied, expired regulation game to its overtime coin toss.
 
     The core engine leaves Q4 at 0:00 for its caller to start overtime. Every
     finalized web action and checkpoint restore must do that here, before the
     response is built, so the browser never sits at a dead 0:00 regulation
-    state. Returns True only on the transition that started overtime.
+    state. The opening possession stays unresolved until the toss is taken, so
+    no kickoff is armed yet. Returns True only on the transition that started
+    overtime.
     """
     if not engine.needs_overtime():
         return False
-    engine.start_overtime()
+    engine.start_overtime(defer_coin_toss=True)
     game["pending_pat"] = False
-    game["is_kickoff"] = True
+    game["is_kickoff"] = False
     game["safety_free_kick"] = False
     game["overtime_pending"] = True
     return True
@@ -751,6 +781,12 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         can_go_for_two=can_go_for_two,
         is_overtime=game["engine"].state.is_overtime,
         overtime_pending=game.get("overtime_pending", False),
+        ot_coin_toss_pending=_overtime_toss_pending(game["engine"]),
+        ot_coin_toss_winner=(
+            None if game["engine"].state.ot_coin_toss_winner_is_home is None
+            else "home" if game["engine"].state.ot_coin_toss_winner_is_home else "away"
+        ),
+        ot_rules=_overtime_rules_payload(game["engine"]) if game["engine"].state.is_overtime else None,
         halftime_pending=game["engine"].halftime_pending(),
         ot_period=game["engine"].state.ot_period,
         home_stats=home_stats,
@@ -1079,6 +1115,11 @@ async def process_coin_toss(request: CoinTossRequest):
         "human_is_home": human_is_home,
         "human_team_id": game["player_team_id"],
         "cpu_team_id": game["cpu_team_id"],
+        # The opening kickoff is owed before any scrimmage snap. Keep the
+        # browser on the kickoff procedure even though the return is not armed
+        # until after this response.
+        "is_kickoff": True,
+        "game_state": game_state_to_response(game, is_kickoff=True).dict(),
     }
 
 
@@ -1432,9 +1473,11 @@ async def execute_play(request: PlayRequest):
             scoring, is_pending_pat, pre_kickoff_ball_position = False, False, None
 
     overtime_started = _start_owed_overtime(game, engine)
+    # Starting overtime now opens a coin toss, not a kickoff; the toss endpoint
+    # arms the kick once the receiving side is chosen.
     response_game_state = game_state_to_response(
         game,
-        is_kickoff=overtime_started or (scoring and not is_pending_pat),
+        is_kickoff=(scoring and not is_pending_pat) if overtime_started else None,
     )
 
     # Parse dice from description for frontend display
@@ -1570,6 +1613,127 @@ async def call_timeout(request: GameIdRequest):
     }
 
 
+class OvertimeCoinTossRequest(BaseModel):
+    game_id: str
+    # First request: call the toss. The browser owns the flip, so it reports the
+    # face it landed on; the server does not re-flip and disagree with the screen.
+    call: Optional[Literal["heads", "tails"]] = None
+    coin_result: Optional[Literal["heads", "tails"]] = None
+    # Second request (only when the human won): receive or kick.
+    choice: Optional[Literal["receive", "kick"]] = None
+
+
+def _record_overtime_toss(game: dict[str, Any], description: str) -> None:
+    """Append the overtime toss to the play log so OT is visible from its start."""
+    engine = game["engine"]
+    home = game["home_team"]
+    away = game["away_team"]
+    home_label = home.short_name or home.id
+    away_label = away.short_name or away.id
+    human_is_home = game.get("human_is_home", home.id == game.get("player_team_id"))
+    kicking_home = engine.state.is_home_possession
+    receiving_home = not kicking_home
+    # The toss is not a snap: record the receiving side as "offense" and omit a
+    # new spot so the entry does not read like a play that moved the ball.
+    game.setdefault("play_history", []).append({
+        "action": "coin-toss", "quarter": engine.state.quarter,
+        "timeRemaining": int(engine.state.time_remaining * 60),
+        "down": 1, "yardsToGo": 10,
+        "ballPosition": engine.state.ball_position,
+        "lineOfScrimmage": engine.state.ball_position,
+        "fieldPosition": engine.state.field_position_str(),
+        "possession": "home" if receiving_home else "away",
+        "humanIsHome": human_is_home,
+        "offenseTeam": home_label if receiving_home else away_label,
+        "defenseTeam": away_label if receiving_home else home_label,
+        "homeTeamAbbrev": home_label, "awayTeamAbbrev": away_label,
+        "playerTeam": home_label if human_is_home else away_label,
+        "offensePlay": "OT", "defensePlay": "",
+        "description": description, "yards": 0, "scoreChange": None,
+    })
+
+
+def _overtime_toss_response(game: dict[str, Any], *, coin_result: str | None = None,
+                            player_won_toss: bool | None = None,
+                            choice_required: bool = False) -> dict[str, Any]:
+    return {
+        "success": True,
+        "coin_result": coin_result,
+        "player_won_toss": player_won_toss,
+        "choice_required": choice_required,
+        "game_state": game_state_to_response(game).dict(),
+    }
+
+
+@registry.post("/api/game/overtime/coin-toss")
+async def overtime_coin_toss(request: OvertimeCoinTossRequest):
+    """Resolve the overtime coin toss and the opening possession it decides."""
+    if request.game_id not in games:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    game = games[request.game_id]
+    engine = game["engine"]
+    _reject_pending_end_zone_action(engine)
+
+    if not engine.state.is_overtime:
+        raise HTTPException(status_code=400, detail="The game is not in overtime")
+    if engine.state.ot_coin_toss_resolved:
+        raise HTTPException(status_code=400, detail="The overtime coin toss is already resolved")
+
+    human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
+
+    if request.choice is not None:
+        if request.call is not None or request.coin_result is not None:
+            raise HTTPException(
+                status_code=400, detail="Send the toss call or the receiving choice, not both"
+            )
+        if engine.state.ot_coin_toss_winner_is_home is None:
+            raise HTTPException(status_code=400, detail="Call the coin toss first")
+        winner_is_home = engine.state.ot_coin_toss_winner_is_home
+        if winner_is_home != human_is_home:
+            raise HTTPException(
+                status_code=400, detail="The CPU won the toss and chooses to receive"
+            )
+        description = engine.resolve_overtime_coin_toss(
+            winner_receives=request.choice == "receive"
+        )
+        # The engine's possession is the receiving team; the kickoff API expects
+        # the kicking side, which is the other team.
+        engine.state.is_home_possession = not engine.state.ot_receiving_home
+        game["is_kickoff"] = True
+        game["safety_free_kick"] = False
+        _record_overtime_toss(game, description)
+        print(f"OVERTIME COIN TOSS | {description}")
+        return _overtime_toss_response(game)
+
+    if request.call is None:
+        raise HTTPException(status_code=400, detail="Call heads or tails")
+
+    coin_result = request.coin_result or random.choice(["heads", "tails"])
+    player_won_toss = request.call == coin_result
+    winner_is_home = human_is_home if player_won_toss else not human_is_home
+    engine.state.ot_coin_toss_winner_is_home = winner_is_home
+
+    if player_won_toss:
+        # Wait for the winner's receive/kick choice before arming the kickoff.
+        return _overtime_toss_response(
+            game, coin_result=coin_result, player_won_toss=True, choice_required=True
+        )
+
+    # The CPU won and receives; resolve the toss now and arm its kickoff.
+    description = engine.resolve_overtime_coin_toss(
+        coin_toss_winner_is_home=winner_is_home, winner_receives=True
+    )
+    engine.state.is_home_possession = not engine.state.ot_receiving_home
+    game["is_kickoff"] = True
+    game["safety_free_kick"] = False
+    _record_overtime_toss(game, description)
+    print(f"OVERTIME COIN TOSS | {description}")
+    return _overtime_toss_response(
+        game, coin_result=coin_result, player_won_toss=False, choice_required=False
+    )
+
+
 @registry.post("/api/game/overtime/start")
 async def start_overtime(request: GameIdRequest):
     """
@@ -1593,8 +1757,11 @@ async def start_overtime(request: GameIdRequest):
     if engine.state.is_overtime:
         raise HTTPException(status_code=400, detail="Game is already in overtime")
 
-    # Start overtime - coin toss winner receives
-    description = engine.start_overtime()
+    # Start overtime with a deferred toss; the toss screen decides possession.
+    description = engine.start_overtime(defer_coin_toss=True)
+    game["overtime_pending"] = True
+    game["is_kickoff"] = False
+    game["safety_free_kick"] = False
 
     # Log the overtime start
     home_abbrev = game["home_team"].short_name or game["home_team"].id or "HOME"
@@ -1606,8 +1773,8 @@ async def start_overtime(request: GameIdRequest):
         "description": description,
         "is_overtime": True,
         "ot_period": 1,
-        "is_kickoff": True,
-        "game_state": game_state_to_response(game, is_kickoff=True).dict(),
+        "is_kickoff": False,
+        "game_state": game_state_to_response(game).dict(),
     }
 
 
@@ -2012,7 +2179,8 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         result=play_result,
         game_state=game_state_to_response(
             game,
-            is_kickoff=_start_owed_overtime(game, engine) or (scoring and not is_pending_pat),
+            is_kickoff=(scoring and not is_pending_pat)
+            if _start_owed_overtime(game, engine) else None,
         ),
     )
 
@@ -2533,13 +2701,17 @@ def _record_web_history(game: dict, before: dict, action: str, response: Any) ->
         offense_play, defense_play = "XP", ""
     elif action == "two-point":
         offense_play, defense_play = "2PT", ""
+    # A snap is recorded at its pre-snap spot and clock. The overtime-start
+    # transition belongs to the period it opens; kickoff history keeps its
+    # effective engine origin and the other actions keep their pre-action state.
+    period = after if action == "overtime/start" else before
     entry = {
-        "action": action, "quarter": before["quarter"],
+        "action": action, "quarter": period["quarter"],
         "timeRemaining": before["time_remaining"] if action == "execute" else after["time_remaining"],
-        "down": before["down"], "yardsToGo": before["yards_to_go"],
-        "ballPosition": before["ball_position"], "lineOfScrimmage": before["ball_position"],
-        "fieldPosition": before["field_position"], "newFieldPosition": after["field_position"],
-        "newPosition": after["ball_position"], "possession": before["possession"],
+        "down": period["down"], "yardsToGo": period["yards_to_go"],
+        "ballPosition": period["ball_position"], "lineOfScrimmage": period["ball_position"],
+        "fieldPosition": period["field_position"], "newFieldPosition": after["field_position"],
+        "newPosition": after["ball_position"], "possession": period["possession"],
         "possessionSemantics": "preplay", "humanIsHome": before["human_is_home"],
         "offenseTeam": offense, "defenseTeam": defense,
         "homeTeamAbbrev": home_label, "awayTeamAbbrev": away_label,

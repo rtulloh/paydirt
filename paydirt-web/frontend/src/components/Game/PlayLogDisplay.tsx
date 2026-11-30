@@ -71,6 +71,12 @@ interface PlayLogDisplayProps {
   showHeading?: boolean;
 }
 
+// Overtime periods are engine quarters 5, 6, ...; label them OT1, OT2, ...
+function formatPeriod(quarter: number | undefined): string {
+  if (quarter === undefined || !Number.isFinite(quarter)) return 'Q?';
+  return quarter > 4 ? `OT${quarter - 4}` : `Q${quarter}`;
+}
+
 function formatClock(seconds: number | undefined): string {
   if (seconds === undefined || !Number.isFinite(seconds)) return '--:--';
   const wholeSeconds = Math.max(0, Math.floor(seconds));
@@ -123,7 +129,7 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
           >
             <div className="flex justify-between items-start mb-1">
               <div className="text-xs text-gray-300">
-                <span className="font-bold">Q{play.quarter}</span>{' '}
+                <span className="font-bold">{formatPeriod(play.quarter)}</span>{' '}
                 {formatClock(play.timeRemaining)}
               </div>
               <div className="text-xs text-gray-400">

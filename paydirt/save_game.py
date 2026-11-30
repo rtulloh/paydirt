@@ -71,6 +71,8 @@ def save_game(engine: PaydirtGameEngine, filepath: str = DEFAULT_SAVE_FILE,
         "ot_first_possession_scored": state.ot_first_possession_scored,
         "ot_first_possession_was_td": state.ot_first_possession_was_td,
         "ot_coin_toss_winner_is_home": state.ot_coin_toss_winner_is_home,
+        "ot_coin_toss_resolved": state.ot_coin_toss_resolved,
+        "ot_receiving_home": state.ot_receiving_home,
         "is_playoff": state.is_playoff,
         "untimed_down_pending": state.untimed_down_pending,
         # Team stats
@@ -229,6 +231,8 @@ def load_game(filepath: str = DEFAULT_SAVE_FILE) -> tuple | None:
     state.ot_first_possession_scored = save_data.get("ot_first_possession_scored", False)
     state.ot_first_possession_was_td = save_data.get("ot_first_possession_was_td", False)
     state.ot_coin_toss_winner_is_home = save_data.get("ot_coin_toss_winner_is_home", False)
+    state.ot_coin_toss_resolved = save_data.get("ot_coin_toss_resolved", True)
+    state.ot_receiving_home = save_data.get("ot_receiving_home")
     state.is_playoff = save_data.get("is_playoff", False)
     state.untimed_down_pending = save_data.get("untimed_down_pending", False)
     engine._last_play_start_quarter = save_data.get(
