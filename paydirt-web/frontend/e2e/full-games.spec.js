@@ -58,6 +58,7 @@ async function startGame(page, { home, seed, player, receives }) {
 async function completeGame(page, request, gameId) {
   const quarters = new Set()
   let halftimeCount = 0
+  let overtimeAnnouncements = 0
   let executeCount = 0
   let kickoffCount = 0
   let lateCpuConfirmations = 0
@@ -87,6 +88,9 @@ async function completeGame(page, request, gameId) {
       await expect(page.getByTestId('game-over').getByTestId('away-score')).toHaveText(String(final.away_score))
       expect([...quarters]).toEqual(expect.arrayContaining([1, 2, 3, 4]))
       expect(halftimeCount).toBe(1)
+      // Overtime must be announced, never entered silently.
+      expect(overtimeAnnouncements).toBeLessThanOrEqual(1)
+      if (final.quarter === 5) expect(overtimeAnnouncements).toBe(1)
       expect(executeCount).toBeGreaterThan(80)
       expect(kickoffCount).toBeGreaterThanOrEqual(2)
       expect(state.log.length).toBeGreaterThan(80)
@@ -106,7 +110,13 @@ async function completeGame(page, request, gameId) {
     }
     let button
     let endpoint
-    if (await page.getByTestId('halftime').isVisible()) {
+    if (await page.getByTestId('overtime-announcement').isVisible()) {
+      overtimeAnnouncements++
+      expect(state.quarter).toBe(5)
+      expect(state.homeScore).toBe(state.awayScore)
+      await page.getByTestId('overtime-continue').click()
+      continue
+    } else if (await page.getByTestId('halftime').isVisible()) {
       halftimeCount++
       expect(state.quarter).toBe(3)
       expect(state.timeRemaining).toBe(900)

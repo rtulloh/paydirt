@@ -11,12 +11,76 @@ async function findEnabledProcedure(page) {
     page.getByRole('button', { name: 'KICK OFF', exact: true }),
     page.getByRole('button', { name: 'KICK XP (1 PT)', exact: true }),
     page.getByRole('button', { name: /^\[1\]/ }),
-    ...['TAKE TOUCHBACK', 'CONTINUE', 'NORMAL PUNT', 'EXECUTE PLAY'].map(name => page.getByRole('button', { name, exact: true })),
+    ...['TAKE TOUCHBACK', 'CONTINUE', 'NORMAL PUNT', 'EXECUTE PLAY', 'START OVERTIME']
+      .map(name => page.getByRole('button', { name, exact: true })),
   ]
   for (const control of controls) {
     if (await isActionable(control)) return control
   }
   return null
+}
+
+// A tied Q4 0:00 save must resume into the announced overtime kickoff. This
+// exercises the same saved-game restore path as a player's durable save.
+async function resumeTiedOvertime(page) {
+  await page.goto('./')
+  await expect(page.getByRole('button', { name: 'NEW GAME', exact: true })).toBeVisible({ timeout: 120_000 })
+  await page.getByRole('button', { name: 'NEW GAME', exact: true }).click()
+  await page.getByTestId('home-season').selectOption('2026')
+  await page.getByTestId('away-season').selectOption('2026')
+  const pickTeam = async (label, name) => {
+    const combobox = page.getByRole('combobox', { name: label, exact: true })
+    await combobox.click()
+    await page.getByRole('option', { name: `${name} 2026`, exact: true }).click()
+  }
+  await pickTeam('Home team', 'Harbor Bay Ironclads')
+  await pickTeam('Away team', 'Metro City Thunderhawks')
+  await page.getByRole('button', { name: 'HOME', exact: true }).click()
+  await page.getByRole('button', { name: 'hard', exact: true }).click()
+  await page.getByRole('button', { name: 'START GAME', exact: true }).click()
+  await page.getByTestId('choose-heads').click()
+  await page.getByTestId('choose-receive').click()
+  await expect(page.getByRole('button', { name: 'KICK OFF', exact: true })).toBeVisible()
+  const id = await page.evaluate(() => window.__engineObserver.gameId)
+  await page.getByRole('button', { name: 'SAVE GAME', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: /^Game saved locally\.$/ })).toBeVisible()
+  await page.evaluate(async gameId => {
+    // Edit the durable IndexedDB record exactly as the library stores it; the
+    // production resume path below still validates and restores it.
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('paydirt-library', 1)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const record = await new Promise((resolve, reject) => {
+      const request = database.transaction('games', 'readonly').objectStore('games').get(gameId)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    if (!record?.checkpoint) throw new Error('Saved checkpoint missing')
+    const data = JSON.parse(record.checkpoint)
+    const state = data.engine.attrs.state.attrs
+    state.quarter = 4
+    state.time_remaining = 0
+    state.home_score = state.away_score = 17
+    state.game_over = false
+    await new Promise((resolve, reject) => {
+      const tx = database.transaction('games', 'readwrite')
+      tx.objectStore('games').put({ ...record, checkpoint: JSON.stringify(data), revision: record.revision + 1 })
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    database.close()
+  }, id)
+  await page.reload()
+  await page.getByRole('button', { name: 'SAVED GAMES', exact: true }).click()
+  await page.getByRole('button', { name: /^Resume / }).click()
+  await expect(page.getByTestId('overtime-announcement')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'OVERTIME' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'KICK OFF', exact: true })).toHaveCount(0)
+  await page.getByTestId('overtime-continue').click()
+  await expect(page.getByTestId('overtime-announcement')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'KICK OFF', exact: true })).toBeVisible()
 }
 
 test.afterEach(async ({ page }, testInfo) => {
@@ -54,6 +118,7 @@ test(`static ${year} build completes home and away games without an HTTP backend
     const timeout = window.setTimeout.bind(window)
     window.setTimeout = (fn, delay, ...args) => timeout(fn, delay >= 300 && delay <= 2000 ? 0 : delay, ...args)
   })
+  if (year === '2025') await resumeTiedOvertime(page)
   const replyCount = () => page.evaluate(() => window.__engineObserver.count)
   const state = () => page.evaluate(() => window.__engineObserver.state)
   await page.goto('./')
@@ -115,6 +180,7 @@ test(`static ${year} build completes home and away games without an HTTP backend
     await page.getByTestId(home ? 'choose-receive' : 'choose-kick').click()
     const quarters = new Set()
     let halftime = 0
+    let overtimeAnnouncements = 0
     let patChoices = 0
     let plays = 0
     let completed = false
@@ -127,6 +193,13 @@ test(`static ${year} build completes home and away games without an HTTP backend
         await expect(page.getByTestId('game-over').getByTestId('away-score')).toHaveText(String(before.away_score))
         completed = true
         break
+      }
+      if (await page.getByTestId('overtime-announcement').isVisible()) {
+        overtimeAnnouncements++
+        expect(before.quarter).toBe(5)
+        expect(before.home_score).toBe(before.away_score)
+        await page.getByTestId('overtime-continue').click()
+        continue
       }
       if (await page.getByTestId('halftime').isVisible()) {
         halftime++
@@ -224,7 +297,10 @@ test(`static ${year} build completes home and away games without an HTTP backend
     expect(halftime).toBe(1)
     expect(plays).toBeGreaterThan(80)
     const final = await state()
-    await testInfo.attach(`browser-game-${year}-${id}`, { body: JSON.stringify({ year, archive: manifest.files[0].sha256, id, home, final, plays, halftime, patChoices }), contentType: 'application/json' })
+    // Overtime must be announced, never entered silently; a tie can happen at most once.
+    expect(overtimeAnnouncements).toBeLessThanOrEqual(1)
+    if (final.quarter === 5) expect(overtimeAnnouncements).toBe(1)
+    await testInfo.attach(`browser-game-${year}-${id}`, { body: JSON.stringify({ year, archive: manifest.files[0].sha256, id, home, final, plays, halftime, patChoices, overtimeAnnouncements }), contentType: 'application/json' })
     await page.getByTestId('new-game-button').click()
     // NEW GAME on the final screen goes directly to team selection.
     if (!home) break
