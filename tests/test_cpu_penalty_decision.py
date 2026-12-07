@@ -164,7 +164,9 @@ class TestCPUPenaltyDecision:
         if play_type == PlayType.PUNT:
             kwargs = {"accept_penalty": True, "penalty_index": expected_index}
         elif play_type == PlayType.KICKOFF:
-            kwargs = {"accept_penalty": True}
+            # Kickoff decisions now carry the chosen index so a DECLINE option
+            # cannot be mistaken for accepting the foul (issue #270).
+            kwargs = {"accept_penalty": True, "penalty_index": expected_index}
         with patch.object(game, APPLY_METHODS[play_type], return_value=outcome) as apply:
             final = handle_penalty_decision(game, outcome, False, human_is_home=True)
 
@@ -197,3 +199,31 @@ class TestCPUPenaltyDecision:
         assert ComputerAI().should_accept_penalty(
             outcome, not offense_offended, human_is_home=True,
         ) == (False, 1)
+
+
+def test_human_decline_option_on_kickoff_passes_index_and_declines(
+    game: PaydirtGameEngine, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Choosing the offered DECLINE option must decline, not re-kick (issue #270)."""
+    options = [
+        PenaltyOption("DEF", "DEF 5", 5, "Accept penalty: Re-kick from 30"),
+        PenaltyOption("DEF", "DECLINE", 0, "Decline penalty, take kickoff result"),
+    ]
+    result = PlayResult(ResultType.YARDS, yards=0)
+    outcome = PlayOutcome(
+        play_type=PlayType.KICKOFF, defense_type=DefenseType.STANDARD, result=result,
+        penalty_choice=PenaltyChoice(
+            play_result=result, penalty_options=options, offended_team="offense",
+        ),
+        pending_penalty_decision=True,
+    )
+    # The offense (receiving team) decides; the menu numbers options from 2.
+    with (patch("builtins.input", return_value="3"),
+          patch.object(game, "apply_kickoff_penalty_decision", return_value=outcome) as apply):
+        final = handle_penalty_decision(game, outcome, True, human_is_home=True)
+
+    apply.assert_called_once_with(outcome, accept_penalty=False, penalty_index=1)
+    assert final is outcome
+    printed = capsys.readouterr().out
+    assert "Declining penalty" in printed
+    assert "Accepting penalty" not in printed

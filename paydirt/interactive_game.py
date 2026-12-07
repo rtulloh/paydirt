@@ -2776,17 +2776,21 @@ def handle_penalty_decision(
                     opt = filtered_penalties[idx]
                     # Find the original index in penalty_options for apply_penalty_decision
                     original_idx = penalty_choice.penalty_options.index(opt)
-                    print(f"\n  >> Accepting penalty: {opt.description}")
+                    declines = opt.raw_result == "DECLINE"
+                    action = "Declining penalty" if declines else "Accepting penalty"
+                    print(f"\n  >> {action}: {opt.description}")
                     if is_fg_penalty:
                         return game.apply_fg_penalty_decision(
                             outcome, accept_play=False, penalty_index=original_idx
                         )
                     elif is_punt_penalty:
                         return game.apply_punt_penalty_decision(
-                            outcome, accept_penalty=True, penalty_index=original_idx
+                            outcome, accept_penalty=not declines, penalty_index=original_idx
                         )
                     elif is_kickoff_penalty:
-                        return game.apply_kickoff_penalty_decision(outcome, accept_penalty=True)
+                        return game.apply_kickoff_penalty_decision(
+                            outcome, accept_penalty=not declines, penalty_index=original_idx
+                        )
                     else:
                         return game.apply_penalty_decision(
                             outcome, accept_play=False, penalty_index=original_idx
@@ -2834,7 +2838,9 @@ def handle_penalty_decision(
                     outcome, accept_penalty=True, penalty_index=original_idx
                 )
             elif is_kickoff_penalty:
-                return game.apply_kickoff_penalty_decision(outcome, accept_penalty=True)
+                return game.apply_kickoff_penalty_decision(
+                    outcome, accept_penalty=True, penalty_index=original_idx,
+                )
             else:
                 return game.apply_penalty_decision(
                     outcome, accept_play=False, penalty_index=original_idx

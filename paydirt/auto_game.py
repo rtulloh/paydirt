@@ -112,7 +112,7 @@ def _resolve_auto_penalties(
         elif outcome.play_type == PlayType.PUNT:
             outcome = game.apply_punt_penalty_decision(outcome, not accept_play, penalty_index)
         elif outcome.play_type == PlayType.KICKOFF:
-            outcome = game.apply_kickoff_penalty_decision(outcome, not accept_play)
+            outcome = game.apply_kickoff_penalty_decision(outcome, not accept_play, penalty_index)
         else:
             outcome = game.apply_penalty_decision(outcome, accept_play, penalty_index)
         print(f"  [Penalty: {'play stands' if accept_play else 'penalty accepted'}]")

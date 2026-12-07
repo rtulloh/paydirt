@@ -6325,7 +6325,8 @@ class PaydirtGameEngine:
 
     @capture_team_play
     def apply_kickoff_penalty_decision(
-        self, outcome: PlayOutcome, accept_penalty: bool
+        self, outcome: PlayOutcome, accept_penalty: bool,
+        penalty_index: int | None = None,
     ) -> PlayOutcome:
         """
         Apply the offended team's decision for a kickoff penalty.
@@ -6337,6 +6338,9 @@ class PaydirtGameEngine:
         Args:
             outcome: The PlayOutcome with pending_penalty_decision=True from kickoff
             accept_penalty: True to accept the penalty, False to decline it
+            penalty_index: The chosen option. A ``DECLINE`` option always
+                declines, even when the caller passes ``accept_penalty=True``
+                for a numbered option.
 
         Returns:
             Updated PlayOutcome with game state applied
@@ -6347,6 +6351,10 @@ class PaydirtGameEngine:
 
         state = self._pending_kickoff_penalty_state
         del self._pending_kickoff_penalty_state
+        if penalty_index is not None and outcome.penalty_choice is not None:
+            options = outcome.penalty_choice.penalty_options
+            if 0 <= penalty_index < len(options) and options[penalty_index].raw_result == "DECLINE":
+                accept_penalty = False
         if state.get("phase") == "return_fumble":
             return self._complete_kickoff_return(state["ctx"], state["chain"], accept_choice=accept_penalty)
 

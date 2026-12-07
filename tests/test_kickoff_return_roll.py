@@ -140,3 +140,49 @@ def test_onside_kick_still_uses_one_roll() -> None:
           patch("paydirt.game_engine.random.uniform", return_value=5)):
         game.onside_kick(kicking_home=True)
     assert dice.call_count == 1
+
+
+def test_declining_via_the_offered_decline_option_keeps_the_kick() -> None:
+    """Selecting the menu's DECLINE option must not re-kick (issue #270).
+
+    The CLI and browser send the chosen penalty index. The engine must honor a
+    DECLINE option as a decline even when the caller passes accept_penalty=True
+    for a numbered option, so an out-of-bounds kick stays at the receiving 40.
+    """
+    game, kicker, receiver = kick_game()
+    kicker.kickoff.update({17: "DEF 5", 11: "OB", 20: "60"})
+    receiver.kickoff_return.update({22: "25"})
+    with (patch("paydirt.game_engine.roll_chart_dice",
+                side_effect=rolls(17, 11, 20, 22)) as dice,
+          patch("paydirt.game_engine.random.uniform", return_value=8)):
+        pending = game.kickoff(kicking_home=True, kickoff_spot=35)
+        assert pending.pending_penalty_decision
+        decline_index = next(
+            i for i, option in enumerate(pending.penalty_choice.penalty_options)
+            if option.raw_result == "DECLINE"
+        )
+        rolls_before = dice.call_count
+        outcome = game.apply_kickoff_penalty_decision(
+            pending, accept_penalty=True, penalty_index=decline_index,
+        )
+    assert dice.call_count == rolls_before, "declining must not roll a new kick"
+    assert game.state.ball_position == 40  # Out of bounds -> receiving team's own 40.
+    assert "declined" in outcome.description.lower()
+    assert "re-kick" not in outcome.description.lower()
+
+
+def test_accepting_via_the_offered_accept_option_rekicks_from_the_adjusted_spot() -> None:
+    game, kicker, receiver = kick_game()
+    kicker.kickoff.update({17: "DEF 5", 11: "OB", 20: "60"})
+    receiver.kickoff_return.update({22: "25"})
+    with (patch("paydirt.game_engine.roll_chart_dice",
+                side_effect=rolls(17, 11, 20, 22)) as dice,
+          patch("paydirt.game_engine.random.uniform", return_value=8)):
+        pending = game.kickoff(kicking_home=True, kickoff_spot=35)
+        outcome = game.apply_kickoff_penalty_decision(
+            pending, accept_penalty=True, penalty_index=0,
+        )
+    assert dice.call_count == 4, "accepting re-kicks with fresh kick and return rolls"
+    assert "re-kick" in outcome.description.lower()
+    # Re-kick from the 30: 60 yards lands at the receiving 10, returned 25 -> own 35.
+    assert game.state.ball_position == 35

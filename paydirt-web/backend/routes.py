@@ -1428,7 +1428,9 @@ async def execute_play(request: PlayRequest):
                 result, accept_play=accept_play, penalty_index=penalty_index
             )
         elif result.play_type == PlayType.KICKOFF:
-            result = engine.apply_kickoff_penalty_decision(result, accept_penalty)
+            result = engine.apply_kickoff_penalty_decision(
+                result, accept_penalty, penalty_index=penalty_index,
+            )
         else:
             result = engine.apply_penalty_decision(
                 result, accept_play=accept_play, penalty_index=penalty_index
@@ -1894,11 +1896,13 @@ async def perform_kickoff(request: KickoffRequest):
             engine._last_play_outcome = result
             penalty_choice_model = _penalty_choice_model(engine.get_penalty_choice_preview(result))
         else:
-            accept_play, _ = cpu_should_accept_penalty(
+            accept_play, cpu_penalty_index = cpu_should_accept_penalty(
                 result, is_human_offense=human_receives, human_is_home=human_is_home,
                 game=engine,
             )
-            result = engine.apply_kickoff_penalty_decision(result, accept_penalty=not accept_play)
+            result = engine.apply_kickoff_penalty_decision(
+                result, accept_penalty=not accept_play, penalty_index=cpu_penalty_index,
+            )
             print(
                 f"[{kicking_abbrev} KO] CPU PENALTY DECISION: "
                 f"{'ACCEPT PLAY' if accept_play else 'ACCEPT PENALTY'} | {result.description}"
@@ -2101,7 +2105,9 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
             outcome, accept_play=accept_play, penalty_index=penalty_index
         )
     elif outcome.play_type == PlayType.KICKOFF:
-        new_outcome = engine.apply_kickoff_penalty_decision(outcome, accept_penalty)
+        new_outcome = engine.apply_kickoff_penalty_decision(
+            outcome, accept_penalty, penalty_index=penalty_index,
+        )
     else:
         new_outcome = engine.apply_penalty_decision(
             outcome, accept_play=accept_play, penalty_index=penalty_index
