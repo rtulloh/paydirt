@@ -55,6 +55,48 @@ COMPACT_MODE = False
 AI_HELPER_ENABLED = False
 
 
+def _called_modifiers(
+    out_of_bounds: bool, in_bounds: bool, no_huddle: bool,
+    call_timeout: bool, call_spike: bool,
+) -> list[str]:
+    """Name the pace modifiers a coach requested for this snap.
+
+    Compact traces must separate a request from its resolved effect. An ordinary
+    call returns an empty list and prints nothing extra; only requested modifiers
+    are named, so an unmodified call is never confused with a paid designation.
+    """
+    modifiers: list[str] = []
+    if out_of_bounds:
+        modifiers.append("out of bounds (+)")
+    if in_bounds:
+        modifiers.append("in bounds (-)")
+    if no_huddle:
+        modifiers.append("no-huddle")
+    if call_timeout:
+        modifiers.append("timeout (T)")
+    if call_spike:
+        modifiers.append("spike (S)")
+    return modifiers
+
+
+def _offense_call_line(
+    play_type: PlayType, *, out_of_bounds: bool, in_bounds: bool,
+    no_huddle: bool, call_timeout: bool, call_spike: bool,
+) -> str:
+    """Render the offense call with any requested modifiers appended.
+
+    Used by both the human menu echo and the CPU ``Offense runs:`` line so the
+    two display paths cannot drift (TRACE-003 / #209).
+    """
+    name = play_type.value.replace("_", " ").title()
+    modifiers = _called_modifiers(
+        out_of_bounds, in_bounds, no_huddle, call_timeout, call_spike,
+    )
+    if not modifiers:
+        return name
+    return f"{name}[{', '.join(modifiers)}]"
+
+
 def analyze_team_strength(offense: OffenseChart) -> str:
     """
     Analyze a team's offensive chart to determine if they favor running or passing.
@@ -579,37 +621,43 @@ def _get_human_offense_play_compact(
 
         # Handle choices
         if choice_clean in ["1", "2", "3", "4", "5", "6", "7", "8", "9"]:
-            play_type, name, _ = OFFENSE_PLAYS[choice_clean]
-            print(f"  You called: {name}")
+            play_type, _, _ = OFFENSE_PLAYS[choice_clean]
+            print(f"  You called: {_offense_call_line(play_type, out_of_bounds=out_of_bounds, in_bounds=in_bounds, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=call_spike)}")
             if call_spike:
                 print("  [SPIKE: Stop clock after play, costs a down]")
             return play_type, no_huddle, out_of_bounds, in_bounds, call_timeout, call_spike
 
         if choice_clean == "Q":
-            print("  You called: QB Sneak")
+            play = PlayType.QB_SNEAK
+            print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=call_spike)}")
             if call_spike:
                 print("  [SPIKE: Stop clock after play, costs a down]")
-            return PlayType.QB_SNEAK, no_huddle, out_of_bounds, in_bounds, call_timeout, call_spike
+            return PlayType.QB_SNEAK, no_huddle, False, False, call_timeout, call_spike
         elif choice_clean == "H":
-            print("  You called: Hail Mary")
+            play = PlayType.HAIL_MARY
+            print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=call_spike)}")
             if call_spike:
                 print("  [SPIKE: Stop clock after play, costs a down]")
-            return PlayType.HAIL_MARY, no_huddle, out_of_bounds, in_bounds, call_timeout, call_spike
+            return PlayType.HAIL_MARY, no_huddle, False, False, call_timeout, call_spike
         elif choice_clean == "S":
-            print("  You called: Spike Ball")
+            play = PlayType.SPIKE_BALL
+            print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=False)}")
             return PlayType.SPIKE_BALL, no_huddle, False, False, call_timeout, False
         elif choice_clean == "K":
-            print("  You called: QB Kneel")
+            play = PlayType.QB_KNEEL
+            print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=False)}")
             return PlayType.QB_KNEEL, no_huddle, False, False, call_timeout, False
         elif choice_clean == "P":
-            print("  You called: Punt")
+            play = PlayType.PUNT
+            print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=False)}")
             return PlayType.PUNT, no_huddle, False, False, call_timeout, False
         elif choice_clean == "F":
             if not field_goal_in_range(game):
                 print("  Field goal is out of range from here - choose another play")
                 continue
-            print("  You called: Field Goal")
-            return PlayType.FIELD_GOAL, no_huddle, out_of_bounds, in_bounds, call_timeout, False
+            play = PlayType.FIELD_GOAL
+            print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=False)}")
+            return PlayType.FIELD_GOAL, no_huddle, False, False, call_timeout, False
 
         if choice == "N":
             new_no_huddle = not no_huddle
@@ -955,21 +1003,17 @@ def get_human_offense_play(
 
         # Special plays (with optional +/- modifier)
         if choice_clean == "Q":
-            if out_of_bounds:
-                print("  [OUT OF BOUNDS: QB Sneak - guarantees 10-sec, costs 5 yards]")
-            elif in_bounds:
-                print("  [IN BOUNDS: QB Sneak - keeps clock running, costs 5 yards]")
+            if out_of_bounds or in_bounds:
+                print("  QB Sneak has no sideline designation; it ignores + and -")
             if call_spike:
                 print("  [SPIKE: Stop clock after play, costs a down]")
-            return PlayType.QB_SNEAK, no_huddle, out_of_bounds, in_bounds, call_timeout, call_spike
+            return PlayType.QB_SNEAK, no_huddle, False, False, call_timeout, call_spike
         elif choice_clean == "H":
-            if out_of_bounds:
-                print("  [OUT OF BOUNDS: Hail Mary - guarantees 10-sec, costs 5 yards]")
-            elif in_bounds:
-                print("  [IN BOUNDS: Hail Mary - keeps clock running, costs 5 yards]")
+            if out_of_bounds or in_bounds:
+                print("  Hail Mary has no sideline designation; it ignores + and -")
             if call_spike:
                 print("  [SPIKE: Stop clock after play, costs a down]")
-            return PlayType.HAIL_MARY, no_huddle, out_of_bounds, in_bounds, call_timeout, call_spike
+            return PlayType.HAIL_MARY, no_huddle, False, False, call_timeout, call_spike
         elif choice_clean == "S":
             # Spike ball doesn't need modifiers - it's already a clock-stopper
             return PlayType.SPIKE_BALL, no_huddle, False, False, call_timeout, False
@@ -998,11 +1042,9 @@ def get_human_offense_play(
             # Punt cannot use modifiers
             return PlayType.PUNT, no_huddle, False, False, call_timeout, False
         elif choice_clean == "F":
-            if out_of_bounds:
-                print("  [OUT OF BOUNDS: Field Goal - guarantees 10-sec, costs 5 yards]")
-            elif in_bounds:
-                print("  [IN BOUNDS: Field Goal - keeps clock running, costs 5 yards]")
-            return PlayType.FIELD_GOAL, no_huddle, out_of_bounds, in_bounds, call_timeout, False
+            if out_of_bounds or in_bounds:
+                print("  Field goals have no sideline designation; they ignore + and -")
+            return PlayType.FIELD_GOAL, no_huddle, False, False, call_timeout, False
 
         print("  Invalid choice. Enter 1-9, Q, H, S, K, N, T, P, F (add '+'/'-' for OOB/IB)")
 
@@ -2318,10 +2360,13 @@ def display_play_result(
     elif outcome.result.result_type == ResultType.SACK:
         print(f"  RESULT: SACKED for {abs(outcome.yards_gained)} yard loss!")
     elif outcome.result.result_type == ResultType.QB_SCRAMBLE:
-        if outcome.yards_gained >= 0:
+        # A designation cost can turn a positive scramble into a loss. That is
+        # still a scramble, not a sack; classify by the chart direction so the
+        # verbose CLI agrees with the engine statistics and compact display.
+        if outcome.result.yards >= 0:
             print(f"  RESULT: QB scrambles for {outcome.yards_gained} yards")
         else:
-            print(f"  RESULT: SACKED for {abs(outcome.yards_gained)} yard loss!")
+            print(f"  RESULT: Loss of {abs(outcome.yards_gained)} yards on the scramble")
     elif outcome.result.result_type == ResultType.PENALTY_OFFENSE:
         print(f"  RESULT: OFFENSIVE PENALTY - {abs(outcome.yards_gained)} yards")
     elif outcome.result.result_type == ResultType.PENALTY_DEFENSE:
@@ -3257,6 +3302,10 @@ def resume_game(
     # Main game loop (same as run_interactive_game but starting from loaded state)
     play_num = 0
     no_huddle_mode = False
+    out_of_bounds = False
+    in_bounds = False
+    call_spike = False
+    cpu_no_huddle = False
     last_quarter = game.state.quarter
 
 
@@ -3454,7 +3503,7 @@ def resume_game(
                         print("  Use 'python -m paydirt --load' to resume")
                         continue
                     print(f"\n  Defense: {DEFENSE_PLAYS[def_type.value][1]}")
-                    print(f"  Offense runs: {play_type.value.replace('_', ' ').title()}")
+                    print(f"  Offense runs: {_offense_call_line(play_type, out_of_bounds=out_of_bounds, in_bounds=in_bounds, no_huddle=cpu_no_huddle, call_timeout=False, call_spike=call_spike)}")
             else:
                 def_type, call_timeout = get_human_defense_play(game, easy_mode_helper)
                 cpu_punt_short_drop = False
@@ -3483,7 +3532,7 @@ def resume_game(
                     cpu_team = game.state.possession_team.peripheral.short_name
                     print(f"\n  {cpu_team} in NO-HUDDLE offense!")
                 print(f"\n  Defense: {DEFENSE_PLAYS[def_type.value][1]}")
-                print(f"  Offense runs: {play_type.value.replace('_', ' ').title()}")
+                print(f"  Offense runs: {_offense_call_line(play_type, out_of_bounds=out_of_bounds, in_bounds=in_bounds, no_huddle=cpu_no_huddle, call_timeout=False, call_spike=call_spike)}")
 
         time_before_play = game.state.time_remaining
         quarter_before_play = game.state.quarter
@@ -4070,6 +4119,10 @@ def run_interactive_game(
     # Main game loop
     play_num = 0
     no_huddle_mode = False  # Track No Huddle offense state
+    out_of_bounds = False
+    in_bounds = False
+    call_spike = False
+    cpu_no_huddle = False
     last_quarter = game.state.quarter  # Track quarter for detecting transitions
 
     while not game.state.game_over:
@@ -4280,7 +4333,7 @@ def run_interactive_game(
                         print("  Use 'python -m paydirt --load' to resume")
                         continue
                     print(f"\n  Defense: {DEFENSE_PLAYS[def_type.value][1]}")
-                    print(f"  Offense runs: {play_type.value.replace('_', ' ').title()}")
+                    print(f"  Offense runs: {_offense_call_line(play_type, out_of_bounds=out_of_bounds, in_bounds=in_bounds, no_huddle=cpu_no_huddle, call_timeout=False, call_spike=call_spike)}")
             else:
                 # Normal down - get defensive call first, then CPU selects offense
                 def_type, call_timeout = get_human_defense_play(game, easy_mode_helper)
@@ -4315,7 +4368,7 @@ def run_interactive_game(
                     print(f"\n  {cpu_team} in NO-HUDDLE offense!")
 
                 print(f"\n  Defense: {DEFENSE_PLAYS[def_type.value][1]}")
-                print(f"  Offense runs: {play_type.value.replace('_', ' ').title()}")
+                print(f"  Offense runs: {_offense_call_line(play_type, out_of_bounds=out_of_bounds, in_bounds=in_bounds, no_huddle=cpu_no_huddle, call_timeout=False, call_spike=call_spike)}")
 
         time_before_play = game.state.time_remaining
         quarter_before_play = game.state.quarter

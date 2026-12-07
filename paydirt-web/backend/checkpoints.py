@@ -57,7 +57,9 @@ RECORD_EXTRAS = {
 # Older checkpoints legitimately omit them; restore with these closed defaults.
 RECORD_DEFAULTS = {
     game_state.ScoringPlay: {'try_result': '', 'try_kind': ''},
-    game_state.PlayOutcome: {'pending_fumble_facts': None},
+    game_state.PlayOutcome: {'pending_fumble_facts': None,
+                              'out_of_bounds_designation': False,
+                              'in_bounds_designation': False},
     # Added with the interactive overtime coin toss. Older saves had no toss
     # screen, so their recorded winner was already resolved.
     game_state.GameState: {'ot_coin_toss_resolved': True, 'ot_receiving_home': None},

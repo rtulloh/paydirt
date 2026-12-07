@@ -426,7 +426,10 @@ def _decision_count_errors(receipt: dict) -> list[str]:
             else:
                 result = call["result"]
                 qt_fumble = result == "FUMBLE" and call["qb_time"]
-                if (result == "SACK" or (result == "QB_SCRAMBLE" and call["yards"] < 0)
+                # Judge a scramble on the chart direction, matching the engine
+                # and calibration observer; a designation cost can make a
+                # positive scramble negative without turning it into a sack.
+                if (result == "SACK" or (result == "QB_SCRAMBLE" and call["initial_yards"] < 0)
                         or (qt_fumble and call["initial_yards"] <= 0)):
                     count["sacks"] += 1
                 elif result == "QB_SCRAMBLE" or qt_fumble:

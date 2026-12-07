@@ -373,6 +373,40 @@ class TestCompactDisplayTurnoverReturns:
         finally:
             ig.COMPACT_MODE = original_compact
 
+
+class TestScrambleDisplayClassification:
+    """A designation-cost loss on a scramble is not a sack in the verbose CLI."""
+
+    @pytest.mark.parametrize("compact", [False, True])
+    def test_positive_scramble_made_negative_is_not_labelled_sacked(self, compact):
+        import paydirt.interactive_game as ig
+        from paydirt.game_engine import PaydirtGameEngine
+        from paydirt.interactive_game import display_play_result
+
+        home_chart = create_mock_chart("HOM '83", "Home Team")
+        away_chart = create_mock_chart("AWY '83", "Away Team")
+        game = PaydirtGameEngine(home_chart, away_chart)
+        result = PlayResult(
+            result_type=ResultType.QB_SCRAMBLE, yards=3, offense_yards=3,
+            description="QB scramble")
+        outcome = PlayOutcome(
+            play_type=PlayType.MEDIUM_PASS, defense_type=DefenseType.STANDARD,
+            result=result, yards_gained=-2,
+            description="QB scramble (Out of Bounds designation: -5 yards)")
+
+        original_compact = ig.COMPACT_MODE
+        ig.COMPACT_MODE = compact
+        try:
+            with patch('sys.stdout', new_callable=StringIO) as mock_stdout:
+                display_play_result(game, outcome, PlayType.MEDIUM_PASS,
+                                    DefenseType.STANDARD, home_chart)
+                output = mock_stdout.getvalue()
+        finally:
+            ig.COMPACT_MODE = original_compact
+
+        assert "SACK" not in output.upper(), output
+        assert "2" in output, output
+
     def test_fumble_return_td_shows_scoop_and_score(self):
         """Fumble returned for TD should show SCOOP AND SCORE."""
         import paydirt.interactive_game as ig

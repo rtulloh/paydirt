@@ -144,9 +144,12 @@ class EngineCalibrationObserver:
         qt_fumble = result_type == ResultType.FUMBLE and outcome.result.qb_scramble_dice > 0
         # Match the engine's credited-yardage classification. A QB fumble at
         # the line is a sack even when an own recovery later advances the ball.
+        # A scramble is judged on the chart direction, not the adjusted total:
+        # a positive scramble reduced by a clock-designation cost is still a
+        # rush even though the final yardage is negative.
         is_sack = (
             result_type == ResultType.SACK
-            or (result_type == ResultType.QB_SCRAMBLE and outcome.yards_gained < 0)
+            or (result_type == ResultType.QB_SCRAMBLE and outcome.result.yards < 0)
             or (qt_fumble and outcome.result.yards <= 0)
         )
         if is_sack:

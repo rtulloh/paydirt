@@ -77,8 +77,14 @@ class TestOOBDeductionViaPenaltyProcedure:
             "OOB should reduce 12 to 7 (12 - 5)"
         assert "Out of Bounds designation" in outcome.description
 
-    def test_oob_minimum_zero(self, game):
-        """OOB deduction should not make yardage negative."""
+    def test_oob_cost_may_turn_small_gain_into_loss(self, game):
+        """The designation cost follows priority resolution and can create a loss.
+
+        Replaces ``test_oob_minimum_zero``, which pinned ``max(0, 3-5)``. The
+        documented rule (docs/clock-management.md and docs/priority-chart.md)
+        and the direct ``run_play`` path both allow a negative result, so the
+        clamp was the defect tracked by RULE-004 / #167.
+        """
         game.state.ball_position = 50
         game.state.down = 1
         game.state.yards_to_go = 10
@@ -97,8 +103,9 @@ class TestOOBDeductionViaPenaltyProcedure:
                 out_of_bounds_designation=True,
             )
 
-        assert outcome.yards_gained == 0, \
-            "OOB should reduce 3 to 0 (max(0, 3-5))"
+        assert outcome.yards_gained == -2, \
+            "A three-yard gain less the five-yard cost is a two-yard loss"
+        assert game.state.ball_position == 48
 
     def test_oob_not_applied_to_incomplete(self, game):
         """OOB deduction should NOT apply to incomplete passes."""

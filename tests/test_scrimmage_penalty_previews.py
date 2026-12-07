@@ -63,3 +63,28 @@ def test_existing_incomplete_enforcement_is_already_correct(accept_play: bool) -
         outcome = game.run_play_with_penalty_procedure(PlayType.SHORT_PASS, DefenseType.STANDARD)
     game.apply_penalty_decision(outcome, accept_play=accept_play)
     assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == ((77, 4, 9) if accept_play else (72, 3, 14))
+
+
+@pytest.mark.parametrize("side", ["offense", "defense"])
+def test_preview_includes_clock_designation_cost(side: str) -> None:
+    """A kept play with a designation previews the discounted play, not the chart gain."""
+    game = make_sample_game()
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 50, 2, 10
+    option_type = "DEF" if side == "offense" else "OFF"
+    result = PlayResult(ResultType.YARDS, yards=6, offense_yards=6,
+                        defense_modifier=option_type, raw_result="6", dice_roll=22,
+                        description="chart")
+    choice = PenaltyChoice(
+        result, [PenaltyOption(option_type, f"{option_type} 5", 5, "5-yard foul")],
+        offended_team=side,
+    )
+    with patch("paydirt.game_engine.resolve_play_with_penalties", return_value=choice):
+        outcome = game.run_play_with_penalty_procedure(
+            PlayType.SHORT_PASS, DefenseType.STANDARD, out_of_bounds_designation=True)
+    preview = game.get_penalty_choice_preview(outcome).play_result_preview
+    with patch("paydirt.game_engine.random.uniform", return_value=40):
+        final = game.apply_penalty_decision(outcome, accept_play=True)
+    # Six chart yards less the five-yard designation cost is a one-yard gain.
+    assert final.yards_gained == 1
+    assert preview.startswith("+1 yards")
+    assert final.field_position_after in preview

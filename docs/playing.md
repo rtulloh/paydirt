@@ -245,7 +245,12 @@ If the offense retains the ball short of the line to gain, the play consumes its
 original down; a recovery advance does not reset the series. Reaching the line
 to gain earns a first down, while falling short on fourth down turns the ball over.
 The defensive call is confirmed once as `Defense: Long Pass (E)`, for example; the
-following `Offense runs:` line identifies the opponent's actual call.
+following `Offense runs:` line identifies the opponent's actual call. When a pace
+modifier was requested, the call line names it in brackets, for example
+`Offense runs: Medium Pass[out of bounds (+)]` or
+`Offense runs: Short Pass[no-huddle, spike (S)]`. An ordinary call has no bracket,
+so a paid designation is never confused with an unmodified snap; effect messages
+(such as a skipped timeout or the ten-second charge) remain separate.
 
 An ordinary offensive recovery at the fumble spot has no extra advance; its action
 line labels the yards before the fumble and the net result. QB-time scrambles are

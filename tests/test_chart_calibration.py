@@ -105,8 +105,10 @@ def test_observer_counts_resolved_passes_and_excludes_sacks_scrambles_and_penalt
         (ResultType.FUMBLE, 5, 0, 5, 1, 1, 0, 0),
         (ResultType.FUMBLE, -5, 0, -5, 1, 1, 0, 0),
         (ResultType.QB_SCRAMBLE, -5, 10, -5, 0, 0, 0, 1),
-        (ResultType.QB_SCRAMBLE, 5, 10, -1, 0, 0, 0, 1),
-        (ResultType.QB_SCRAMBLE, -5, 10, 5, 0, 0, 1, 0),
+        # A designation cost can make a positive scramble negative; the chart
+        # direction still classifies it as a rush, matching the engine.
+        (ResultType.QB_SCRAMBLE, 5, 10, -1, 0, 0, 1, 0),
+        (ResultType.QB_SCRAMBLE, -5, 10, 5, 0, 0, 0, 1),
         (ResultType.QB_SCRAMBLE, 0, 10, 0, 0, 0, 1, 0),
         (ResultType.QB_SCRAMBLE, 5, 10, 5, 0, 0, 1, 0),
         (ResultType.SACK, -5, 10, -5, 0, 0, 0, 1),

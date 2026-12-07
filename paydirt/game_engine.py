@@ -124,6 +124,19 @@ def _default_play_seconds_range(play_type: PlayType) -> tuple[float, float]:
     return PLAY_SECONDS_BY_TYPE.get(play_type, ORDINARY_PLAY_SECONDS)
 
 
+def _append_designation_note(result: PlayResult, note: str) -> None:
+    """Append a designation cost note once, even if the same result is re-applied.
+
+    A pending foul can send the same ``PlayResult`` through the designation
+    calculation more than once (once to preview the choice, once when the play is
+    kept). The note must describe one charged cost, not accumulate duplicates.
+    """
+    marker = f" ({note})"
+    if marker in (result.description or ""):
+        return
+    result.description = f"{result.description}{marker}"
+
+
 @dataclass
 class ReturnChartRoll:
     """Every roll taken on a return chart for one return, and what the final cell meant."""
@@ -2199,6 +2212,71 @@ class PaydirtGameEngine:
         return yards
 
     @staticmethod
+    def _apply_clock_designation_cost(
+        result: PlayResult, yards: int,
+        *, out_of_bounds: bool, in_bounds: bool,
+    ) -> tuple[int, str | None, bool]:
+        """Apply the five-yard in/out-of-bounds designation cost exactly once.
+
+        The cost follows priority resolution and may turn a small gain into a loss;
+        it is skipped for penalties, incompletions, touchdowns, interceptions and
+        plays that already ended in or out of bounds. Both the direct ``run_play``
+        path and the penalty-procedure path share this rule so they cannot diverge.
+
+        The function never mutates ``result``. A preview is requested before the
+        caller decides to keep the play, so mutating the shared ``PlayResult`` (its
+        description or its out-of-bounds flag) would make a second preview or the
+        enforced play disagree with the first. Callers that genuinely apply the
+        cost record the returned note on the result with ``_commit_clock_designation``.
+
+        Returns:
+            ``(adjusted_yards, note, clears_out_of_bounds)``; ``note`` is None
+            when no cost applies.
+        """
+        if out_of_bounds:
+            skip_oob = (
+                result.result_type in (
+                    ResultType.PENALTY_OFFENSE, ResultType.PENALTY_DEFENSE,
+                    ResultType.PASS_INTERFERENCE, ResultType.INCOMPLETE,
+                    ResultType.TOUCHDOWN, ResultType.INTERCEPTION,
+                )
+                or result.touchdown
+                or result.out_of_bounds
+            )
+            if not skip_oob and yards > 0:
+                return (
+                    yards - 5, "Out of Bounds designation: -5 yards", False,
+                )
+        if in_bounds:
+            skip_ib = (
+                result.result_type in (
+                    ResultType.PENALTY_OFFENSE, ResultType.PENALTY_DEFENSE,
+                    ResultType.PASS_INTERFERENCE, ResultType.INCOMPLETE,
+                    ResultType.TOUCHDOWN, ResultType.INTERCEPTION,
+                )
+                or result.touchdown
+                or not result.out_of_bounds
+            )
+            if not skip_ib and yards > 0:
+                return (yards - 5, "In Bounds designation: -5 yards", True)
+        return (yards, None, False)
+
+    @staticmethod
+    def _commit_clock_designation(
+        result: PlayResult, note: str | None, clears_out_of_bounds: bool,
+    ) -> None:
+        """Record an applied designation cost on the retained result.
+
+        Only the path that actually moves the ball calls this, so previews stay
+        effect-free and the note appears once even if the same result is kept.
+        """
+        if note is None:
+            return
+        _append_designation_note(result, note)
+        if clears_out_of_bounds:
+            result.out_of_bounds = False
+
+    @staticmethod
     def _record_scrimmage_yardage(
         stats: TeamStats, play_type: PlayType, result: PlayResult,
         yards: int, ball_position: int, *, touchdown: bool = False,
@@ -2220,9 +2298,12 @@ class PaydirtGameEngine:
         credited_yards = max(-ball_position, min(yards, 100 - ball_position))
         stats.total_yards += credited_yards
         qt_fumble = result.result_type == ResultType.FUMBLE and result.qb_scramble_dice > 0
+        # A QB scramble is a sack only when the chart itself lost yardage. A
+        # positive scramble reduced by a five-yard clock designation is still a
+        # rushing play; judging it on the adjusted total would mislabel it.
         is_sack = (
             result.result_type == ResultType.SACK
-            or (result.result_type == ResultType.QB_SCRAMBLE and yards < 0)
+            or (result.result_type == ResultType.QB_SCRAMBLE and result.yards < 0)
             or (qt_fumble and result.yards <= 0)
         )
         if is_sack:
@@ -2317,50 +2398,12 @@ class PaydirtGameEngine:
         turnover_on_downs = False
         defensive_penalty = False
 
-        # Apply Out of Bounds designation penalty (-5 yards)
-        # Per rules: 5 yards subtracted AFTER combining offense/defense results
-        # NOT subtracted from: penalties, incomplete passes, TD results, or already out of bounds
-        if out_of_bounds_designation:
-            # Check if penalty should NOT be applied
-            skip_oob_penalty = (
-                result.result_type
-                in [
-                    ResultType.PENALTY_OFFENSE,
-                    ResultType.PENALTY_DEFENSE,
-                    ResultType.PASS_INTERFERENCE,
-                    ResultType.INCOMPLETE,
-                    ResultType.TOUCHDOWN,
-                ]
-                or result.touchdown
-                or result.out_of_bounds  # Already out of bounds anyway
-                or result.result_type == ResultType.INTERCEPTION  # Defensive catch geometry is fixed.
-            )
-            if not skip_oob_penalty and yards > 0:
-                yards -= 5
-                result.description += " (Out of Bounds designation: -5 yards)"
-
-        # Apply In Bounds designation penalty (-5 yards)
-        # Per rules: 5 yards subtracted from plays NOT otherwise in bounds
-        # NOT subtracted from: penalties, incomplete passes, TD results, or already in bounds
-        if in_bounds_designation:
-            # Check if penalty should NOT be applied
-            skip_ib_penalty = (
-                result.result_type
-                in [
-                    ResultType.PENALTY_OFFENSE,
-                    ResultType.PENALTY_DEFENSE,
-                    ResultType.PASS_INTERFERENCE,
-                    ResultType.INCOMPLETE,
-                    ResultType.TOUCHDOWN,
-                ]
-                or result.touchdown
-                or not result.out_of_bounds  # Already in bounds anyway
-                or result.result_type == ResultType.INTERCEPTION  # Defensive catch geometry is fixed.
-            )
-            if not skip_ib_penalty and yards > 0:
-                yards -= 5
-                result.description += " (In Bounds designation: -5 yards)"
-                result.out_of_bounds = False  # Force in bounds
+        yards, designation_note, clears_out_of_bounds = self._apply_clock_designation_cost(
+            result, yards,
+            out_of_bounds=out_of_bounds_designation,
+            in_bounds=in_bounds_designation,
+        )
+        self._commit_clock_designation(result, designation_note, clears_out_of_bounds)
 
         yards = self._credited_scrimmage_yards(result, yards, ball_pos_before)
 
@@ -2402,11 +2445,11 @@ class PaydirtGameEngine:
                     yards = min(yards, 100 - ball_pos_before)
 
         elif result.result_type == ResultType.SACK:
-            self.state.ball_position += yards  # yards is negative
+            first_down = self.state.advance_ball(yards)
             if self.state.ball_position <= 0:
                 safety = True
                 self._score_safety()
-            else:
+            elif not first_down:
                 turnover_on_downs = self.state.next_down()
 
         elif result.result_type == ResultType.QB_SCRAMBLE:
@@ -2747,29 +2790,41 @@ class PaydirtGameEngine:
         if has_penalties and not penalty_choice.offsetting:
             # There's a penalty and the offended team gets a choice
             # Return the outcome with pending decision - don't apply game state changes yet
+            retained = penalty_choice.play_result
+            retained_yards = (
+                retained.offense_yards
+                if (retained.defense_modifier or "").startswith("DEF")
+                and retained.offense_yards != retained.yards
+                else retained.yards
+            )
+            if out_of_bounds_designation or in_bounds_designation:
+                retained_yards, _, _ = self._apply_clock_designation_cost(
+                    retained, retained_yards,
+                    out_of_bounds=out_of_bounds_designation,
+                    in_bounds=in_bounds_designation,
+                )
             outcome = PlayOutcome(
                 play_type=play_type,
                 defense_type=defense_type,
-                result=penalty_choice.play_result,
-                yards_gained=penalty_choice.play_result.yards,
-                turnover=penalty_choice.play_result.turnover,
+                result=retained,
+                yards_gained=retained_yards,
+                turnover=retained.turnover,
                 touchdown=False,
                 projected_touchdown=(
-                    penalty_choice.play_result.touchdown
-                    or penalty_choice.play_result.result_type == ResultType.TOUCHDOWN
-                    or (not penalty_choice.play_result.turnover
-                        and penalty_choice.play_result.result_type in (
+                    retained.touchdown
+                    or retained.result_type == ResultType.TOUCHDOWN
+                    or (not retained.turnover
+                        and retained.result_type in (
                             ResultType.YARDS, ResultType.BREAKAWAY, ResultType.QB_SCRAMBLE)
-                        and self.state.ball_position + (
-                            penalty_choice.play_result.offense_yards
-                            if (penalty_choice.play_result.defense_modifier or "").startswith("DEF")
-                            else penalty_choice.play_result.yards) >= 100)),
+                        and self.state.ball_position + retained_yards >= 100)),
                 field_position_before=field_pos_before,
                 down_before=down_before,
                 description=penalty_choice.play_result.description,
                 penalty_choice=penalty_choice,
                 pending_penalty_decision=True,
                 no_huddle=no_huddle,
+                out_of_bounds_designation=out_of_bounds_designation,
+                in_bounds_designation=in_bounds_designation,
                 spike_context=spike_context,
                 defensive_timeout_context=defensive_timeout_context,
             )
@@ -2894,6 +2949,12 @@ class PaydirtGameEngine:
         yards, kind = result.yards, result.result_type
         if (result.defense_modifier or "").startswith("DEF") and result.offense_yards != yards:
             yards, kind = result.offense_yards, ResultType.YARDS
+        if outcome.out_of_bounds_designation or outcome.in_bounds_designation:
+            yards, _, _ = self._apply_clock_designation_cost(
+                result, yards,
+                out_of_bounds=outcome.out_of_bounds_designation,
+                in_bounds=outcome.in_bounds_designation,
+            )
         if outcome.projected_touchdown:
             choice.play_result_preview = "TOUCHDOWN!"
         elif safety := self.get_penalty_safety_preview(outcome):
@@ -2953,6 +3014,12 @@ class PaydirtGameEngine:
         if (result.defense_modifier or "").startswith("DEF") and result.offense_yards != yards:
             yards = result.offense_yards
             result_type = ResultType.YARDS
+        if outcome.out_of_bounds_designation or outcome.in_bounds_designation:
+            yards, _, _ = self._apply_clock_designation_cost(
+                result, yards,
+                out_of_bounds=outcome.out_of_bounds_designation,
+                in_bounds=outcome.in_bounds_designation,
+            )
         if result.turnover or result.touchdown or result_type not in (
             ResultType.YARDS, ResultType.BREAKAWAY, ResultType.QB_SCRAMBLE, ResultType.SACK,
         ):
@@ -2986,9 +3053,18 @@ class PaydirtGameEngine:
                 ResultType.YARDS, ResultType.BREAKAWAY, ResultType.QB_SCRAMBLE):
             return
         # Match apply_penalty_decision: a DEF priority result may store penalty
-        # yardage rather than the original offensive gain in result.yards.
+        # yardage rather than the original offensive gain in result.yards. The
+        # designation cost applies before the spot and first-down comparison so a
+        # discounted gain is not previewed as a first down it cannot reach.
         yards = (result.offense_yards if (result.defense_modifier or "").startswith("DEF")
+                 and result.offense_yards != result.yards
                  else result.yards)
+        if outcome.out_of_bounds_designation or outcome.in_bounds_designation:
+            yards, _, _ = self._apply_clock_designation_cost(
+                result, yards,
+                out_of_bounds=outcome.out_of_bounds_designation,
+                in_bounds=outcome.in_bounds_designation,
+            )
         if yards < self.state.yards_to_go or self.state.ball_position + yards >= 100:
             return
         preview = replace(self.state)
@@ -3101,6 +3177,12 @@ class PaydirtGameEngine:
             yards = (result.offense_yards
                      if (result.defense_modifier or "").startswith("DEF")
                      else result.yards)
+            if outcome.out_of_bounds_designation or outcome.in_bounds_designation:
+                yards, _, _ = self._apply_clock_designation_cost(
+                    result, yards,
+                    out_of_bounds=outcome.out_of_bounds_designation,
+                    in_bounds=outcome.in_bounds_designation,
+                )
             if kind == ResultType.INCOMPLETE:
                 first_down = False
                 if probe.state.next_down():
@@ -3250,6 +3332,10 @@ class PaydirtGameEngine:
         penalty_choice = outcome.penalty_choice
         field_pos_before = outcome.field_position_before
         down_before = outcome.down_before
+        if not accept_play and penalty_index is not None:
+            options = penalty_choice.penalty_options
+            if 0 <= penalty_index < len(options) and options[penalty_index].raw_result == "DECLINE":
+                accept_play = True
 
         if accept_play:
             # Accept the play result - down counts
@@ -3291,8 +3377,8 @@ class PaydirtGameEngine:
                 down_before,
                 self.state.ball_position,
                 self.state.yards_to_go,
-                out_of_bounds_designation=False,
-                in_bounds_designation=False,
+                out_of_bounds_designation=outcome.out_of_bounds_designation,
+                in_bounds_designation=outcome.in_bounds_designation,
                 no_huddle=outcome.no_huddle,
                 penalty_clock_stopped=True,
             )
@@ -3467,46 +3553,12 @@ class PaydirtGameEngine:
         first_down = False
         turnover_on_downs = False
 
-        # Apply Out of Bounds designation penalty (-5 yards)
-        # Per rules: 5 yards subtracted AFTER combining offense/defense results
-        # NOT subtracted from: penalties, incomplete passes, TD results, or already out of bounds
-        if out_of_bounds_designation:
-            skip_oob_penalty = (
-                result.result_type
-                in [
-                    ResultType.PENALTY_OFFENSE,
-                    ResultType.PENALTY_DEFENSE,
-                    ResultType.PASS_INTERFERENCE,
-                    ResultType.INCOMPLETE,
-                    ResultType.TOUCHDOWN,
-                ]
-                or result.touchdown
-                or result.out_of_bounds
-                or result.result_type == ResultType.INTERCEPTION  # Defensive catch geometry is fixed.
-            )
-            if not skip_oob_penalty and yards > 0:
-                yards = max(0, yards - 5)
-                result.description += " (Out of Bounds designation: -5 yards)"
-
-        # Apply In Bounds designation penalty (-5 yards)
-        if in_bounds_designation:
-            skip_ib_penalty = (
-                result.result_type
-                in [
-                    ResultType.PENALTY_OFFENSE,
-                    ResultType.PENALTY_DEFENSE,
-                    ResultType.PASS_INTERFERENCE,
-                    ResultType.INCOMPLETE,
-                    ResultType.TOUCHDOWN,
-                ]
-                or result.touchdown
-                or not result.out_of_bounds
-                or result.result_type == ResultType.INTERCEPTION  # Defensive catch geometry is fixed.
-            )
-            if not skip_ib_penalty and yards > 0:
-                yards = max(0, yards - 5)
-                result.description += " (In Bounds designation: -5 yards)"
-                result.out_of_bounds = False
+        yards, designation_note, clears_out_of_bounds = self._apply_clock_designation_cost(
+            result, yards,
+            out_of_bounds=out_of_bounds_designation,
+            in_bounds=in_bounds_designation,
+        )
+        self._commit_clock_designation(result, designation_note, clears_out_of_bounds)
 
         yards = self._credited_scrimmage_yards(result, yards, ball_pos_before)
 

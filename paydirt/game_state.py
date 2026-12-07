@@ -337,6 +337,10 @@ class PlayOutcome:
     timeout_used: bool = False
     # Preserve the requested pace while a penalty choice is awaiting resolution.
     no_huddle: bool = False
+    # Preserve called pace designations while a penalty choice is pending so a
+    # kept play still charges its five-yard cost exactly once.
+    out_of_bounds_designation: bool = False
+    in_bounds_designation: bool = False
     # Engine-confirmed loss of possession because the offensive downs were exhausted.
     # Separate from interceptions/fumbles and their statistical turnover accounting.
     turnover_on_downs: bool = False
