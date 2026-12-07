@@ -390,6 +390,10 @@ failing behavior test; run applicable existing checks instead.
 - Create and maintain issues in [GitHub Issues](https://github.com/rtulloh/paydirt/issues)
   when internet and authenticated access are available. Preserve acceptance
   criteria, evidence, related commits and verification history there.
+- Prefix new GitHub issue titles with a bracketed type tag and no sequence
+  number, for example `[RULE]`, `[UX]`, `[DATA]`, `[AI]`, `[AUD]`, `[FLOW]`,
+  `[STAT]` or `[VAL]`. The issue number is already the stable identifier, so do
+  not allocate or reuse numbered suffixes such as `RULE-038`.
 - Use [Paydirt Release Planning](https://github.com/users/rtulloh/projects/1) as the
   ongoing backlog. GitHub milestones define agreed release scope; project membership
   alone does not target an issue for the next release.
