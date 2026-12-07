@@ -1872,3 +1872,73 @@ class TestReturnPenaltyTrace:
 
         assert (result.yards, result.penalty_yards, result.returner_foul, result.offsetting) == (60, 15, True, False)
         assert result.rolls == [(13, "OFF 15"), (14, "60")]
+
+
+class TestPuntDefFirstDownRights:
+    """Punt DEF fouls only grant an automatic first down when the rules say so."""
+
+    @staticmethod
+    def _pending(game, *, position, down, ytg, cell="DEF 5", punt_yards="40", return_cell="10"):
+        game.state.ball_position = position
+        game.state.down = down
+        game.state.yards_to_go = ytg
+        game.state.is_home_possession = True
+        with patch('paydirt.game_engine.roll_chart_dice') as dice:
+            dice.side_effect = [(14, "B1+W3+W0=14"), (15, "B2+W3+W0=15"), (10, "B1+W0+W0=10")]
+            game.state.possession_team.special_teams.punt[14] = cell
+            game.state.possession_team.special_teams.punt[15] = punt_yards
+            game.state.defense_team.special_teams.punt_return[10] = return_cell
+            return game.run_play(PlayType.PUNT, None)
+
+    def test_def_5_crossing_the_marker_is_not_automatic(self, game):
+        """4th & 3: five enforced yards reach the marker, but the foul is not automatic."""
+        outcome = self._pending(game, position=37, down=4, ytg=3)
+        option = outcome.penalty_choice.penalty_options[0]
+        assert option.auto_first_down is False
+        assert "automatic" not in option.description.lower()
+
+        final = game.apply_punt_penalty_decision(outcome, accept_penalty=True)
+        assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (42, 1, 10)
+        assert final.first_down is True
+
+    def test_def_5_short_of_the_marker_replays_the_down(self, game):
+        """4th & 10: five yards leaves 4th & 5 and no first down."""
+        outcome = self._pending(game, position=37, down=4, ytg=10)
+        option = outcome.penalty_choice.penalty_options[0]
+        assert option.auto_first_down is False
+
+        final = game.apply_punt_penalty_decision(outcome, accept_penalty=True)
+        assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (42, 4, 5)
+        assert final.first_down is False
+
+    def test_def_5_near_the_goal_line_uses_half_distance(self, game):
+        """4th & 4 at the opponent 6: 3 enforced yards leave 4th & 1, not 1st & Goal."""
+        outcome = self._pending(game, position=94, down=4, ytg=4, punt_yards="5\u2020",
+                                return_cell="5")
+        option = outcome.penalty_choice.penalty_options[0]
+        assert option.auto_first_down is False
+        assert "1st down" not in option.description
+
+        final = game.apply_punt_penalty_decision(outcome, accept_penalty=True)
+        assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (97, 4, 1)
+        assert final.first_down is False
+
+    def test_def_5x_stays_automatic(self, game):
+        """DEF 5X is an automatic first down even when short of the marker."""
+        outcome = self._pending(game, position=37, down=4, ytg=10, cell="DEF 5X")
+        option = outcome.penalty_choice.penalty_options[0]
+        assert option.auto_first_down is True
+
+        final = game.apply_punt_penalty_decision(outcome, accept_penalty=True)
+        assert (game.state.ball_position, game.state.down) == (42, 1)
+        assert final.first_down is True
+
+    def test_def_15_stays_automatic(self, game):
+        """A 15-yard defensive foul carries an automatic first down."""
+        outcome = self._pending(game, position=37, down=4, ytg=10, cell="DEF 15")
+        option = outcome.penalty_choice.penalty_options[0]
+        assert option.auto_first_down is True
+
+        final = game.apply_punt_penalty_decision(outcome, accept_penalty=True)
+        assert game.state.down == 1
+        assert final.first_down is True

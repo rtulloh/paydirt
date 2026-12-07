@@ -479,6 +479,18 @@ class PaydirtGameEngine:
         away_chart = load_team_chart(away_dir)
         return cls(home_chart, away_chart)
 
+    def _enforce_punt_def_penalty(
+        self, spot: int, penalty_yards: int,
+    ) -> tuple[int, int]:
+        """Spot and enforced yards for a punt-chart DEF foul against the kicking team.
+
+        A defensive foul moves the ball toward the fouling team's goal line, so
+        half-the-distance is measured against the remaining distance (100 - spot).
+        """
+        max_yards = max(1, (100 - spot) // 2)
+        enforced = min(penalty_yards, max_yards)
+        return spot + enforced, enforced
+
     def _apply_half_the_distance(self, position: int, penalty_yards: int) -> int:
         """
         Apply half-the-distance rule for penalties near the goal line.
@@ -5487,30 +5499,28 @@ class PaydirtGameEngine:
                 )
                 return outcome
             else:
-                # DEF penalty - receiving team committed foul, kicking team gets choice
-                # Calculate accept penalty position (ball moves forward for kicking team)
-                accept_pos = self.state.ball_position + punt_penalty_yards
-                accept_pos = min(accept_pos, 99)
-
-                # Check if accepting would give a first down
-                # X modifier (e.g., DEF 5X) means automatic first down regardless of ytg
-                # For DEF penalty on a PUNT, it's typically a pre-snap penalty (encroachment/offsides),
-                # so the offense just gets 5 yards and replays the down - not a new set of downs
-                would_get_first_down = (
-                    punt_penalty_auto_first_down or punt_penalty_yards >= ytg_before
+                # DEF penalty - receiving team committed foul, kicking team gets choice.
+                # Only an X modifier or a 15-yard foul grants an automatic first
+                # down; an ordinary DEF 5 is a spot foul that replays the down.
+                # Enforce the half-distance rule so a near-goal foul is judged by
+                # the yards actually gained, not the nominal chart value.
+                accept_pos, enforced_yards = self._enforce_punt_def_penalty(
+                    self.state.ball_position, punt_penalty_yards,
                 )
+                accept_pos = min(accept_pos, 99)
+                new_ytg = ytg_before - enforced_yards
 
-                if would_get_first_down:
-                    if punt_penalty_auto_first_down:
-                        accept_desc = f"Accept penalty: 1st down at {format_field_position(accept_pos)} (auto first down)"
-                    else:
-                        accept_desc = (
-                            f"Accept penalty: 1st down at {format_field_position(accept_pos)}"
-                        )
-                else:
-                    new_ytg = ytg_before - punt_penalty_yards
+                if punt_penalty_auto_first_down:
                     accept_desc = (
-                        f"Accept penalty: 4th and {new_ytg} at {format_field_position(accept_pos)}"
+                        f"Accept penalty: 1st down at {format_field_position(accept_pos)} "
+                        "(auto first down)"
+                    )
+                elif new_ytg <= 0:
+                    accept_desc = f"Accept penalty: 1st down at {format_field_position(accept_pos)}"
+                else:
+                    accept_desc = (
+                        f"Accept penalty: 4th and {max(1, new_ytg)} at "
+                        f"{format_field_position(accept_pos)}"
                     )
 
                 accept_option = PenaltyOption(
@@ -5518,7 +5528,7 @@ class PaydirtGameEngine:
                     raw_result=punt_penalty.raw_result,
                     yards=punt_penalty_yards,
                     description=accept_desc,
-                    auto_first_down=would_get_first_down,
+                    auto_first_down=punt_penalty_auto_first_down,
                 )
 
                 penalty_choice = PenaltyChoice(
