@@ -5521,19 +5521,14 @@ class PaydirtGameEngine:
                     auto_first_down=would_get_first_down,
                 )
 
-                decline_option = PenaltyOption(
-                    penalty_type="DEF",
-                    raw_result="DECLINE",
-                    yards=0,
-                    description="Decline penalty, take punt result",
-                    auto_first_down=False,
-                )
-
                 penalty_choice = PenaltyChoice(
                     play_result=parse_result_string(punt_result),
-                    penalty_options=[accept_option, decline_option],
+                    penalty_options=[accept_option],
                     offended_team="offense",  # Kicking team is offended
                     offsetting=False,
+                )
+                penalty_choice.play_result_preview = self._punt_keep_result_preview(
+                    final_position, possession_home=not self.state.is_home_possession,
                 )
 
                 self._pending_punt_state = {

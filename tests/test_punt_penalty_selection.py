@@ -68,7 +68,9 @@ def test_selected_foul_contract_uses_existing_penalty_parser() -> None:
     assert not _create_penalty_option("DEF 5Y").auto_first_down
 
 
-def test_selecting_explicit_decline_option_keeps_the_return() -> None:
+def test_declining_punt_def_foul_keeps_the_return() -> None:
+    # The punt DEF branch no longer appends a synthetic DECLINE option (issue
+    # #271). Declining is the play-result path, so the choice has one option.
     game = make_sample_game()
     game.state.is_home_possession = True
     game.state.ball_position, game.state.down, game.state.yards_to_go = 40, 4, 20
@@ -76,8 +78,9 @@ def test_selecting_explicit_decline_option_keeps_the_return() -> None:
     game.state.away_chart.special_teams.punt_return = {20: "0"}
     with patch("paydirt.game_engine.roll_chart_dice", side_effect=[(n, str(n)) for n in [10, 11, 20]]):
         pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    assert [opt.raw_result for opt in pending.penalty_choice.penalty_options] == ["DEF 5"]
     with patch("paydirt.game_engine.roll_chart_dice") as rolls:
-        outcome = game.apply_punt_penalty_decision(pending, True, penalty_index=1)
+        outcome = game.apply_punt_penalty_decision(pending, False)
     rolls.assert_not_called()
     assert not game.state.is_home_possession
     assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (20, 1, 10)

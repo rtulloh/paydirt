@@ -625,9 +625,15 @@ class TestPuntPenalties:
             assert outcome.pending_penalty_decision is True
             assert outcome.penalty_choice is not None
             assert outcome.penalty_choice.offended_team == "offense"  # Kicking team
-            assert len(outcome.penalty_choice.penalty_options) == 2
-            # Options: accept (replay from better position) or decline (take punt result)
-            assert "decline" in outcome.penalty_choice.penalty_options[1].description.lower()
+            # One real choice: accept the foul. Declining is the caller's
+            # separate "accept play result" path, not a second penalty option
+            # (issue #271).
+            assert len(outcome.penalty_choice.penalty_options) == 1
+            assert all(
+                "decline" not in option.description.lower()
+                for option in outcome.penalty_choice.penalty_options
+            )
+            assert outcome.penalty_choice.play_result_preview
     
     def test_defensive_penalty_on_punt_accept_no_first_down(self, game):
         """When kicking team accepts DEF penalty but doesn't get first down, still 4th down."""
