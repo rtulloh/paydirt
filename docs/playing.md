@@ -70,6 +70,11 @@ Use `/` to view current statistics.
 
 Play names describe calls, not guaranteed yardage. Team charts determine their results.
 
+QB Sneak reads only the Line Plunge box color: green is a 1-yard gain, white or
+yellow is no gain, and red is a fumble at the line of scrimmage. The printed symbol
+is ignored. A penalty in a yellow box is just no gain, while a red `INT`, `QT`, or
+negative-yardage cell is a fumble rather than an interception, quick throw, or loss.
+
 | Control | Action |
 |---------|--------|
 | Enter | Accept the displayed default |

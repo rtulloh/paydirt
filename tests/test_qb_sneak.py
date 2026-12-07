@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from paydirt.chart_layout import chart_cell_color
 from paydirt.chart_loader import (
     DefenseChart,
     OffenseChart,
@@ -31,15 +32,15 @@ def mock_offense_chart():
         line_plunge={
             10: "5",      # Green box - positive yardage
             11: "3",      # Green box - positive yardage
-            12: "-2",     # White/Yellow box - negative
-            13: "0",      # White/Yellow box - zero
+            12: "-2",     # Red box - negative yardage
+            13: "0",      # White/neutral box - zero
             14: "F + 3",  # Red box - fumble
             15: "F - 1",  # Red box - fumble
             16: "OFF 10", # White/Yellow box - penalty
             17: "B",      # Green box - breakaway
             18: "B*",     # Green box - breakaway with modifier
-            19: "INT 5",  # White/Yellow box - interception (treated as no gain)
-            20: "QT",     # White/Yellow box - quick throw
+            19: "INT 5",  # Red box - interception (a fumble on a sneak)
+            20: "QT",     # Red box - quick throw (a fumble on a sneak)
         },
     )
 
@@ -95,16 +96,18 @@ class TestResolveQbSneak:
         assert result.yards == 1
         assert "1 yard" in result.description
     
-    def test_negative_yardage_is_no_gain(self, mock_offense_chart):
-        """Negative yardage (white/yellow box) should result in no gain."""
+    def test_negative_yardage_is_a_red_box_fumble(self, mock_offense_chart):
+        """Negative Line Plunge yardage is printed in a red box, so it is a fumble."""
+        # The official color rule makes every red box a fumble at the line of
+        # scrimmage, regardless of the printed loss (issue #274).
         result = resolve_qb_sneak(mock_offense_chart, 12)  # "-2" in chart
-        
-        assert result.result_type == ResultType.YARDS
+
+        assert result.result_type == ResultType.FUMBLE
         assert result.yards == 0
-        assert "No gain" in result.description
+        assert "FUMBLE" in result.description
     
     def test_zero_yardage_is_no_gain(self, mock_offense_chart):
-        """Zero yardage (white/yellow box) should result in no gain."""
+        """Zero yardage (neutral box) should result in no gain."""
         result = resolve_qb_sneak(mock_offense_chart, 13)  # "0" in chart
         
         assert result.result_type == ResultType.YARDS
@@ -146,11 +149,12 @@ class TestResolveQbSneak:
         assert result.result_type == ResultType.YARDS
         assert result.yards == 1
     
-    def test_interception_is_no_gain(self, mock_offense_chart):
-        """Interception result should be treated as no gain (not actual INT)."""
+    def test_interception_cell_is_a_fumble(self, mock_offense_chart):
+        """An INT cell is a red box, so the color rule makes it a LOS fumble."""
+        # Only the box color matters for a sneak; the printed symbol is ignored.
         result = resolve_qb_sneak(mock_offense_chart, 19)  # "INT 5" in chart
-        
-        assert result.result_type == ResultType.YARDS
+
+        assert result.result_type == ResultType.FUMBLE
         assert result.yards == 0
 
 
@@ -336,16 +340,18 @@ def test_sneak_explains_ignored_penalty(mock_offense_chart, raw_result: str) -> 
 
 
 @pytest.mark.parametrize("roll", [19, 20])
-def test_sneak_explains_other_special_chart_results(mock_offense_chart, roll: int) -> None:
-    """Interceptions and QT results also use the sneak rule, not their usual procedure."""
+def test_sneak_treats_int_and_qt_boxes_as_fumbles(mock_offense_chart, roll: int) -> None:
+    """INT and QT cells are red boxes, so the color rule makes them fumbles."""
     result = resolve_qb_sneak(mock_offense_chart, roll)
-    assert result.rule_explanation == (
-        f'QB sneak rule: "{result.raw_result}" is treated as no gain. No re-roll is required.'
-    )
+    assert result.result_type == ResultType.FUMBLE
+    assert result.yards == 0
+    assert result.rule_explanation is None
 
 
 @pytest.mark.parametrize("roll", [10, 12, 13, 14, 17])
 def test_sneak_without_special_chart_result_has_no_explanation(mock_offense_chart, roll: int) -> None:
+    # Ordinary numeric results need no rule explanation; red "-2" is a fumble
+    # and neutral "0" is an ordinary no-gain cell (issue #274).
     assert resolve_qb_sneak(mock_offense_chart, roll).rule_explanation is None
 
 
@@ -379,3 +385,57 @@ def test_ordinary_result_has_no_rule_explanation() -> None:
     from paydirt.play_resolver import parse_result_string
 
     assert parse_result_string("5").rule_explanation is None
+
+
+class TestQbSneakColorRule:
+    """QB Sneak is color-only: green=1 yard, yellow=no gain, red=fumble (issue #274)."""
+
+    @pytest.mark.parametrize(
+        "cell,expected_type,expected_yards",
+        [
+            ("5", ResultType.YARDS, 1),
+            ("B", ResultType.YARDS, 1),
+            ("B*", ResultType.YARDS, 1),
+            # A green TD cell is still just a 1-yard sneak per the color rule.
+            ("TD", ResultType.YARDS, 1),
+            ("0", ResultType.YARDS, 0),
+            ("-2", ResultType.FUMBLE, 0),
+            ("-1*", ResultType.FUMBLE, 0),
+            ("OFF 10", ResultType.YARDS, 0),
+            ("DEF 5", ResultType.YARDS, 0),
+            ("PI 10", ResultType.YARDS, 0),
+            ("BLACK", ResultType.YARDS, 0),
+            ("INC", ResultType.YARDS, 0),
+            ("F + 3", ResultType.FUMBLE, 0),
+            ("F - 1", ResultType.FUMBLE, 0),
+            ("INT 5", ResultType.FUMBLE, 0),
+            ("QT", ResultType.FUMBLE, 0),
+        ],
+    )
+    def test_cell_follows_the_official_box_color(
+        self, cell: str, expected_type: ResultType, expected_yards: int,
+    ) -> None:
+        from paydirt.chart_loader import OffenseChart
+
+        result = resolve_qb_sneak(OffenseChart(line_plunge={10: cell}), 10)
+        assert result.result_type == expected_type, f"{cell!r} should resolve by box color"
+        assert result.yards == expected_yards
+
+
+@pytest.mark.parametrize(("cell", "color"), [
+    ("5", "green"),
+    ("B*", "green"),
+    ("0", "neutral"),
+    ("-1", "red"),
+    ("-2*", "red"),
+    ("OFF 10", "yellow"),
+    ("DEF 5X", "yellow"),
+    ("INT 5", "red"),
+    ("QT", "red"),
+    ("F + 3", "red"),
+    ("BLACK", "black"),
+    ("INC", "black"),
+])
+def test_sneak_and_viewer_share_the_printed_color_mapping(cell: str, color: str) -> None:
+    """Keep the sneak rule on the same token-to-color mapping the viewer shows."""
+    assert chart_cell_color(cell) == color

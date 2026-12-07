@@ -638,14 +638,34 @@ def get_offense_result(chart: OffenseChart, play_type: PlayType, dice_roll: int)
     return play_chart.get(dice_roll, "")
 
 
+def _qb_sneak_box_color(cell: str) -> str:
+    """Classify a Line Plunge cell's printed box color for the QB Sneak rule.
+
+    Official rule: green boxes are 1-yard gains, white and yellow boxes are no
+    gain, and red boxes are fumbles at the line of scrimmage. Only the printed
+    color matters, so share the viewer's token-to-color mapping instead of
+    inferring a color from the symbol.
+
+    Args:
+        cell: The raw Line Plunge token.
+
+    Returns:
+        ``"green"``, ``"yellow"``, ``"red"`` or ``"neutral"``.
+    """
+    # Deferred to avoid the play_resolver -> chart_layout -> play_resolver cycle.
+    from .chart_layout import chart_cell_color
+
+    return chart_cell_color(str(cell))
+
+
 def resolve_qb_sneak(chart: OffenseChart, dice_roll: int) -> PlayResult:
     """
     Resolve a QB Sneak play per official rules.
 
     QB Sneak is used to gain a single yard. Only the box COLOR matters:
     - Green boxes (positive yardage) = 1 yard gain
-    - White/Yellow boxes (zero/small/penalty) = No gain
-    - Red boxes (fumble results) = Fumble at line of scrimmage
+    - White/yellow and neutral boxes = No gain
+    - Red boxes (fumbles, turnovers, or negative yardage) = Fumble at the line
 
     The defensive result is automatically "No Change" - defense doesn't participate.
 
@@ -665,10 +685,10 @@ def resolve_qb_sneak(chart: OffenseChart, dice_roll: int) -> PlayResult:
     result_str = str(result_str).strip()
     _validate_primary_passing_result(result_str, PlayType.QB_SNEAK)
 
-    # Determine box color based on result content
-    # Red box = Fumble (F, F+X, F-X)
-    if result_str.upper().startswith("F") and not result_str.upper().startswith("OFF"):
-        # Fumble at line of scrimmage
+    # Official rule: only the box color matters. Green = 1 yard, white/yellow
+    # = no gain, red = fumble at the line of scrimmage. Symbols are ignored.
+    color = _qb_sneak_box_color(result_str)
+    if color == "red":
         return PlayResult(
             result_type=ResultType.FUMBLE,
             yards=0,  # Fumble at LOS
@@ -678,38 +698,7 @@ def resolve_qb_sneak(chart: OffenseChart, dice_roll: int) -> PlayResult:
             dice_roll=dice_roll,
         )
 
-    # Check for positive yardage (Green box) = 1 yard gain
-    # Green boxes typically have positive numbers
-    try:
-        # Clean the result string
-        clean_str = result_str.replace("*", "").replace("†", "").replace("+", "").strip()
-
-        # Check if it's a simple positive number
-        if clean_str.lstrip("-").isdigit():
-            value = int(clean_str)
-            if value > 0:
-                # Green box - 1 yard gain
-                return PlayResult(
-                    result_type=ResultType.YARDS,
-                    yards=1,
-                    description="QB Sneak - 1 yard gain",
-                    raw_result=result_str,
-                    dice_roll=dice_roll,
-                )
-            else:
-                # White/Yellow box (zero or negative) - No gain
-                return PlayResult(
-                    result_type=ResultType.YARDS,
-                    yards=0,
-                    description="QB Sneak - No gain",
-                    raw_result=result_str,
-                    dice_roll=dice_roll,
-                )
-    except ValueError:
-        pass
-
-    # Check for Breakaway (B, B*) - treat as green box = 1 yard
-    if result_str.upper().startswith("B") and not result_str.upper().startswith("BK"):
+    if color == "green":
         return PlayResult(
             result_type=ResultType.YARDS,
             yards=1,
@@ -718,11 +707,13 @@ def resolve_qb_sneak(chart: OffenseChart, dice_roll: int) -> PlayResult:
             dice_roll=dice_roll,
         )
 
-    # Penalties, interceptions, QT, etc. = White/Yellow box = No gain
-    # (OFF, DEF, INT, PI, QT all treated as no gain for QB Sneak)
+    # White, yellow, black and neutral boxes are all no gain. Only explain
+    # symbols that would normally start a procedure or have no obvious reading.
+    token = result_str.upper()
+    special = token.startswith(("OFF", "DEF", "PI", "BLACK", "INC", "NG"))
     procedure_note = (
         "No penalty is enforced; no re-roll is required."
-        if result_str.upper().startswith(("OFF", "DEF", "PI"))
+        if token.startswith(("OFF", "DEF", "PI"))
         else "No re-roll is required."
     )
     return PlayResult(
@@ -734,7 +725,7 @@ def resolve_qb_sneak(chart: OffenseChart, dice_roll: int) -> PlayResult:
         rule_explanation=(
             f'QB sneak rule: "{result_str}" is treated as no gain. '
             f"{procedure_note}"
-        ),
+        ) if special else None,
     )
 
 
