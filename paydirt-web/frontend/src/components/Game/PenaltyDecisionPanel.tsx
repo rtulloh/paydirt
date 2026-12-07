@@ -162,7 +162,7 @@ const PenaltyDecisionPanel = ({ penaltyData, onDecision, cpuIsOnDefense = false 
                 disabled={cpuDeciding}
                 className={`px-6 py-3 rounded-lg font-bold ${cpuDeciding ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-green-600 text-white hover:bg-green-700 transition-all'}`}
               >
-                [1] TAKE YARDAGE - Keep {getPlayResultSummary()}
+                [1] DECLINE PENALTY - Keep {getPlayResultSummary()}
               </button>
             )}
           </div>

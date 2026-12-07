@@ -98,7 +98,7 @@ describe('PenaltyDecisionPanel', () => {
 
     it('shows accept play button', () => {
       render(<PenaltyDecisionPanel penaltyData={mockPenaltyData} onDecision={vi.fn()} />)
-      expect(screen.getByRole('button', { name: /TAKE YARDAGE/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /DECLINE PENALTY/i })).toBeInTheDocument()
     })
   })
 
@@ -115,10 +115,10 @@ describe('PenaltyDecisionPanel', () => {
       const onDecision = vi.fn()
       render(<PenaltyDecisionPanel penaltyData={mockPenaltyData} onDecision={onDecision} />)
       
-      const acceptPlayButton = screen.getByRole('button', { name: /TAKE YARDAGE/i })
+      const acceptPlayButton = screen.getByRole('button', { name: /DECLINE PENALTY/i })
       fireEvent.click(acceptPlayButton)
       
-      // TAKE YARDAGE means decline penalty = accept=false
+      // The [1] play-result choice declines the penalty = accept=false
       expect(onDecision).toHaveBeenCalledWith(false, 0)
     })
 
@@ -454,10 +454,10 @@ describe('PenaltyDecisionPanel', () => {
       
       render(<PenaltyDecisionPanel penaltyData={penaltyData} onDecision={onDecision} />)
       
-      const acceptPlayButton = screen.getByRole('button', { name: /TAKE YARDAGE/i })
+      const acceptPlayButton = screen.getByRole('button', { name: /DECLINE PENALTY/i })
       fireEvent.click(acceptPlayButton)
       
-      // TAKE YARDAGE means accept play result = accept=false
+      // The [1] play-result choice declines the penalty = accept=false
       expect(onDecision).toHaveBeenCalledWith(false, 0)
     })
 

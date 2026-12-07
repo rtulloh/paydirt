@@ -22,20 +22,20 @@ describe('browser regression penalty choice', () => {
     expect((await findEnabledPenaltyChoice(page)).element.textContent).toBe('[2] Accept 10 yards')
   })
   it('keeps the existing first-choice policy when choice one is enabled', async () => {
-    const page = penaltyPage('<button>[2] Accept 10 yards</button><button>[1] TAKE YARDAGE</button>')
-    expect((await findEnabledPenaltyChoice(page)).element.textContent).toBe('[1] TAKE YARDAGE')
+    const page = penaltyPage('<button>[2] Accept 10 yards</button><button>[1] DECLINE PENALTY</button>')
+    expect((await findEnabledPenaltyChoice(page)).element.textContent).toBe('[1] DECLINE PENALTY')
   })
   it('ignores hidden options and can use a later numbered choice', async () => {
     const page = penaltyPage('<button hidden>[1] REJECT PENALTY</button><button disabled>[2] Accept 5 yards</button><button>[3] Accept 15 yards</button>')
     expect((await findEnabledPenaltyChoice(page)).element.textContent).toBe('[3] Accept 15 yards')
   })
   it('reselects an offered alternative when the preferred control disappears before inspection', async () => {
-    const page = penaltyPage('<button>[1] TAKE YARDAGE</button><button>[2] Reject penalty</button>')
+    const page = penaltyPage('<button>[1] DECLINE PENALTY</button><button>[2] Reject penalty</button>')
     document.querySelector('button').remove()
     expect((await findEnabledPenaltyChoice(page)).element.textContent).toBe('[2] Reject penalty')
   })
   it('ignores controls hidden through CSS visibility', async () => {
-    const page = penaltyPage('<button style="visibility:hidden">[1] TAKE YARDAGE</button><button>[2] Reject penalty</button>')
+    const page = penaltyPage('<button style="visibility:hidden">[1] DECLINE PENALTY</button><button>[2] Reject penalty</button>')
     expect((await findEnabledPenaltyChoice(page)).element.textContent).toBe('[2] Reject penalty')
   })
   it('does not invent an action when every offered option is unavailable', async () => {

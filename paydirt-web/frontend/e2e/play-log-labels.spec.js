@@ -28,7 +28,7 @@ for (const playerOffense of [true, false]) {
       const executed = await response.json()
       if (executed.result?.pending_penalty_decision) {
         const deciding = page.waitForResponse(r => r.url().endsWith('/api/game/penalty-decision'))
-        await page.getByRole('button', { name: /TAKE YARDAGE/i }).click()
+        await page.getByRole('button', { name: /DECLINE PENALTY/i }).click()
         const decision = await deciding
         expect(decision.ok(), await decision.text()).toBeTruthy()
       }
