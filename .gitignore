@@ -83,3 +83,6 @@ paydirt-web/frontend/dist-browser/
 paydirt-web/frontend/test-results/
 paydirt-web/frontend/playwright-report/
 paydirt-web/frontend/coverage/
+
+# Local packaging/build environment
+packaging_env/
