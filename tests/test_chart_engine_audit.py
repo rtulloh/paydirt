@@ -488,6 +488,41 @@ def test_deleting_a_call_cannot_be_hidden_by_rebuilding_its_summaries(engine_evi
     assert any("call totals" in error.lower() for error in result["errors"])
 
 
+@pytest.mark.parametrize(
+    "initial_yards,yards,expected",
+    [
+        (3, -2, {"offensive_plays": 1, "rushing_attempts": 1}),
+        (-5, 1, {"offensive_plays": 1, "sacks": 1}),
+    ],
+)
+def test_decision_count_classifies_scramble_by_chart_direction(
+    initial_yards: int, yards: int, expected: dict[str, int],
+) -> None:
+    from paydirt.chart_engine_audit import _decision_count_errors
+
+    fields = (
+        "offensive_plays", "rushing_attempts", "pass_attempts", "completions",
+        "sacks", "field_goal_attempts", "field_goals_made",
+    )
+    counts = dict.fromkeys(fields, 0)
+    counts.update(expected)
+    receipt = {
+        "teams": {"Home": counts},
+        "decision_results": [{
+            "situation": ["Home", "MEDIUM_PASS", "STANDARD", 1, "long", "normal"],
+            "result": "QB_SCRAMBLE",
+            "yards": yards,
+            "retained": True,
+            "initial_yards": initial_yards,
+            "qb_time": True,
+            "punt_snap_fumble": False,
+            "field_goal_snap_fumble": False,
+            "field_goal_made": False,
+        }],
+    }
+    assert _decision_count_errors(receipt) == []
+
+
 def test_saved_json_decision_and_runtime_evidence_passes(engine_evidence):
     import json
 

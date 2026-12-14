@@ -254,6 +254,63 @@ def test_checkpoint_without_pending_fumble_facts_still_restores(client):
     assert restored['engine'].play_log[-1].pending_fumble_facts is None
 
 
+def test_checkpoint_without_designation_fields_restores_unmodified(client):
+    """Checkpoints written before designation preservation omit both pace flags."""
+    from paydirt.game_state import PlayOutcome
+    from paydirt.play_resolver import (
+        DefenseType,
+        PlayResult,
+        PlayType,
+        ResultType,
+    )
+
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    engine.play_log.append(PlayOutcome(
+        play_type=PlayType.MEDIUM_PASS, defense_type=DefenseType.STANDARD,
+        result=PlayResult(result_type=ResultType.YARDS, yards=3),
+        out_of_bounds_designation=True,
+        description='Synthetic designated play',
+    ))
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    data = json.loads(checkpoint)
+    for record in data['engine']['attrs']['play_log']['sequence']:
+        record['attrs'].pop('out_of_bounds_designation')
+        record['attrs'].pop('in_bounds_designation')
+    response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+    assert response.status_code == 200, response.text
+    restored = routes.games[response.json()['game_id']]
+    play = restored['engine'].play_log[-1]
+    assert play.out_of_bounds_designation is False
+    assert play.in_bounds_designation is False
+
+
+def test_checkpoint_preserves_pending_designation_fields(client):
+    """A pending designated play keeps its pace flags across a checkpoint."""
+    from paydirt.game_state import PlayOutcome
+    from paydirt.play_resolver import (
+        DefenseType,
+        PlayResult,
+        PlayType,
+        ResultType,
+    )
+
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    engine._last_play_outcome = PlayOutcome(
+        play_type=PlayType.MEDIUM_PASS, defense_type=DefenseType.STANDARD,
+        result=PlayResult(result_type=ResultType.YARDS, yards=3),
+        out_of_bounds_designation=True,
+        description='Synthetic pending designated play',
+    )
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    response = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+    assert response.status_code == 200, response.text
+    restored = routes.games[response.json()['game_id']]['engine']._last_play_outcome
+    assert restored.out_of_bounds_designation is True
+    assert restored.in_bounds_designation is False
+
+
 def test_checkpoint_preserves_pending_fumble_facts(client):
     """A pending snap fumble keeps its resolved recovery across a checkpoint."""
     from tests.test_rule034_fumble_recovery_before_choice import pending_punt_foul
