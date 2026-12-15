@@ -354,7 +354,11 @@ Neither aggression nor Hard analysis changes those thresholds. See [clock manage
 for timeout ownership, stopped-clock safeguards, and modifier interactions.
 
 A trailing offense keeps its final-two-minute timeout and end-of-half rules. In
-the earlier fourth-quarter window it requests a timeout only when the shared
+the second quarter, the same season-configured
+`two_minute_drill.skip_when_leading_by` cutoff governs hurry-up and offensive
+timeouts: trailing and tied teams remain eligible, and a leading team stops
+chasing points once its lead reaches the cutoff (14 by default). In the earlier
+fourth-quarter window the offense requests a timeout only when the shared
 season-aware hurry-up predicate is already active, so the timeout never leads
 the pace plan. `AI-035` tracks this coupling.
 

@@ -1919,8 +1919,9 @@ class ComputerAI:
             return False
 
         # End of Q2 - use timeouts to try to score before half
-        # Use timeout if not leading by a lot (still want to score)
-        if (quarter == 2 and time_left <= 1.0) and (score_diff < 14):
+        # Use the season-configured lead cutoff shared with Q2 hurry-up.
+        skip_lead = self.ai_behavior.two_minute_drill.skip_when_leading_by
+        if (quarter == 2 and time_left <= 1.0) and (score_diff < skip_lead):
             return True
 
         # End of Q4 - use timeouts when trailing to preserve clock

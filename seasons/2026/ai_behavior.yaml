@@ -13,7 +13,7 @@ two_minute_drill:
   q4_deficit_9_minutes: 4.0         # Down 9+: hurry at < 4:00
   q4_deficit_4_minutes: 3.0         # Down 4+: hurry at < 3:00
   q4_always_minutes: 3.0             # Trailing any: hurry at < 3:00
-  skip_when_leading_by: 14           # Skip hurry in Q2 if leading by 14+
+  skip_when_leading_by: 14           # Stop Q2 hurry-up/timeouts if leading by 14+
 
 hurry_up:
   q4_deficit_9_minutes: 5.0         # No-huddle: down 9+ at < 5:00

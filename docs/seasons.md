@@ -322,6 +322,12 @@ conservatism. The selected difficulty shifts it by −0.2 (Easy), 0 (Medium) or
 +0.2 (Hard), clamped to `[0, 1]`. Field-goal attempts additionally use the
 kicking team's chart make probability; see [AI difficulty](ai-difficulty.md).
 
+`two_minute_drill.skip_when_leading_by` is the lead at which the CPU stops
+trying to score before halftime. It governs both Q2 hurry-up and Q2 offensive
+timeouts so those decisions agree. The default and era profiles use 14; a
+season `ai_behavior.yaml` can override it. Trailing and tied teams remain
+eligible regardless of the threshold.
+
 ### Scaffolding Rules
 
 From a source checkout:

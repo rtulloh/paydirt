@@ -164,7 +164,7 @@ def _era_ai_behavior(year: int) -> AIBehavior:
                 q4_deficit_9_minutes=3.0,
                 q4_deficit_4_minutes=2.0,
                 q4_always_minutes=2.0,
-                skip_when_leading_by=7,
+                skip_when_leading_by=14,
             ),
             hurry_up=HurryUp(
                 q4_deficit_9_minutes=3.0,
@@ -190,7 +190,7 @@ def _era_ai_behavior(year: int) -> AIBehavior:
                 q4_deficit_9_minutes=3.0,
                 q4_deficit_4_minutes=2.0,
                 q4_always_minutes=2.0,
-                skip_when_leading_by=10,
+                skip_when_leading_by=14,
             ),
             hurry_up=HurryUp(
                 q4_deficit_9_minutes=4.0,
