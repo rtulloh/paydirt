@@ -60,3 +60,24 @@ def test_kickoff_preview_never_rolls_unresolved_return_chains(
     assert expected in (outcome.penalty_choice.play_result_preview or "")
     assert not game.state.scoring_plays
     assert game.state.home_stats.penalties == game.state.away_stats.penalties == 0
+
+
+def test_kickoff_chart_foul_menu_has_no_duplicate_decline_choice(
+    monkeypatch, capsys,
+) -> None:
+    game, kicker, receiver = kick_game()
+    kicker.kickoff.update({17: "OFF 5", 34: "64"})
+    receiver.kickoff_return[32] = "17"
+    pending = kick(game, True, 17, 34, 32)
+    monkeypatch.setattr("builtins.input", lambda *args: "1")
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=AssertionError("no reroll")), \
+            patch("paydirt.game_engine.random.uniform", return_value=8):
+        outcome = handle_penalty_decision(game, pending, False, True)
+
+    output = capsys.readouterr().out
+    assert "[1] Accept PLAY result:" in output
+    assert "[2] Accept PENALTY:" in output
+    assert "[3]" not in output
+    assert "Decline penalty, take kickoff result" not in output
+    assert game.state.ball_position == 18
+    assert outcome.pending_penalty_decision is False

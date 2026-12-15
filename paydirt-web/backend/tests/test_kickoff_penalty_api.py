@@ -122,6 +122,44 @@ def test_cpu_kicker_keeps_the_recovery_immediately() -> None:
             client.delete(f"/api/game/{game_id}")
 
 
+def test_human_kick_chart_foul_offers_only_the_rekick_choice() -> None:
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=True)
+        engine = game["engine"]
+        kicker = engine.state.home_chart
+        receiver = engine.state.away_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update({17: "OFF 5", 34: "64"})
+        receiver.special_teams.kickoff_return[32] = "17"
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(17, 34, 32)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+            choice = kicked["result"]["penalty_choice"]
+            assert kicked["result"]["pending_penalty_decision"] is True
+            assert choice["kick_phase"] == "kick"
+            assert len(choice["penalty_options"]) == 1
+            assert choice["penalty_options"][0]["result_preview"] == "Re-kick from 40"
+            assert all(
+                option["raw_result"] != "DECLINE"
+                for option in choice["penalty_options"]
+            )
+
+            with patch("paydirt.game_engine.roll_chart_dice",
+                       side_effect=AssertionError("no reroll")), \
+                    patch("paydirt.game_engine.random.uniform", return_value=8):
+                decided = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": False, "penalty_index": 0,
+                }).json()
+            assert decided["result"]["pending_penalty_decision"] is False
+            assert decided["game_state"]["ball_position"] == 18
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
 @pytest.mark.parametrize("human_is_home", [True, False])
 @pytest.mark.parametrize("return_cell, touchdown", [("110", True), ("F", True), ("12", False)])
 @pytest.mark.parametrize("human_scores", [True, False])

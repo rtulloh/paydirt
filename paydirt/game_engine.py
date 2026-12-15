@@ -860,18 +860,10 @@ class PaydirtGameEngine:
                     auto_first_down=False,
                     result_preview=f"Re-kick from {adjusted_spot}",
                 )
-                decline_option = PenaltyOption(
-                    penalty_type="OFF" if ko_is_offensive_penalty else "DEF",
-                    raw_result="DECLINE",
-                    yards=0,
-                    description="Decline penalty, take kickoff result",
-                    auto_first_down=False,
-                    result_preview=play_preview,
-                )
 
                 penalty_choice = PenaltyChoice(
                     play_result=parse_result_string(ko_result),
-                    penalty_options=[accept_option, decline_option],
+                    penalty_options=[accept_option],
                     offended_team="defense" if ko_is_offensive_penalty else "offense",
                     offsetting=False,
                     kick_phase="kick",

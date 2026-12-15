@@ -107,6 +107,31 @@ def test_kick_chart_penalty_accepted_rekicks_with_fresh_kick_and_return_rolls() 
     assert outcome.result.kickoff_return_dice == 13
 
 
+@pytest.mark.parametrize(
+    "penalty_cell,expected_preview",
+    [("OFF 5", "Re-kick from 40"), ("DEF 5", "Re-kick from 30")],
+)
+def test_kick_chart_penalty_offers_only_the_rekick_option(
+    penalty_cell: str, expected_preview: str,
+) -> None:
+    """Declining is the separate play-result path, not a second penalty option."""
+    game, kicker, receiver = kick_game()
+    kicker.kickoff.update({17: penalty_cell, 34: "64"})
+    receiver.kickoff_return[32] = "17"
+    with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(17, 34, 32)),
+          patch("paydirt.game_engine.random.uniform", return_value=8)):
+        pending = game.kickoff(kicking_home=True, kickoff_spot=35)
+
+    options = pending.penalty_choice.penalty_options
+    assert len(options) == 1
+    assert options[0].raw_result == penalty_cell
+    assert options[0].result_preview == expected_preview
+    assert all(option.raw_result != "DECLINE" for option in options)
+    assert pending.penalty_choice.play_result_preview == (
+        "AWAY ball, 1st and 10 at AWAY 18"
+    )
+
+
 def test_return_chart_penalty_rerolls_from_the_separate_return_roll_and_is_assessed() -> None:
     game, kicker, receiver = kick_game()
     kicker.kickoff[24] = "60"
@@ -142,13 +167,14 @@ def test_onside_kick_still_uses_one_roll() -> None:
     assert dice.call_count == 1
 
 
-def test_declining_via_the_offered_decline_option_keeps_the_kick() -> None:
-    """Selecting the menu's DECLINE option must not re-kick (issue #270).
+def test_legacy_decline_option_on_resumed_kickoff_still_declines() -> None:
+    """An older pending choice with a synthetic DECLINE option must not re-kick.
 
-    The CLI and browser send the chosen penalty index. The engine must honor a
-    DECLINE option as a decline even when the caller passes accept_penalty=True
-    for a numbered option, so an out-of-bounds kick stays at the receiving 40.
+    The current engine uses the play-result path to decline, but a save made
+    before that duplicate option was removed can still carry it (issue #270).
     """
+    from paydirt.play_resolver import PenaltyOption
+
     game, kicker, receiver = kick_game()
     kicker.kickoff.update({17: "DEF 5", 11: "OB", 20: "60"})
     receiver.kickoff_return.update({22: "25"})
@@ -157,13 +183,14 @@ def test_declining_via_the_offered_decline_option_keeps_the_kick() -> None:
           patch("paydirt.game_engine.random.uniform", return_value=8)):
         pending = game.kickoff(kicking_home=True, kickoff_spot=35)
         assert pending.pending_penalty_decision
-        decline_index = next(
-            i for i, option in enumerate(pending.penalty_choice.penalty_options)
-            if option.raw_result == "DECLINE"
+        pending.penalty_choice.penalty_options.append(
+            PenaltyOption(
+                "DEF", "DECLINE", 0, "Decline penalty, take kickoff result"
+            )
         )
         rolls_before = dice.call_count
         outcome = game.apply_kickoff_penalty_decision(
-            pending, accept_penalty=True, penalty_index=decline_index,
+            pending, accept_penalty=True, penalty_index=1,
         )
     assert dice.call_count == rolls_before, "declining must not roll a new kick"
     assert game.state.ball_position == 40  # Out of bounds -> receiving team's own 40.

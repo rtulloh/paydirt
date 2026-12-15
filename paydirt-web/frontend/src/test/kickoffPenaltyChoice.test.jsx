@@ -49,6 +49,42 @@ afterEach(() => {
 })
 
 describe('kickoff return-penalty choice (RULE-013)', () => {
+  it('shows one re-kick option and one play-result choice for a kick-chart foul', () => {
+    const onDecision = vi.fn()
+    render(<PenaltyDecisionPanel penaltyData={{
+      ...pendingKickoffResult,
+      description: 'PENALTY on kickoff: OFF 5 (receiving team foul).',
+      penalty_choice: {
+        offended_team: 'defense',
+        offsetting: false,
+        kick_phase: 'kick',
+        play_result_preview: 'MCT ball, 1st and 10 at MCT 18',
+        reroll_log: [],
+        penalty_options: [{
+          penalty_type: 'OFF', raw_result: 'OFF 5', yards: 5,
+          description: 'Accept penalty: Re-kick from 40',
+          auto_first_down: false, is_pass_interference: false,
+          result_preview: 'Re-kick from 40',
+        }],
+      },
+    }} onDecision={onDecision} cpuIsOnDefense={false} />)
+
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+    const playResultChoice = screen.getByRole('button', { name: /\[1\]/ })
+    const rekickChoice = screen.getByRole('button', { name: /\[2\]/ })
+    expect(playResultChoice).toHaveTextContent(
+      '[1] REJECT PENALTY - Keep MCT ball, 1st and 10 at MCT 18',
+    )
+    expect(rekickChoice).toHaveTextContent('[2] Accept penalty: Re-kick from 40')
+    expect(screen.queryByText(/\[3\]/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Accept PENALTY: Decline penalty/i)).not.toBeInTheDocument()
+
+    fireEvent.click(playResultChoice)
+    expect(onDecision).toHaveBeenCalledWith(false, 0)
+    fireEvent.click(rekickChoice)
+    expect(onDecision).toHaveBeenCalledWith(true, 0)
+  })
+
   it('panel names the kicking and receiving sides and shows the engine previews', () => {
     render(<PenaltyDecisionPanel penaltyData={pendingKickoffResult} onDecision={vi.fn()} cpuIsOnDefense={false} />)
     expect(screen.getByText(/RECEIVING TEAM committed penalty/i)).toBeInTheDocument()
