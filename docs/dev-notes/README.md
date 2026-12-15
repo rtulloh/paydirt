@@ -58,6 +58,8 @@ or historical game logs.
 - [Generated chart completeness audit](generated-chart-completeness-audit.md): systematic feature review, fixes, source omissions, and matched engine evidence.
 - [November 2 manual game audit](game-audit-2026-11-02.md): reconciled generated-chart game statistics, clock and era-rule findings, and ticket review.
 - [November 6 web game audit](game-audit-2026-11-06.md): confirmed CPU timeout use, reproduced endgame coaching concerns, and save/resume evidence limits.
+- [December 14 CLI game audit](game-audit-2026-12-14.md): reconciled 1983 Washington–Green Bay Hard game, clock and timeout checks, and ticket review.
+- [December 14 Patriots–Bills CLI audit](game-audit-2026-12-14-pats-bills.md): reconciled 1983 New England–Buffalo Hard game, clock, timeout and coaching checks, and ticket review.
 - [November 2 release readiness](release-readiness-2026-11-02.md): test-first fixes, remaining investigations and pre-push evidence.
 
 - [November 8 open-issue reconciliation](open-issue-reconciliation-2026-11-08.md) — review of all 116 open tickets; 16 shipped fixes closed.
