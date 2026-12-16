@@ -1,6 +1,7 @@
 import { test, expect } from '../e2e/browser-fixture.js'
 import { createEngineObserver } from './engine-observer.mjs'
 import { findEnabledPenaltyChoice, isActionable } from './penalty-choice.js'
+import { clickProcedureControl } from './procedure-click.js'
 
 // Re-evaluate procedures after every worker/React transition. A response can
 // replace a normal-play control while its durable checkpoint is still saving.
@@ -234,7 +235,17 @@ test(`static ${year} build completes home and away games without an HTTP backend
         if (before.ot_coin_toss_pending && !overtimeAnnouncements) overtimeAnnouncements++
         expect(before.quarter).toBe(5)
         expect(before.home_score).toBe(before.away_score)
-        await tossControl.click()
+        const count = await replyCount()
+        await clickProcedureControl(tossControl, {
+          timeout: 3000,
+          canRecover: async () => {
+            if (!await tossControl.isVisible()) return true
+            return await replyCount() > count
+              || Boolean(await findEnabledProcedure(page))
+              || await page.getByTestId('halftime').isVisible()
+              || await page.getByTestId('game-over').isVisible()
+          },
+        })
         continue
       }
       if (await page.getByTestId('halftime').isVisible()) {
@@ -327,21 +338,20 @@ test(`static ${year} build completes home and away games without an HTTP backend
       // so a procedure button may detach before its click lands. Fail fast and
       // let the next loop evaluate the advanced phase instead of hanging.
       const procedure = !selectedPlay && selectedText !== 'CONTINUE'
-      try {
-        await button.click(closesResult ? { timeout: 2000 } : procedure ? { timeout: 3000 } : {})
-        if (selectedPlay && !startsOvertime && !overtimeToss) plays++
-      } catch (error) {
-        if (error.name !== 'TimeoutError' || (!closesResult && !procedure)) throw error
-        if (await button.isVisible()) {
+      const guarded = closesResult || procedure
+      const clicked = await clickProcedureControl(button, {
+        timeout: closesResult ? 2000 : procedure ? 3000 : undefined,
+        canRecover: guarded ? async () => {
+          if (!await button.isVisible()) return true
           // A still-visible control that cannot be clicked must expose an
           // advanced phase (for example a CPU-resolved try) or fail the test.
-          const advanced = await replyCount() > count || await findEnabledProcedure(page)
+          return await replyCount() > count || Boolean(await findEnabledProcedure(page))
             || await page.getByTestId('halftime').isVisible()
             || await page.getByTestId('game-over').isVisible()
-          if (!advanced) throw error
-        }
-        continue
-      }
+        } : undefined,
+      })
+      if (!clicked) continue
+      if (selectedPlay && !startsOvertime && !overtimeToss) plays++
       await expect.poll(async () => {
         if (await replyCount() > count) return true
         // Closing a result panel changes only the UI; it sends no engine operation.
