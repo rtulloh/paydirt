@@ -154,6 +154,10 @@ The browser CPU uses the shared AI's selected no-huddle, out-of-bounds, spike,
 and punt options. Its offensive and defensive timeout policies request the same
 engine procedure used by human controls. The engine applies a request only when
 the resolved play needs it; a naturally stopped clock does not spend a timeout.
+The timeout decision normalizes sacks and fumbles the same way as play timing:
+a `SACK 0*` chart marker does not make a sack out of bounds, so a requested
+timeout can still stop the clock after more than ten seconds; a lost fumble
+uses the change-of-possession reason.
 
 In a fourth-quarter last-possession situation, the shared AI reviews a trailing
 fourth-down conversion against the clock after the existing end-of-half,

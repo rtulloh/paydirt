@@ -4302,11 +4302,15 @@ class PaydirtGameEngine:
         if outcome.clock_stopped_for_penalty:
             return False, "[Timeout SKIPPED - foul stopped the clock]"
 
-        if outcome.result.out_of_bounds:
-            return False, "[Timeout SKIPPED - play went out of bounds, clock already at 10 sec]"
-
         if outcome.turnover:
             return False, "[Timeout SKIPPED - change of possession already stopped the clock]"
+
+        natural_oob = (
+            outcome.result.out_of_bounds
+            and outcome.result.result_type not in (ResultType.FUMBLE, ResultType.SACK)
+        )
+        if natural_oob:
+            return False, "[Timeout SKIPPED - play went out of bounds, clock already at 10 sec]"
 
         if quarter_before_play != self.state.quarter:
             return True, ""
