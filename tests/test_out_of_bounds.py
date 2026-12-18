@@ -1,11 +1,13 @@
 """
 Tests for asterisk (*) and dagger (†) out-of-bounds timing rules.
 
-Official rules:
+Post-1990 rules exercised below:
 - Asterisk and dagger indicate play ended out of bounds
 - Normal timing applies EXCEPT in last 2 minutes of 1st half and last 5 minutes of 2nd half
 - In those final minutes, only 10 seconds elapse on out-of-bounds plays
 - Play is NOT out of bounds if defense overrules or if play results in fumble
+
+Pre-1990 all-game out-of-bounds timing is covered in test_season_281_oob_clock.py.
 """
 from unittest.mock import patch
 
@@ -88,10 +90,10 @@ def mock_team_chart(mock_special_teams, mock_offense):
     """Create a mock team chart."""
     return TeamChart(
         peripheral=PeripheralData(
-            year=1983,
+            year=1990,
             team_name="Test",
             team_nickname="Team",
-            short_name="TST '83",
+            short_name="TST '90",
             power_rating=50,
         ),
         offense=mock_offense,

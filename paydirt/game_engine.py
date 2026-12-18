@@ -4255,7 +4255,7 @@ class PaydirtGameEngine:
         if self.state.quarter == quarter_before_play and play_seconds <= 10 + 1e-6:
             return False
         should_apply, _ = self._should_apply_timeout_after_play(
-            outcome, play_seconds, quarter_before_play
+            outcome, play_seconds, quarter_before_play, time_before_play
         )
         if not should_apply:
             return False
@@ -4278,7 +4278,8 @@ class PaydirtGameEngine:
         return True
 
     def _should_apply_timeout_after_play(
-        self, outcome, play_seconds: float, quarter_before_play: int
+        self, outcome, play_seconds: float, quarter_before_play: int,
+        time_before_play: float | None = None,
     ) -> tuple[bool, str]:
         """
         Check if timeout modifier should be applied after seeing play result.
@@ -4292,6 +4293,7 @@ class PaydirtGameEngine:
             outcome: PlayOutcome from the executed play
             play_seconds: Actual seconds used by the play
             quarter_before_play: Quarter before the play started (to detect quarter changes)
+            time_before_play: Minutes remaining before the play, when available
 
         Returns:
             Tuple of (should_apply, message_if_skipped)
@@ -4305,11 +4307,9 @@ class PaydirtGameEngine:
         if outcome.turnover:
             return False, "[Timeout SKIPPED - change of possession already stopped the clock]"
 
-        natural_oob = (
-            outcome.result.out_of_bounds
-            and outcome.result.result_type not in (ResultType.FUMBLE, ResultType.SACK)
-        )
-        if natural_oob:
+        if self._retained_oob_stops_clock(
+            outcome, quarter_before_play, time_before_play,
+        ):
             return False, "[Timeout SKIPPED - play went out of bounds, clock already at 10 sec]"
 
         if quarter_before_play != self.state.quarter:
@@ -4319,6 +4319,34 @@ class PaydirtGameEngine:
             return False, "[Timeout SKIPPED - no time would be saved]"
 
         return True, ""
+
+    def _out_of_bounds_stops_clock(
+        self, quarter: int, time_remaining: float,
+    ) -> bool:
+        """Return whether an OOB play stops the clock in this game state."""
+        if self.season_rules.out_of_bounds_clock_stops_all_game():
+            return True
+        if quarter == 2 and time_remaining <= 2.0:
+            return True
+        return quarter == 4 and time_remaining <= 5.0
+
+    def _retained_oob_stops_clock(
+        self, outcome: PlayOutcome, quarter_before_play: int,
+        time_before_play: float | None = None,
+    ) -> bool:
+        """Return whether a retained natural sideline marker actually stopped time."""
+        result = outcome.result
+        if (not result.out_of_bounds
+                or result.result_type in (ResultType.FUMBLE, ResultType.SACK)):
+            return False
+        if time_before_play is None:
+            trace = getattr(outcome, "clock_trace", None)
+            if isinstance(trace, ClockTrace):
+                quarter_before_play = trace.start_quarter
+                time_before_play = trace.start_seconds / 60.0
+            else:
+                time_before_play = self.state.time_remaining
+        return self._out_of_bounds_stops_clock(quarter_before_play, time_before_play)
 
     def _should_apply_spike_after_play(self, outcome, play_seconds: float) -> tuple[bool, str]:
         """
@@ -4383,8 +4411,9 @@ class PaydirtGameEngine:
                 or self.state.is_home_possession != context["offense_home"]):
             return
         result = outcome.result
-        natural_oob = (result.out_of_bounds
-                       and result.result_type not in (ResultType.FUMBLE, ResultType.SACK))
+        natural_oob = self._retained_oob_stops_clock(
+            outcome, context["quarter_before"], context["time_before"],
+        )
         if natural_oob or context["forced_oob"] or getattr(result, "replay_down", False):
             return
         if not context["two_minute_warning_before"] and self.state.two_minute_warning_called:
@@ -7677,11 +7706,16 @@ class PaydirtGameEngine:
         """
         Use game clock time.
 
-        Per official rules for asterisk (*) and dagger (†):
+        Per season timing rules for asterisk (*) and dagger (†):
         - These indicate the play ended out of bounds
-        - Normal timing applies EXCEPT in the last 2 minutes of 1st half
-          and last 5 minutes of 2nd half, where only 10 seconds elapse
-        - The play is NOT out of bounds if defense overrules or if play results in fumble
+        - Before 1990, an out-of-bounds play stopped the clock throughout the
+          game. The engine models that stop with the same ten-second elapsed
+          time clamp used in the era's final-minute windows.
+        - From 1990 onward, normal timing applies EXCEPT in the last 2 minutes
+          of the first half and last 5 minutes of the second half, where only
+          ten seconds elapse.
+        - The play is NOT out of bounds if defense overrules or if the play
+          results in a fumble or sack
 
         Per official rules for 2-minute warning:
         - If a play begins with more than 2 minutes remaining in a half,
@@ -7705,18 +7739,13 @@ class PaydirtGameEngine:
         time_before = self.state.time_remaining
         start_quarter = self.state.quarter
         requested_seconds = seconds
-        # Check if we're in final minutes where out-of-bounds timing applies
-        in_final_minutes = False
-        if self.state.quarter == 2 and self.state.time_remaining <= 2.0:
-            # Last 2 minutes of first half
-            in_final_minutes = True
-        elif self.state.quarter == 4 and self.state.time_remaining <= 5.0:
-            # Last 5 minutes of second half
-            in_final_minutes = True
+        oob_stops_clock = self._out_of_bounds_stops_clock(
+            self.state.quarter, self.state.time_remaining,
+        )
 
-        # Apply out-of-bounds timing if applicable
-        if out_of_bounds and in_final_minutes:
-            # Only 10 seconds elapse on out-of-bounds plays in final minutes
+        # Apply season-aware out-of-bounds timing if applicable
+        if out_of_bounds and oob_stops_clock:
+            # Ten seconds is the board-game elapsed-time proxy for a clock stop.
             seconds = 10.0
 
         minutes = seconds / 60.0

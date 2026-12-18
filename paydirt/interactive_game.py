@@ -3593,7 +3593,7 @@ def resume_game(
         elif (call_timeout or cpu_call_timeout) and not outcome.touchdown:
             play_seconds = (time_before_play - game.state.time_remaining) * 60
             _, skip_msg = game._should_apply_timeout_after_play(
-                outcome, play_seconds, quarter_before_play
+                outcome, play_seconds, quarter_before_play, time_before_play
             )
             if skip_msg:
                 attributed = skip_msg
@@ -4439,7 +4439,7 @@ def run_interactive_game(
             # Timeout was called but skipped (incomplete, OOB, or short play)
             play_seconds = (time_before_play - game.state.time_remaining) * 60
             _, skip_msg = game._should_apply_timeout_after_play(
-                outcome, play_seconds, quarter_before_play
+                outcome, play_seconds, quarter_before_play, time_before_play
             )
             if skip_msg:
                 attributed = skip_msg

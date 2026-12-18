@@ -81,12 +81,25 @@ advances the period or ends the game; it does not consume the next period's time
 
 ### Natural Out-of-Bounds Results
 
-A retained `*` or `†` result uses ten seconds inside the last two minutes of
-the first half and the last five minutes of the fourth quarter. An ordinary
-defensive yardage adjustment preserves that marker; a defensive overrule
-replaces it. Secondary B/QT results supply their own marker. Fumbles and sacks
-do not receive the natural sideline clock reduction. The two-minute warning
-still stops a play that starts above 2:00 at 2:00.
+A retained `*` or `†` result follows the season's out-of-bounds clock rule.
+Before 1990, an out-of-bounds play stopped the clock throughout the game; the
+engine models that stop with its ten-second elapsed-time treatment in every
+quarter and overtime. From 1990 onward, normal timing applies except inside the
+last two minutes of the first half and the last five minutes of the fourth
+quarter, where only ten seconds elapse. A season rules file can override the
+era default with `out_of_bounds_stops_clock`.
+
+An ordinary defensive yardage adjustment preserves the sideline marker; a
+defensive overrule replaces it. Secondary B/QT results supply their own marker.
+Fumbles and sacks do not receive the natural sideline clock reduction. The
+two-minute warning still stops a play that starts above 2:00 at 2:00. The `+`
+designation requests the same ten-second sideline timing, while the `-`
+designation forces normal in-bounds timing. Neither designation overrides the
+separate timing of sacks, incompletions, or foul-stopped plays.
+
+Timeout and spike checks use the same season-aware rule. A requested timeout or
+spike is skipped when a natural sideline marker already stopped the clock, and
+remains available outside the 1990+ final-minute windows.
 
 ### Touchdown, Try, and Kickoff Evidence
 
@@ -119,7 +132,7 @@ that restores a scoring end-zone interception announces the period once.
 | Control | CLI example | Effect and tradeoff |
 |---------|-------------|---------------------|
 | No-huddle | `N`, then a play | Eligible 40-second sequences become 20 seconds; may trigger the no-huddle penalty procedure |
-| Out-of-bounds designation | `7+` | Eligible final-minutes play uses ten seconds, with the applicable five-yard offensive cost |
+| Out-of-bounds designation | `7+` | Eligible play uses ten seconds (all game before 1990, final windows from 1990 on), with the applicable five-yard offensive cost |
 | Timeout after a play | `7T` on offense; `AT` on defense | Eligible preceding play is reduced to ten seconds and the requesting team is charged a timeout |
 | Standalone spike | `S` | A separate three-second clock-stopping play that consumes a down |
 | Play-plus-spike modifier | `7S` | Requests a spike after an eligible play; total play-plus-spike time is capped at 20 seconds |

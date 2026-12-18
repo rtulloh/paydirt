@@ -269,9 +269,18 @@ use their recovery procedures. See the Hall of Fame's
 [1974 rule history](https://www.profootballhof.com/football-history/general-history-chronology-1960-to-1979)
 and [1994 change](https://www.profootballhof.com/news/nfl-kickers-up-up-and-away).
 
+The season year also controls natural out-of-bounds clock timing. Before 1990,
+an out-of-bounds `*`/`†` result stopped the clock throughout the game; from 1990
+onward, the ten-second sideline treatment applies only in the final two minutes
+of the first half and the final five minutes of the second half. The optional
+`out_of_bounds_stops_clock` key overrides the derived default with `true` (all
+game) or `false` (final windows only); omit it or set `null` to use the era
+default.
+
 ```yaml
 season: 2026
 two_point_conversion: true
+out_of_bounds_stops_clock: false
 overtime:
   enabled: true
   format: modified_sudden_death
@@ -342,6 +351,8 @@ The command refuses to overwrite existing rules unless `--force` is supplied. Ba
 
 The scaffold's era defaults are: no two-point conversions before 1994; sudden death before 2010;
 modified sudden death from 2010; 15-minute overtime before 2017 and ten minutes from 2017.
+Natural out-of-bounds plays stop the clock throughout the game before 1990 and only in the final
+windows from 1990 onward.
 These are defaults provided by the tool, not an exhaustive history of NFL rules. Review the generated YAML.
 
 ## Data Publication and Privacy

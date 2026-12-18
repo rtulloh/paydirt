@@ -74,6 +74,17 @@ class SeasonRules:
     two_point_conversion: bool
     overtime: OvertimeConfig
     ai_behavior: AIBehavior = field(default_factory=AIBehavior)
+    out_of_bounds_stops_clock: bool | None = None
+
+    def out_of_bounds_clock_stops_all_game(self) -> bool:
+        """Return whether an OOB play stops the clock in every period.
+
+        Before the 1990 season, out-of-bounds plays stopped the game clock
+        throughout the game. A season may override that derived default.
+        """
+        if self.out_of_bounds_stops_clock is not None:
+            return self.out_of_bounds_stops_clock
+        return self.season < 1990
 
     def scores_needed(self, deficit: int) -> int:
         """Return the minimum scoring possessions needed to erase a deficit."""
@@ -101,6 +112,7 @@ class SeasonRules:
         return {
             "season": self.season,
             "two_point_conversion": self.two_point_conversion,
+            "out_of_bounds_stops_clock": self.out_of_bounds_clock_stops_all_game(),
             "overtime": {
                 "enabled": self.overtime.enabled,
                 "format": self.overtime.format,
@@ -438,11 +450,20 @@ def _parse_season_rules(
         coin_toss_winner_receives=bool(ot_data["coin_toss_winner_receives"]),
     )
 
+    out_of_bounds_stops_clock = data.get("out_of_bounds_stops_clock")
+    if (out_of_bounds_stops_clock is not None
+            and not isinstance(out_of_bounds_stops_clock, bool)):
+        raise ValueError(
+            f"Invalid 'out_of_bounds_stops_clock' in {yaml_path}: "
+            "expected true, false, or null"
+        )
+
     return SeasonRules(
         season=year,
         two_point_conversion=two_point,
         overtime=overtime,
         ai_behavior=load_ai_behavior(season_dir, year),
+        out_of_bounds_stops_clock=out_of_bounds_stops_clock,
     )
 
 
@@ -495,11 +516,13 @@ def scaffold_season_rules(year: int) -> str:
         YAML string with default rules for that year
     """
     two_point = year >= 1994
+    out_of_bounds_stops_clock = year < 1990
     ot_format = "modified_sudden_death" if year >= 2010 else "sudden_death"
     period_length = 10.0 if year >= 2017 else 15.0
 
     return f"""season: {year}
 two_point_conversion: {"true" if two_point else "false"}
+out_of_bounds_stops_clock: {"true" if out_of_bounds_stops_clock else "false"}
 overtime:
   enabled: true
   format: {ot_format}
