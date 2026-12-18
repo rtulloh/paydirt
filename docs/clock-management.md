@@ -172,13 +172,16 @@ The CPU uses shared clock-preservation thresholds across difficulty levels. Easy
 waste its timeout budget, and Hard does not receive a different timeout allowance.
 Two-minute warnings in the second and fourth quarters are handled automatically.
 
-A trailing CPU offense preserves its final-two-minute timeout policy. Outside
-that window, a fourth-quarter timeout is requested only after the same
-season-aware hurry-up gate used for pace has started a multi-score drive. This
-keeps a timeout from being spent ahead of an ordinary in-bounds snap: in a
-no-two-point season the down-8 gate starts below 3:00, while a conversion-era
-down 8 remains a one-possession state until its existing pace threshold. The
-end-of-half timeout uses the same season-configured
+A trailing or tied CPU offense preserves its final-two-minute timeout policy.
+In a tied regulation game inside the final two minutes, the CPU uses no-huddle
+and eligible sideline calls and requests a timeout after a play that leaves
+time, while leaving ordinary play selection intact instead of forcing a
+pass-only two-minute drill. Outside that window, a fourth-quarter timeout is
+requested only after the same season-aware hurry-up gate used for pace has
+started a drive. This keeps a timeout from being spent ahead of an ordinary
+in-bounds snap: in a no-two-point season the down-8 gate starts below 3:00,
+while a conversion-era down 8 remains a one-possession state until its existing
+pace threshold. The end-of-half timeout uses the same season-configured
 `two_minute_drill.skip_when_leading_by` cutoff as Q2 hurry-up: trailing and tied
 teams still call it, while a leading team stops once its lead reaches the
 configured value (14 by default). `AI-035` tracks the fourth-quarter coupling.
@@ -266,7 +269,7 @@ defensive timeout must not be mistaken for a completed play followed by a spike.
 
 ## CPU Multi-Score Hurry-Up
 
-In regulation Q4, the CPU requests hurry-up strictly below 3:00 when it trails by a deficit that requires at least two scoring possessions under the season's conversion rules. A no-two-point season treats an eight-point deficit as two scores; a season with two-point tries treats it as one. Exactly 3:00, earlier quarters, overtime, tied games, and CPU leads retain their existing pace.
+In regulation Q4, the CPU requests hurry-up strictly below 3:00 when it trails by a deficit that requires at least two scoring possessions under the season's conversion rules. A no-two-point season treats an eight-point deficit as two scores; a season with two-point tries treats it as one. Exactly 3:00, earlier quarters, overtime, and CPU leads retain their existing pace. Tied regulation games use the separate final-two-minute clock window described under Timeouts.
 
 The qualifying state carries no-huddle through ordinary and special offensive branches. Passing calls may also use the existing out-of-bounds designation policy. The fourth-quarter offensive timeout decision uses this same gate, so a timeout spent to preserve a late multi-score drive is followed by a compatible pace plan rather than an ordinary in-bounds play.
 

@@ -1264,6 +1264,8 @@ class ComputerAI:
         hur = self.ai_behavior.hurry_up
         if game.state.is_overtime:
             return False
+        if self._in_tied_q4_clock_window(game, time_left, quarter, score_diff):
+            return True
         if game.state.quarter == 4 and score_diff < 0:
             scores_needed = game.season_rules.scores_needed(-score_diff)
             if (scores_needed >= 2
@@ -1289,6 +1291,18 @@ class ComputerAI:
             quarter == 2
             and time_left < 2.0
             and score_diff < self.ai_behavior.two_minute_drill.skip_when_leading_by
+        )
+
+    @staticmethod
+    def _in_tied_q4_clock_window(
+        game: PaydirtGameEngine, time_left: float, quarter: int, score_diff: int,
+    ) -> bool:
+        """Return whether a tied regulation game is inside the final two minutes."""
+        return bool(
+            quarter == 4
+            and not game.state.is_overtime
+            and score_diff == 0
+            and 0 < time_left <= 2.0
         )
 
     def _should_run_clock(self, time_left, quarter, score_diff) -> bool:
@@ -1924,13 +1938,13 @@ class ComputerAI:
         if (quarter == 2 and time_left <= 1.0) and (score_diff < skip_lead):
             return True
 
-        # End of Q4 - use timeouts when trailing to preserve clock
+        # End of Q4 - use timeouts when trailing or tied to preserve clock
         if quarter == 4:
             if score_diff < 0 and time_left <= 2.0:
                 return True  # Trailing in final 2 minutes
-            if (score_diff < 0
+            if (score_diff <= 0
                     and self._needs_hurry_up(game, time_left, quarter, score_diff)):
-                return True  # The pace gate has already started a hurry-up drive
+                return True  # Trailing/tied pace gate wants to preserve the clock
 
         return False
 

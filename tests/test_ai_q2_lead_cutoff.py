@@ -67,11 +67,12 @@ def test_q2_timeout_matches_hurry_up_gate(cutoff: int, score_diff: int) -> None:
 
 @pytest.mark.parametrize(
     ("score_diff", "expected"),
-    [(-7, True), (0, False), (13, False), (14, False)],
+    [(-7, True), (0, True), (13, False), (14, False)],
 )
 def test_q4_timeout_is_not_controlled_by_q2_lead_cutoff(
     score_diff: int, expected: bool,
 ) -> None:
+    """Q4 tied/trailing clock urgency is independent of the Q2 lead cutoff."""
     game, ai = q2_state(7, score_diff, quarter=4, minutes=1.5)
 
     assert ai.should_call_timeout_on_offense(game) is expected
