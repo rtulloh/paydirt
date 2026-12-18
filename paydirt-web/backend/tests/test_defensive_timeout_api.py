@@ -27,6 +27,13 @@ def game(
         record["is_kickoff"] = False
         state = record["engine"].state
         state.is_home_possession = not request.param
+        # Keep the CPU offense ahead so its independent Q4 clock-management
+        # policy does not spend a timeout while these tests isolate the
+        # defensive-timeout request contract.
+        if state.is_home_possession:
+            state.home_score, state.away_score = 7, 0
+        else:
+            state.away_score, state.home_score = 7, 0
         state.ball_position, state.down, state.yards_to_go = 40, 1, 10
         state.quarter, state.time_remaining = 4, 2
         state.two_minute_warning_called = True
