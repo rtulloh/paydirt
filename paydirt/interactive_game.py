@@ -1945,7 +1945,7 @@ def display_play_result(
                     ret_event = ret_events[0]
                     int_spot = int_event.spot
                     ret_yards = ret_event.yards
-                    int_pos_str = format_field_position(int_spot)
+                    int_pos_str = format_field_position_with_team(int_spot, def_team, off_team)
                     # Describe the return action
                     if txn.touchdown:
                         print(
@@ -1953,7 +1953,9 @@ def display_play_result(
                         )
                     elif ret_yards > 0:
                         final_spot = int_spot + ret_yards
-                        final_pos_str = format_field_position(final_spot)
+                        final_pos_str = format_field_position_with_team(
+                            final_spot, def_team, off_team
+                        )
                         print(
                             f"  → Intercepted at the {int_pos_str}, returned {ret_yards} yards to the {final_pos_str}"
                         )

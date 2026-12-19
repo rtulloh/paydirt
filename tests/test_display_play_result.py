@@ -1067,3 +1067,216 @@ class TestCompactPuntPenaltyTrace:
 
         assert 'R:28→"60"' in captured.getvalue()
         assert "enforced 15 yards" in captured.getvalue()
+
+
+class TestCompactInterceptionLocation:
+    """Compact interception action lines use unambiguous team field positions."""
+
+    @staticmethod
+    def _interception_outcome(
+        int_spot: int,
+        return_yards: int = 0,
+        touchdown: bool = False,
+    ) -> PlayOutcome:
+        from paydirt.play_events import EventType, PlayEvent, PlayTransaction
+
+        result = PlayResult(
+            result_type=ResultType.INTERCEPTION,
+            yards=5,
+            dice_roll=13,
+            raw_result="INT 5",
+            defense_dice="R1+G0=1",
+            defense_modifier="1",
+            int_spot=int_spot,
+            int_return_yards=return_yards,
+            int_return_dice=15,
+            description="INTERCEPTION!",
+        )
+        txn = PlayTransaction(
+            is_complete=True,
+            turnover=True,
+            touchdown=touchdown,
+            yards_gained=0,
+        )
+        txn.add_event(PlayEvent(
+            event_type=EventType.INTERCEPTION,
+            description="INTERCEPTED",
+            spot=int_spot,
+            possession_change=True,
+        ))
+        txn.add_event(PlayEvent(
+            event_type=EventType.INT_RETURN,
+            description="Return",
+            dice_roll=15,
+            dice_desc="15",
+            chart_result=str(return_yards),
+            yards=return_yards,
+        ))
+        return PlayOutcome(
+            play_type=PlayType.MEDIUM_PASS,
+            defense_type=DefenseType.STANDARD,
+            result=result,
+            yards_gained=0,
+            turnover=True,
+            touchdown=touchdown,
+            description="INTERCEPTION!",
+            transaction=txn,
+        )
+
+    @pytest.mark.parametrize("human_offense_home", [True, False])
+    def test_action_line_names_team_for_interception_in_defense_territory(
+        self, human_offense_home: bool,
+    ) -> None:
+        from tests.game_fixtures import make_sample_game
+
+        game = make_sample_game()
+        home_chart = game.state.home_chart
+        away_chart = game.state.away_chart
+        if human_offense_home:
+            defense_team = away_chart.peripheral.short_name
+        else:
+            defense_team = home_chart.peripheral.short_name
+        game.state.is_home_possession = not human_offense_home
+        game.state.ball_position = 14
+        game.state.quarter = 4
+        game.state.time_remaining = 196.0
+        game.state.down = 1
+        game.state.yards_to_go = 10
+        state_before = (
+            game.state.is_home_possession,
+            game.state.ball_position,
+            game.state.quarter,
+            game.state.time_remaining,
+            game.state.down,
+            game.state.yards_to_go,
+        )
+        human_chart = home_chart if human_offense_home else away_chart
+        ig.COMPACT_MODE = True
+
+        with patch("sys.stdout", new_callable=StringIO) as captured:
+            ig.display_play_result(
+                game,
+                self._interception_outcome(int_spot=14),
+                PlayType.MEDIUM_PASS,
+                DefenseType.STANDARD,
+                human_chart,
+                offense_was_home=human_offense_home,
+            )
+        output = captured.getvalue()
+
+        assert f"Intercepted at the {defense_team} 14, tackled immediately" in output
+        assert "Intercepted at the own 14" not in output
+        assert 'INT@14 | R:15→"0"' in output
+        assert "★ TURNOVER!" in output
+        assert game.state.field_position_str() == f"{defense_team} 14"
+        assert (
+            game.state.is_home_possession,
+            game.state.ball_position,
+            game.state.quarter,
+            game.state.time_remaining,
+            game.state.down,
+            game.state.yards_to_go,
+        ) == state_before
+
+    @pytest.mark.parametrize(
+        (
+            "int_spot",
+            "return_yards",
+            "touchdown",
+            "expected_action",
+            "expected_ball_position",
+            "expected_trace",
+        ),
+        [
+            pytest.param(
+                70,
+                0,
+                False,
+                "Intercepted at the {offense} 30, tackled immediately",
+                70,
+                'INT@70 | R:15→"0"',
+                id="offense-territory",
+            ),
+            pytest.param(
+                14,
+                10,
+                False,
+                "Intercepted at the {defense} 14, returned 10 yards to the {defense} 24",
+                24,
+                'INT@14 | R:15→"10"',
+                id="positive-return",
+            ),
+            pytest.param(
+                14,
+                -2,
+                False,
+                "Intercepted at the {defense} 14, tackled 2 yards behind the catch",
+                12,
+                'INT@14 | R:15→"-2"',
+                id="negative-return",
+            ),
+            pytest.param(
+                14,
+                0,
+                False,
+                "Intercepted at the {defense} 14, tackled immediately",
+                14,
+                'INT@14 | R:15→"0"',
+                id="immediate-tackle",
+            ),
+            pytest.param(
+                14,
+                86,
+                True,
+                "Intercepted at the {defense} 14, returned 86 yards to the end zone",
+                97,
+                'INT@14 | R:15→"86"',
+                id="return-touchdown",
+            ),
+        ],
+    )
+    def test_action_line_return_branches_keep_team_context(
+        self,
+        int_spot: int,
+        return_yards: int,
+        touchdown: bool,
+        expected_action: str,
+        expected_ball_position: int,
+        expected_trace: str,
+    ) -> None:
+        from tests.game_fixtures import make_sample_game
+
+        game = make_sample_game()
+        home_chart = game.state.home_chart
+        away_chart = game.state.away_chart
+        offense_team = home_chart.peripheral.short_name
+        defense_team = away_chart.peripheral.short_name
+        game.state.is_home_possession = False
+        game.state.ball_position = expected_ball_position
+        game.state.quarter = 4
+        game.state.time_remaining = 120.0
+        game.state.down = 1
+        game.state.yards_to_go = 10
+        ig.COMPACT_MODE = True
+
+        with patch("sys.stdout", new_callable=StringIO) as captured:
+            ig.display_play_result(
+                game,
+                self._interception_outcome(int_spot, return_yards, touchdown),
+                PlayType.MEDIUM_PASS,
+                DefenseType.STANDARD,
+                home_chart,
+                offense_was_home=True,
+            )
+        output = captured.getvalue()
+
+        action = expected_action.format(offense=offense_team, defense=defense_team)
+        assert action in output
+        assert "Intercepted at the own" not in output
+        assert expected_trace in output
+        assert game.state.ball_position == expected_ball_position
+        assert game.state.time_remaining == 120.0
+        if touchdown:
+            assert "★ PICK SIX!" in output
+        else:
+            assert "★ TURNOVER!" in output
