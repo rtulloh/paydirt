@@ -9,7 +9,7 @@ from paydirt import interactive_game as cli
 from paydirt.commentary import TeamRoster
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.game_state import PlayOutcome
-from paydirt.play_resolver import DefenseType, PlayType
+from paydirt.play_resolver import DefenseType, PlayResult, PlayType, ResultType
 from paydirt.result_formatter import ResultFormatter
 from tests.game_fixtures import make_sample_game
 
@@ -126,6 +126,82 @@ def test_cli_cpu_offensive_timeout_uses_configured_ai(
 
     assert captured["call_timeout"] is True
     ai.should_call_timeout_on_offense.assert_called_once_with(game)
+
+
+@pytest.mark.parametrize("resumed", [False, True])
+@pytest.mark.parametrize("human_home", [False, True])
+@pytest.mark.parametrize(
+    "play_type", [PlayType.PUNT, PlayType.FIELD_GOAL, PlayType.SHORT_PASS]
+)
+def test_cli_cpu_offensive_timeout_is_gated_for_kicks(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    resumed: bool,
+    human_home: bool,
+    play_type: PlayType,
+) -> None:
+    monkeypatch.setattr(cli, "COMPACT_MODE", True)
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    game = make_sample_game()
+    game.state.is_home_possession = not human_home
+    game.state.quarter = 2
+    game.state.time_remaining = 0.5
+    game.state.down = 4
+    game.state.yards_to_go = 8
+    game.state.home_score = 14 if human_home else 0
+    game.state.away_score = 0 if human_home else 14
+    ai = Mock(use_analysis=False)
+    ai.select_offense_with_clock_management.return_value = (
+        play_type, False, False, False, 0, False)
+    ai.should_call_timeout_on_offense.return_value = True
+    ai.should_call_timeout_on_defense.return_value = False
+    monkeypatch.setattr(cli, "create_computer_ai", lambda *args, **kwargs: ai)
+    monkeypatch.setattr(cli, "PaydirtGameEngine", lambda *args: game)
+    monkeypatch.setattr(cli, "clear_screen", lambda: None)
+    monkeypatch.setattr(cli, "display_game_status", lambda *args: None)
+    monkeypatch.setattr(cli, "display_play_result", lambda *args, **kwargs: None)
+    monkeypatch.setattr(cli, "display_box_score", lambda *args, **kwargs: None)
+    monkeypatch.setattr(cli, "get_human_defense_play", lambda *args: (DefenseType.STANDARD, False))
+    monkeypatch.setattr(cli, "get_kickoff_choice", lambda *args: False)
+    monkeypatch.setattr(cli, "_complete_touchdown_sequence", lambda game, outcome, *args: outcome)
+    monkeypatch.setattr("builtins.input", lambda prompt="": (
+        "A" if prompt == "\nYour choice: " and not human_home else ""))
+    monkeypatch.setattr(cli.random, "choice", lambda choices: "TAILS")
+    kickoff = SimpleNamespace(pending_penalty_decision=False, description="Synthetic kickoff")
+    monkeypatch.setattr(game, "kickoff", lambda **kwargs: kickoff)
+    charts = [game.state.home_chart, game.state.away_chart] if human_home else [
+        game.state.away_chart, game.state.home_chart]
+    monkeypatch.setattr(cli, "select_team", Mock(side_effect=charts))
+    monkeypatch.setattr(cli, "get_save_info", lambda *args: {
+        "saved_at": "test", "away_team": "AWAY", "home_team": "HOME", "away_score": 0,
+        "home_score": 0, "quarter": 2, "time_remaining": 0.5})
+    monkeypatch.setattr(cli, "load_game", lambda *args: (game, not human_home, human_home, None))
+    captured = {}
+
+    def play(*args: object, **kwargs: object) -> PlayOutcome:
+        captured.update(kwargs)
+        game.state.game_over = True
+        return PlayOutcome(
+            play_type=play_type,
+            defense_type=DefenseType.STANDARD,
+            result=PlayResult(ResultType.YARDS, 0, "synthetic"),
+        )
+
+    monkeypatch.setattr(game, "run_play_with_penalty_procedure", play)
+    if resumed:
+        cli.resume_game("synthetic.save")
+    else:
+        cli.run_interactive_game()
+
+    output = capsys.readouterr().out
+    assert (game.state.home_timeouts, game.state.away_timeouts) == (3, 3)
+    if play_type in (PlayType.PUNT, PlayType.FIELD_GOAL):
+        assert captured["call_timeout"] is False
+        ai.should_call_timeout_on_offense.assert_not_called()
+        assert "Timeout SKIPPED" not in output
+    else:
+        assert captured["call_timeout"] is True
+        ai.should_call_timeout_on_offense.assert_called_once_with(game)
 
 
 def punt_game(

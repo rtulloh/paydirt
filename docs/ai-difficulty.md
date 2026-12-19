@@ -352,6 +352,7 @@ The fourth-down *decision* is evaluated before the two-minute drill, so a punt o
 All three modes use the same offensive and defensive timeout thresholds and accounting.
 Neither aggression nor Hard analysis changes those thresholds. See [clock management](clock-management.md)
 for timeout ownership, stopped-clock safeguards, and modifier interactions.
+A punt or field goal never requests an offensive timeout; the kick is gated before the shared policy is evaluated.
 
 A trailing offense keeps its final-two-minute timeout and end-of-half rules. In
 the second quarter, the same season-configured

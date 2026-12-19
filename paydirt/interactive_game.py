@@ -3542,7 +3542,10 @@ def resume_game(
         two_min_warning_before = game.state.two_minute_warning_called
         timeouts_before_play = (game.state.home_timeouts, game.state.away_timeouts)
         cpu_call_timeout = bool(
-            not is_human_offense and cpu_ai and cpu_ai.should_call_timeout_on_offense(game)
+            not is_human_offense
+            and cpu_ai
+            and play_type not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+            and cpu_ai.should_call_timeout_on_offense(game)
         )
         cpu_defensive_timeout = bool(
             is_human_offense and cpu_ai and cpu_ai.should_call_timeout_on_defense(game)
@@ -4392,7 +4395,11 @@ def run_interactive_game(
 
         # Determine if CPU should call timeout (when CPU is on offense)
         cpu_call_timeout = False
-        if not is_human_offense and cpu_ai:
+        if (
+            not is_human_offense
+            and cpu_ai
+            and play_type not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+        ):
             cpu_call_timeout = cpu_ai.should_call_timeout_on_offense(game)
 
         outcome = game.run_play_with_penalty_procedure(

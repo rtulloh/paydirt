@@ -202,6 +202,8 @@ pace threshold. The end-of-half timeout uses the same season-configured
 `two_minute_drill.skip_when_leading_by` cutoff as Q2 hurry-up: trailing and tied
 teams still call it, while a leading team stops once its lead reaches the
 configured value (14 by default). `AI-035` tracks the fourth-quarter coupling.
+A punt or field goal never requests an offensive timeout; that request is gated
+before the shared timeout policy is evaluated.
 
 A trailing CPU defense only spends a timeout while a comeback is still plausible.
 One- and two-score deficits keep the existing fourth-quarter windows: inside two

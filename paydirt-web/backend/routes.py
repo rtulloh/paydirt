@@ -1302,7 +1302,10 @@ async def execute_play(request: PlayRequest):
         no_huddle = False
         if plan is not None:
             _, out_of_bounds, no_huddle, punt_short_drop, punt_coffin_corner_yards, call_spike = plan
-        call_timeout = game["ai"].should_call_timeout_on_offense(engine)
+        call_timeout = (
+            offense_play not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+            and game["ai"].should_call_timeout_on_offense(engine)
+        )
 
     home_score_before = engine.state.home_score
     away_score_before = engine.state.away_score

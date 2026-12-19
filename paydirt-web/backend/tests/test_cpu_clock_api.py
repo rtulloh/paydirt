@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from main import app
 from routes import games
 
-from paydirt.play_resolver import PenaltyChoice, PlayResult, PlayType, ResultType
+from paydirt.play_resolver import FieldGoalResult, PenaltyChoice, PlayResult, PlayType, ResultType
 
 
 @pytest.fixture(params=[True, False], ids=["human-home", "human-away"])
@@ -125,6 +125,32 @@ def test_cpu_punt_keeps_selected_punt_options(cpu_game):
     assert response.status_code == 200
     assert run.call_args.kwargs["punt_short_drop"] is True
     assert run.call_args.kwargs["punt_coffin_corner_yards"] == 10
+
+
+@pytest.mark.parametrize("cpu_play", ["P", "F"])
+def test_cpu_kick_does_not_request_offensive_timeout(cpu_game, cpu_play):
+    client, game_id, record = cpu_game
+    engine, ai = record["engine"], record["ai"]
+    engine.state.down = 4
+    before_timeouts = (engine.state.home_timeouts, engine.state.away_timeouts)
+    with (
+        patch.object(ai, "should_call_timeout_on_offense", return_value=True) as timeout,
+        patch.object(
+            engine, "run_play_with_penalty_procedure",
+            wraps=engine.run_play_with_penalty_procedure,
+        ) as run,
+        patch(
+            "paydirt.game_engine.resolve_field_goal_with_penalties",
+            return_value=FieldGoalResult(12, "synthetic", "99", 99),
+        ),
+    ):
+        response = client.post("/api/game/execute", json={
+            "game_id": game_id, "player_play": "A", "cpu_play": cpu_play,
+        })
+    assert response.status_code == 200
+    assert run.call_args.kwargs["call_timeout"] is False
+    timeout.assert_not_called()
+    assert (engine.state.home_timeouts, engine.state.away_timeouts) == before_timeouts
 
 
 def test_last_chance_call_does_not_silently_become_a_run(cpu_game):
