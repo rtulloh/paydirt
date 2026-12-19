@@ -1034,7 +1034,12 @@ class PaydirtGameEngine:
         other = self.state.away_chart if returning_home else self.state.home_chart
         returner_name = returner.peripheral.short_name
         other_name = other.peripheral.short_name
-        yards = (100 - start) if roll.touchdown else roll.yards
+        if roll.touchdown:
+            yards = 100 - start
+        elif roll.fumble:
+            yards = roll.yards
+        else:
+            yards = min(roll.yards, max(0, 100 - start))
         chain.yards = yards
         kind = f"{'OFF' if roll.returner_foul else 'DEF'} {roll.penalty_yards}"
 

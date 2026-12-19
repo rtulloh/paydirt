@@ -314,3 +314,23 @@ class TestEnforcedReturnSummary:
         text = outcome.description
         assert "Return: 0 yards" in text
         assert "OFF 15" in text
+
+
+class TestNumericReturnGoalLineCap:
+    def test_shared_resolver_caps_numeric_return_and_preserves_trace(self) -> None:
+        game = make_sample_game()
+        chain = game._resolve_return_chain(True, 85, {12: "20"}, "Ret", first=(12, "20"))
+        assert chain.touchdown
+        assert chain.spot == 100
+        assert chain.yards == 15
+        assert chain.trace == ['Ret:12→"20"']
+
+    def test_numeric_interception_return_crossing_goal_line_reports_actual_yards(self) -> None:
+        game = game_with_return_chart({35: "94"}, returning_home=False)
+        game.state.ball_position = 19
+        outcome = run(game, interception(5), 35)
+        assert outcome.touchdown
+        assert game.state.away_score == 6
+        assert outcome.result.int_spot == 76
+        assert outcome.result.int_return_yards == 24
+        assert outcome.result.int_return_chain.trace == ['Ret:35→"94"']

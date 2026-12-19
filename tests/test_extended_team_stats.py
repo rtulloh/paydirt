@@ -138,6 +138,41 @@ def test_kickoff_return_uses_actual_segment(game):
     )
 
 
+def test_punt_return_touchdown_caps_numeric_yardage_at_goal_line(game):
+    game.state.ball_position = 5
+    game.state.home_chart.special_teams.punt[35] = "53"
+    game.state.away_chart.special_teams.punt_return[36] = "94"
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=[(35, "P"), (36, "R")]):
+        outcome = game._handle_punt()
+    assert outcome.touchdown
+    assert game.state.away_score == 6
+    receiver = counters(game, False)
+    kicker = counters(game)
+    assert receiver["punt_returns"] == 1
+    assert receiver["punt_return_yards"] == 58
+    assert receiver["longest_punt_return"] == 58
+    assert receiver["punt_return_touchdowns"] == 1
+    assert kicker["punts_returned"] == 1
+    assert kicker["punt_return_yards_allowed"] == 58
+    assert "returned 58 yards" in outcome.description
+    assert 'Ret:36→"94"' in outcome.description
+
+
+def test_kickoff_return_touchdown_caps_numeric_yardage_at_goal_line(game):
+    game.state.home_chart.special_teams.kickoff[35] = "50"
+    game.state.away_chart.special_teams.kickoff_return[36] = "99"
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=[(35, "K"), (36, "R")]):
+        outcome = game.kickoff(kicking_home=True)
+    assert outcome.touchdown
+    assert game.state.away_score == 6
+    receiver = counters(game, False)
+    assert receiver["kickoff_returns"] == 1
+    assert receiver["kickoff_return_yards"] == 85
+    assert receiver["longest_kickoff_return"] == 85
+    assert receiver["kickoff_return_touchdowns"] == 1
+    assert 'RT:36→"99"' in outcome.description
+
+
 def test_long_field_goal_uses_statistical_distance(game):
     from tests.test_field_goal import create_fg_result
 

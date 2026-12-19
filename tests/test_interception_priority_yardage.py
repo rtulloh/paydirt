@@ -71,7 +71,7 @@ def test_description_distinguishes_depth_from_return(offense: str, defense: str,
     (19, 13, 0, 68, 68, False, True),
     (19, 13, 25, 68, 93, False, True),  # Wrong zero depth would give a pick-six.
     (19, 13, 32, 68, 97, True, True),  # Return exactly reaches the goal line.
-    (19, 13, 38, 68, 97, True, True),
+    (19, 13, 38, 68, 97, True, True),  # Chart cell past the goal line caps at 32.
     (86, 13, 0, 1, 1, False, True),
     (87, 13, 0, 20, 20, False, False),  # Catch on the defense's goal line.
     (88, 13, 0, 20, 20, False, False),  # Catch in the defense's end zone.
@@ -118,7 +118,8 @@ def test_real_engine_uses_defensive_interception_depth(
     assert outcome.result.result_type == ResultType.INTERCEPTION
     assert outcome.result.yards == depth
     assert outcome.result.int_spot == spot
-    assert outcome.result.int_return_yards == (return_yards if return_rolled else 0)
+    expected_return_yards = min(return_yards, 100 - spot) if return_rolled else 0
+    assert outcome.result.int_return_yards == expected_return_yards
     assert outcome.turnover
     assert outcome.touchdown is touchdown
     assert not outcome.safety
@@ -134,4 +135,5 @@ def test_real_engine_uses_defensive_interception_depth(
         returns = outcome.transaction.get_events_by_type(EventType.INT_RETURN)
         assert len(interceptions) == len(returns) == 1
         assert interceptions[0].spot == spot
-        assert returns[0].yards == return_yards
+        assert returns[0].yards == expected_return_yards
+        assert returns[0].chart_result == str(return_yards)

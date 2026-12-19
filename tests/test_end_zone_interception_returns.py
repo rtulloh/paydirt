@@ -88,6 +88,21 @@ def test_attempt_touchdown_counts_full_end_zone_distance(offense_home: bool, raw
     assert result.int_return_yards == 100 - result.int_spot
 
 
+@pytest.mark.parametrize("raw_spot,cell,expected", [(104, "110", 104), (109, "115", 109)])
+def test_attempt_numeric_touchdown_caps_at_full_end_zone_distance(
+    raw_spot: int, cell: str, expected: int
+) -> None:
+    game = game_for_return(True)
+    game.state.defense_team.special_teams.interception_return = {26: cell}
+    result = interception(raw_spot)
+    with patch("paydirt.game_engine.roll_chart_dice", return_value=(26, "return")):
+        assert execute(game, result, "handler") == (True, True, False)
+    assert (game.state.home_score, game.state.away_score) == (0, 6)
+    assert result.int_return_yards == expected
+    assert result.int_return_dice == 26
+    assert result.int_return_chain.trace == [f'Ret:26→"{cell}"']
+
+
 @pytest.mark.parametrize("offense_home", [True, False])
 @pytest.mark.parametrize("raw_spot", [100, 104, 109, 110, 115])
 def test_touchback_election_preserves_no_roll_control(offense_home: bool, raw_spot: int) -> None:
