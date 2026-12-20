@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import sys
+import tempfile
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import Optional
+from unittest.mock import patch
 
 # Support execution from the repository root without installing test utilities.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from paydirt import team_tendencies
 from paydirt.packaging import get_seasons_path
 from tests.ai_audit import (
     DEFENSE_CSV_FIELDS,
@@ -40,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=8306, help="master seed; report records derived per-game seeds")
     parser.add_argument("--play-limit", type=int, default=500)
     parser.add_argument("--compare-balanced", action="store_true", help="also run identical seeded matchups using legacy auto AI")
+    parser.add_argument("--neutral-tendencies", action="store_true",
+                        help="ignore season team tendency profiles for a neutral control")
     parser.add_argument("--output", type=Path, default=Path(".ai-audits/latest.json"))
     parser.add_argument("--csv", type=Path, help="optional situation summary CSV, not raw chart data")
     parser.add_argument("--defense-csv", type=Path,
@@ -78,8 +84,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare_balanced:
         specs += [replace(spec, away_difficulty="balanced", home_difficulty="balanced")
                   for spec in specs]
-    report = make_report(run_games(specs, args.play_limit))
+    with _tendency_config(args.neutral_tendencies):
+        games = run_games(specs, args.play_limit)
+    report = make_report(games)
     report["run"] = {"master_seed": args.seed, "comparison": args.compare_balanced,
+                     "tendencies": "neutral" if args.neutral_tendencies else "season",
                      "schedule": "generated regular season" if args.season else "repeated matchup"}
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +154,19 @@ def main(argv: list[str] | None = None) -> int:
                   f"distinct={group['distinct_formations']}")
     print(f"Report: {args.output}. Review play selection/balance separately from scores; no universal usage cap.")
     return int(summary["failed"] > 0)
+
+
+@contextlib.contextmanager
+def _tendency_config(neutral: bool):
+    """Temporarily point profile loading at an absent directory for controls."""
+    if not neutral:
+        yield
+        return
+    with (
+        tempfile.TemporaryDirectory(prefix="paydirt-neutral-tendencies-") as directory,
+        patch.object(team_tendencies, "DEFAULT_CONFIG_DIR", Path(directory) / "absent"),
+    ):
+        yield
 
 
 if __name__ == "__main__":

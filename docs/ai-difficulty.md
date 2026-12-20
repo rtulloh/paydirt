@@ -4,18 +4,93 @@
 
 Choose difficulty in the browser setup or use `-d easy`, `-d medium`, or `-d hard` with CLI `--play`.
 Medium is the default. Difficulty changes decisions and coaching, **not dice odds**.
+Team personality is separate from difficulty: a team's 2025 tendency profile applies at every
+difficulty, and coach assist is an independent player-facing option.
 
 ## Difficulty Levels
 
 | Mode | Aggression | Precision | Main distinction |
 |------|------------|-----------|------------------|
-| Easy | 0.3 | Bounded, fallible | Conservative CPU and CLI player coaching |
-| Medium | 0.5 | Slightly fallible | Balanced CPU with a coarse early-down run/pass strength adjustment |
+| Easy | 0.3 | Bounded, fallible | Conservative CPU; legacy full coach assist by default |
+| Medium | 0.5 | Slightly fallible | Balanced CPU with a coarse early-down run/pass strength adjustment when no offensive profile exists |
 | Hard | 0.6 | Bounded, near-exact | Aggressive CPU, weighted individual-play chart analysis, recent-call variety, and recency-weighted opponent-tendency tracking |
 
 Aggression influences decisions such as going for it on fourth down and attempting longer field goals.
 Special situations still have their own policy. Hard is not an always-optimal opponent and does not
 always choose the highest chart average.
+
+## Team Personality and Tendencies
+
+Team personality describes how a real team tended to play. It is a property of
+the team, not a difficulty setting: the CPU keeps the same team identity in Easy,
+Medium, and Hard, while difficulty adds coaching skill on top. The 2025 season
+ships a sidecar profile in `config/team-tendencies/2025.yaml`, combining
+nflverse regular-season play-by-play, the Pro-Football-Reference 2025 advanced
+defense team table, and curated 2025 base-front labels (16 teams each in 3-4 and
+4-3).
+
+- **Offense:** neutral-situation pass rate and first-and-10 run rate. Neutral
+  situations are win probability 20-80% in Q1-Q3, excluding the final two
+  minutes of Q2 and kneels/spikes. The normalized run/pass tilt is
+  `clamp((baseline.neutral_pass_rate - team.neutral_pass_rate) / 0.10, -1, 1)`
+  with a 0.015 neutral deadband. Teams at or above `+0.35` are `run_first`, at
+  or below `-0.35` are `pass_first`, and the rest are `balanced`. The sidecar
+  also retains mean pass rate over expected (PROE) for analysis, but coach-assist
+  output omits it to keep the panel in plain coaching language.
+- **Base front:** broad 2025 personnel identity: `3-4` (3 DL, 4 LB, 4 DB) or
+  `4-3` (4 DL, 3 LB, 4 DB). This is a team-level scheme label, not a per-snap
+  package frequency; nickel and other sub-packages are not encoded. It appears
+  in coach-assist scouting and does not alter CPU formation weights or chart
+  odds.
+- **Defense:** PFR advanced defense `Bltz%` (share of opponent dropbacks
+  blitzed with five or more rushers or a defensive back rushing the
+  quarterback) and `Prss%` (share with pressure: hurries, knockdowns, and sack
+  plays, with sack plays including sacks and assists). The normalized blitz
+  tilt is `clamp((team.blitz_rate - baseline.blitz_rate) / 0.10, -1, 1)` with a
+  0.005 neutral deadband. Teams at or above `+0.35` are `blitz_heavy`; teams at
+  or below `-0.35` are `four_man_pressure` when pressure is above baseline plus
+  0.015, otherwise `coverage_first`; the rest are `balanced`.
+
+2025 baselines are 53.74% neutral pass rate, 52.58% first-and-10 run rate, 24.35%
+blitz rate, and 22.70% pressure rate. The resulting split is 7 pass-first, 6
+run-first, and 19 balanced offenses, plus 8 blitz-heavy, 6 coverage-first, 4
+four-man-pressure, and 14 balanced defenses.
+
+These are single-season descriptive profiles rather than permanent franchise
+traits. A 2024 backtest showed modest year-over-year stability and poor identity
+retention, so multi-season shrinkage is not the default. `four_man_pressure` is
+also treated as low-confidence: CPU selection currently uses its low-blitz tilt,
+while pressure rate informs the identity label and coach-assist wording.
+
+Tendencies are descriptive coaching identity, never chart odds, conversion
+probabilities, or permanent franchise traits. `paydirt/tendency_policy.py` holds
+the single bounded interpretation shared by CPU AI and coach assist, so a team
+profile means the same thing in both consumers. On the CPU side, tendencies
+layer beneath difficulty:
+
+- Easy and Medium use a bounded run/pass shift across list-based offensive
+  situations, including early downs, third down, clock-killing, red-zone and
+  goal-line calls, fourth-down conversions, and last-possession attempts. The
+  shift is `0.15 * run_bias` and preserves the within-category mix. For a
+  profiled offense, that identity owns the early-down mix; Medium's legacy
+  chart-strength shift applies only when no offensive profile is present, so it
+  cannot cancel the identity. Medium's precision and other difficulty behavior
+  still apply. Easy/Medium hurry-up early-down weights use a smaller
+  `exp(0.25 * run_bias)` run factor when no chart-strategy model is active.
+- Situational defensive lists that include Blitz weight it by
+  `2^(1.0 * blitz_bias)`, while neutral profiles keep the legacy draw.
+- Hard multiplies run play weights by `exp(0.50 * run_bias)` and blends a
+  bounded Blitz prior into the opponent model, moving Blitz share by at most 20
+  points at full identity and capping it at 35%. Late-trailing defense uses half
+  the blitz tilt.
+- Neutral profiles, missing files, malformed data, and seasons without a sidecar
+  profile leave all legacy choices and seeded RNG streams unchanged.
+
+Only 2025 has a profile in this POC. Earlier eras without play-by-play data stay
+neutral until a reviewed generalization is chosen. For the data definitions,
+identity distribution, calibration results, and open questions, see the
+[team tendencies POC note](dev-notes/team-tendencies-2025-poc.md) and its
+[manual play-test plan](dev-notes/team-tendencies-manual-playtest.md).
 
 ## Fourth-Down Field Goals
 
@@ -128,11 +203,48 @@ Hard's profile is deliberately tiny: it can move only a borderline ordinary
 call, while last-second and endgame rules remain exact. The aggregate error
 still orders Easy above Medium above Hard.
 
-## Easy Player Coaching
+## Player Coach Assist
 
-The CLI helper is available in **Easy mode**, enabled by default. Use `Z` at play selection to toggle it.
-It is not currently available in Medium/Hard CLI games. These keyboard controls do not imply a browser helper panel.
-Use `?` for the full compact-mode menu and `/` for statistics.
+Coach assist is independent of difficulty. The CLI accepts
+`--coach-assist off|hints|full|auto` on `--play` and `--load` and asks for it
+separately after difficulty in the interactive menu. `auto` preserves the legacy
+default: `full` on Easy and `off` on Medium and Hard. The panel appears once
+after each change of possession, once on the first human snap of a game or
+resume, and at the start of the second half or overtime, then turns off until
+the next change of possession. The verbose panel is one-shot, but the
+recommendation defaults continue on every call while coach assist is active.
+Use `Z` at offense or defense play selection to
+show it again for the current call whenever a helper is present, regardless of
+difficulty. Use `?` for the full compact-mode menu and `/` for statistics.
+These keyboard controls do not imply a browser helper panel yet.
+
+| Level | What it shows |
+|-------|---------------|
+| `off` | No coach-assist panel or `Z` prompt |
+| `hints` | Team and opponent identity summaries including base front, coaching advice for that identity, control-aware clock/down advice, observed opponent offense by broad situation class, observed CPU blitz rate after three calls, and a defensive formation recommendation carried by the prompt default on every defensive call while the helper is active |
+| `full` | Everything in `hints` plus chart-based offensive play estimates ordered with a bounded team-identity prior and recent-call variety, with the top suggestion recalculated for each offensive call's prompt default rather than repeated in a `Recommended:` tip |
+
+Identity scouting describes the team's tendency profile and what it means for
+coaching: a run-first offense should establish the run on early downs, while a
+blitz-heavy opponent invites screens, draws, and quick passes. For defenses
+without a strong blitz or coverage tilt, the base-front line supplies the broad
+coaching context: a 3-4 front emphasizes four linebackers and second-level
+pressure, while a 4-3 front emphasizes four-man looks and nickel sub-packages.
+Observed tracking uses only calls the human actually sees, including opponent
+offensive plays grouped by broad situation class and CPU defensive formations.
+It does not
+reveal unrevealed calls or model outcomes. A neutral or missing profile prints
+no identity advice rather than inventing one.
+
+In the two-minute warning and the final five minutes of regulation or overtime,
+coach assist gives human-perspective clock guidance for both offense and defense
+using the available controls: no-huddle (`N`), sideline (`+`), in-bounds (`-`),
+spike (`S`), offensive timeout (`T`), and defensive timeout (`T`, for example
+`AT`). The advice reports remaining timeouts and avoids recommending a timeout
+when none remain. The verbose panel stays one-shot, but while the clock window
+applies the concise `Tip:` continues on every offense or defense prompt after
+the panel hides, so a time-sensitive timeout or pace reminder cannot be missed.
+The recommendation itself also continues to appear in the prompt default.
 
 The offensive helper ranks up to three callable plays using a down-and-distance target:
 
@@ -143,7 +255,8 @@ The offensive helper ranks up to three callable plays using a down-and-distance 
 | Third/fourth | The full distance to gain |
 
 Targets are rounded up and never lower than one yard. The display reports target-reaching percentage,
-positive-gain percentage, average yards, and evaluated chart coverage, plus separate situation/clock tips.
+positive-gain percentage, average yards, and evaluated chart coverage, plus separate situation/clock tips
+that name the relevant controls.
 For example, second-and-seven has a five-yard target; third-and-seven has a seven-yard target.
 
 ### Reading the Estimates
@@ -156,23 +269,65 @@ They do not resolve a particular defense, the priority chart, or secondary proce
 - Coverage describes how much chart probability was evaluated, not a confidence interval.
 - Coverage below 50% is marked limited and ranks behind better-supported estimates.
 - A perfect rate over sparse coverage is not evidence of guaranteed success.
+- Ordering favors the team's run/pass identity and discounts plays recently called
+  by the same side in a similar down/distance band, so the default leans toward
+  the team's style without fixating on one call. The numeric estimates above are
+  never altered by that ordering.
 
-These are **not full-engine conversion odds**. Defensive helper suggestions are situational advice;
-do not treat them as an adaptive model learning the CPU's calls during CLI play.
+These are **not full-engine conversion odds**. Defensive helper suggestions use
+the shared conservative tendency policy and are not a model of unrevealed CPU
+calls. Standard (`A`) stays the balanced early-down default, Short Yardage (`B`)
+is reserved for 2 yards or fewer, Short Pass (`D`) starts at 2nd/3rd-and-6, and
+Long Pass (`E`) starts at 3rd-and-8. Blitz (`F`) is suggested only on a clear
+pressure down (3rd-and-6+ or 2nd-and-10+) when the human defense owns a
+blitz-heavy profile; opponent pass evidence alone does not trigger it.
+Inside the opponent's 5-yard line, run plays rank ahead of passes so the offense
+default does not favor a short pass merely because of its conditional chart
+target rate; the verbose tip also names the goal-line run preference. At 1 yard
+to go, `hints` and `full` both default to QB Sneak (`Q`) and name it in the tip.
+On neutral early downs, a profiled opponent starts from its identity prior. Once
+at least four observations exist in the current situation class, Easy blends 75%
+of the full-game observed pass share with 25% of that identity prior: above 60%
+pass leans Short Pass, 40-60% leans Spread, and below 40% stays Standard. A short
+recent streak therefore cannot contradict the displayed sample or flip a
+run-first opponent to Spread. Unprofiled opponents retain the legacy tracker
+read when evidence exists; otherwise Standard remains the default.
+While coach assist is active, its defensive recommendation is shown through the
+prompt's Enter default on every defensive call instead of a separate
+`Recommended:` line. In `full` mode, the offense prompt's Enter default is
+recalculated for each offensive call from the top ordered suggestion, and the
+tip line does not repeat the recommendation. The ordering applies the same
+bounded run-bias scale used by Hard's identity prior, then discounts recent
+executed calls across the game, with an extra discount in the same down/distance
+band, so repeated play calls or two-play alternation do not become the permanent
+default. The verbose panel still shows only once per change of possession (and
+on `Z`). The `hints` offense default
+remains the legacy situational default on ordinary downs. On fourth down,
+`hints` and `full` both put the special-teams default in Enter: punt, or field
+goal when inside 45 yards and the team's chart is in range. With assist `off` or
+chart suggestions unavailable, the prompt keeps the legacy situational default.
 
 ## Medium Team Strengths
 
 On ordinary first and second downs, Medium can shift its existing run/pass probability by **ten percentage points**
-toward the stronger category. It retains variety among plays within the category.
+toward the stronger category when the team has no offensive tendency profile. It retains variety among plays
+within the category. When a 2025 offensive profile exists, the profile's run/pass identity owns the early-down
+mix (bounded to 15 percentage points) and Medium's chart-strength shift is not applied, so chart strength cannot
+cancel a pass-first or run-first identity. Medium's difficulty-level precision and other decision behavior still
+apply.
 
 The summary averages each callable play's dice-weighted known positive-gain mass equally within run/pass categories.
 Both categories must have at least 50% numeric coverage, and their difference must exceed five percentage points.
 Without enough evidence, Medium retains its existing mix.
 
-Ordinary third/fourth-down, red-zone, goal-line, clock-killing, and timeout policies
-are not changed by this adjustment. Hurry-up uses a small supported run-strength
-bias on early downs, then applies the shared urgency preference below.
-Medium does not use Hard's opponent model.
+Medium's chart-strength adjustment does not change ordinary third/fourth-down,
+red-zone, goal-line, clock-killing, and timeout policies. Team personality tilts
+goal-line/red-zone lists separately. On profiled offenses, the chart-strength
+adjustment is not applied, so it does not stack with the identity on early
+downs; unprofiled offenses keep the legacy chart-strength behavior. Hurry-up
+uses the team identity when profiled, otherwise Medium's small supported
+run-strength bias, then applies the shared urgency preference below. Medium does
+not use Hard's opponent model.
 
 ## Hard Chart Analysis
 
@@ -220,6 +375,11 @@ model expects a pass. On third down, and on fourth down with four or more yards 
 go, the coach blends the model with the situational call: roughly 70% model and 30%
 situational coaching. The blend still respects the season's formation legality and
 never reveals the human's unrevealed offense.
+
+When the defense has a 2025 tendency profile, a bounded team prior also nudges
+Blitz share in the model weights by at most 20 points at full identity, capped at
+35%. The opponent model remains the primary read, and neutral profiles are
+unchanged.
 
 Fourth-and-short (one to three yards) is a **base-rate call** instead of a blend.
 A punt or field goal ignores the defensive formation, so the old

@@ -37,6 +37,14 @@ fumble projection and shared interception-return allocation remain diagnostics:
 the generation manifest records `fit_accepted: false` and does not verify physical
 initial fumble gains.
 
+The 2025 team tendency sidecar under `config/team-tendencies/2025.yaml` is also
+derived from nflverse play-by-play and the Pro-Football-Reference 2025 advanced
+defense team table (`opp.htm`, retrieved 2026-12-16; PFR `Bltz%` and `Prss%`).
+It also stores curated team-level base-front labels (3-4 vs 4-3) that are not
+snap-weighted. It stores aggregate rates, baselines, and labels only; no raw
+play-by-play, raw PFR pages, or game logs are included. Tendencies describe
+coaching identity, not chart odds.
+
 These unofficial charts are not endorsed by Sports Reference, nflverse, the NFL,
 Avalon Hill, or the original game designers. Team names and other trademarks belong
 to their respective owners.

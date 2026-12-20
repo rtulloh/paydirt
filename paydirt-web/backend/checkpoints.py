@@ -334,10 +334,13 @@ class Codec:
             expected = set(vars(template))
             optional = ({'_pending_punt_state', '_pending_kickoff_penalty_state', '_last_play_outcome'}
                         if tag == 'paydirt.game_engine.PaydirtGameEngine' else set())
-            # These optional engine capture fields were added after version-1
-            # checkpoints shipped. Old games retain unknown extended counters.
-            defaults = ({'_team_stats_context': {}, '_team_stats_depth': 0}
-                        if tag == 'paydirt.game_engine.PaydirtGameEngine' else {})
+            # Optional fields added after version-1 checkpoints shipped keep
+            # older saves readable with neutral defaults.
+            defaults: dict[str, Any] = {}
+            if tag == 'paydirt.game_engine.PaydirtGameEngine':
+                defaults = {'_team_stats_context': {}, '_team_stats_depth': 0}
+            elif tag == 'paydirt.computer_ai.ComputerAI':
+                defaults = {'_tendency_run_bias': 0.0, '_tendency_blitz_bias': 0.0}
             if not expected - defaults.keys() <= set(attrs) or not set(attrs) <= expected | optional:
                 raise ValueError(f'Incompatible runtime fields for {tag}: {set(attrs) ^ expected}')
             decoded = {**defaults, **{k: dec(v) for k, v in attrs.items()}}

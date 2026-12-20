@@ -1,4 +1,6 @@
 """Read-only defensive audit fields are portable checkpoint state."""
+import json
+
 import pytest
 import routes
 from fastapi.testclient import TestClient
@@ -71,3 +73,19 @@ def test_restores_fresh_coach_without_audit_detail(session):
     resumed = roundtrip(client, identity)
     assert resumed['ai'].last_defense_detail is None
     assert resumed['ai']._last_blend_situational is None
+
+
+def test_restores_pre_tendency_ai_with_neutral_defaults(session):
+    client, identity, _game = session
+    exported = client.post('/api/game/checkpoint/' + identity)
+    assert exported.status_code == 200, exported.text
+    data = json.loads(exported.json()['checkpoint'])
+    data['ai']['attrs'].pop('_tendency_run_bias')
+    data['ai']['attrs'].pop('_tendency_blitz_bias')
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+
+    assert restored.status_code == 200, restored.text
+    resumed = routes.games[restored.json()['game_id']]
+    assert resumed['ai']._tendency_run_bias == 0.0
+    assert resumed['ai']._tendency_blitz_bias == 0.0

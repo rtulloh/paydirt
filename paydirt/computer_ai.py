@@ -29,6 +29,16 @@ from .game_state import PenaltySituation
 from .offense_strategy import OffensiveStrategy
 from .play_resolver import CHART_PLAY_TYPES, DefenseType, PlayType, ResultType, is_passing_play
 from .season_rules import AIBehavior
+from .tendency_policy import (
+    BLITZ_WEIGHT_SCALE,
+    EARLY_DOWN_RUN_TILT,
+    HARD_BLITZ_PRIOR,
+    HURRY_UP_RUN_TILT,
+    LATE_TRAILING_BLITZ_SCALE,
+    RUN_WEIGHT_SCALE,
+    TendencyPolicy,
+    bounded_bias,
+)
 
 # Field-goal coaching bands. The make probability itself always comes from the
 # kicking team's chart (engine-owned); these are decision thresholds, not odds.
@@ -227,6 +237,15 @@ class ComputerAI:
     - Uses chart analysis and opponent modeling in hard mode
     """
 
+    # Team personality is bounded coaching identity layered beneath difficulty.
+    # A neutral profile (zero bias) keeps every legacy choice and RNG stream.
+    TENDENCY_RUN_TILT = EARLY_DOWN_RUN_TILT
+    STRATEGY_TENDENCY_SCALE = RUN_WEIGHT_SCALE
+    HURRY_TENDENCY_SCALE = HURRY_UP_RUN_TILT
+    DEFENSE_BLITZ_SCALE = BLITZ_WEIGHT_SCALE
+    HARD_DEFENSE_BLITZ_PRIOR = HARD_BLITZ_PRIOR
+    LATE_TRAILING_BLITZ_SCALE = LATE_TRAILING_BLITZ_SCALE
+
     def __init__(
         self,
         aggression: float = 0.5,
@@ -260,17 +279,48 @@ class ComputerAI:
         self.offense_strategy: OffensiveStrategy | None = None
         self.use_team_strength = False  # Explicit Medium capability, enabled by the factory.
         self._run_bias = 0.0
+        self._tendency_run_bias = 0.0
+        self._tendency_blitz_bias = 0.0
+        self._tendency_policy = TendencyPolicy()
         # Read-only audit detail for the most recent select_defense call.
         self.last_defense_detail: dict | None = None
         self._last_blend_situational: bool | None = None
 
     def set_team(self, team_chart):
-        """Set the AI's team for chart analysis."""
+        """Set the AI's team for chart analysis and team personality.
+
+        When an offensive tendency profile is present, its run/pass identity
+        owns the Medium early-down mix so chart strength cannot cancel it.
+        Unprofiled teams retain Medium's legacy chart-strength adjustment.
+        """
         if self.use_analysis:
             self.team_analyzer = TeamAnalyzer(team_chart)
             self.offense_strategy = OffensiveStrategy(team_chart.offense)
-        self._run_bias = (OffenseAnalyzer(team_chart.offense).early_down_run_bias()
-                          if self.use_team_strength else 0.0)
+        tendencies = getattr(team_chart, "tendencies", None)
+        has_offense_profile = (
+            tendencies is not None
+            and not getattr(tendencies, "is_neutral", True)
+            and getattr(tendencies, "offense_identity", "unknown") != "unknown"
+        )
+        self._run_bias = (
+            OffenseAnalyzer(team_chart.offense).early_down_run_bias()
+            if self.use_team_strength and not has_offense_profile else 0.0
+        )
+        self._tendency_policy = TendencyPolicy.from_profile(tendencies)
+        self._tendency_run_bias = self._tendency_policy.run_bias
+        self._tendency_blitz_bias = self._tendency_policy.blitz_bias
+
+    @staticmethod
+    def _bounded_tendency_bias(value) -> float:
+        """Read a stored personality tilt as a finite value in [-1, 1]."""
+        return bounded_bias(value)
+
+    def _current_tendency_policy(self) -> TendencyPolicy:
+        """Return the policy for the current biases, including direct test setup."""
+        return TendencyPolicy(
+            run_bias=self._tendency_run_bias,
+            blitz_bias=self._tendency_blitz_bias,
+        )
 
     def select_offense(self, game: PaydirtGameEngine) -> PlayType:
         """
@@ -527,8 +577,10 @@ class ComputerAI:
         # Hard selects a mixture directly, not a winner-only override of a
         # separate random call. Coaching priorities above still take precedence.
         if self.offense_strategy is not None:
-            weights = self.offense_strategy.weights(
-                down, ytg, game.offensive_call_history, state.is_home_possession)
+            weights = self._apply_offense_personality(
+                self.offense_strategy.weights(
+                    down, ytg, game.offensive_call_history, state.is_home_possession)
+            )
             if weights:
                 if self._offense_rng is None:
                     self._offense_rng = random.Random(f"paydirt-offense:{random.getstate()!r}")
@@ -803,7 +855,7 @@ class ComputerAI:
         if ytg <= 1:
             # 4th and 1 - power run (75%+) or QB Sneak
             return (
-                random.choice(
+                self._choose_offense_personality(
                     [
                         PlayType.LINE_PLUNGE,
                         PlayType.LINE_PLUNGE,
@@ -819,7 +871,7 @@ class ComputerAI:
         elif ytg <= 3:
             # 4th and short - mix of run and pass
             return (
-                random.choice(
+                self._choose_offense_personality(
                     [PlayType.LINE_PLUNGE, PlayType.OFF_TACKLE, PlayType.SHORT_PASS, PlayType.DRAW]
                 ),
                 False,
@@ -827,11 +879,19 @@ class ComputerAI:
             )
         elif ytg <= 6:
             # 4th and medium - quick passes
-            return (random.choice([PlayType.SHORT_PASS, PlayType.SCREEN, PlayType.DRAW]), False, 0)
+            return (
+                self._choose_offense_personality(
+                    [PlayType.SHORT_PASS, PlayType.SCREEN, PlayType.DRAW]
+                ),
+                False,
+                0,
+            )
         else:
             # 4th and long - need a chunk play
             return (
-                random.choice([PlayType.MEDIUM_PASS, PlayType.SHORT_PASS, PlayType.LONG_PASS]),
+                self._choose_offense_personality(
+                    [PlayType.MEDIUM_PASS, PlayType.SHORT_PASS, PlayType.LONG_PASS]
+                ),
                 False,
                 0,
             )
@@ -922,7 +982,7 @@ class ComputerAI:
         if scores_needed > 1 and field_pos < 95:
             candidates.extend([PlayType.MEDIUM_PASS, PlayType.LONG_PASS])
 
-        play = random.choice(candidates)
+        play = self._choose_offense_personality(candidates)
         use_no_huddle = True
         # This path cannot assume a timeout follows the play, so a pass always
         # needs the sideline designation; its five-yard cost is the only way to
@@ -934,28 +994,38 @@ class ComputerAI:
         """Play calling inside the 5 yard line."""
         if ytg <= 1:
             # Goal line stand - power run or QB Sneak
-            return random.choice(
+            return self._choose_offense_personality(
                 [PlayType.QB_SNEAK, PlayType.LINE_PLUNGE, PlayType.LINE_PLUNGE, PlayType.OFF_TACKLE]
             )
         elif ytg <= 3:
             # Short yardage - mix run/pass
-            return random.choice([PlayType.LINE_PLUNGE, PlayType.OFF_TACKLE, PlayType.SHORT_PASS])
+            return self._choose_offense_personality(
+                [PlayType.LINE_PLUNGE, PlayType.OFF_TACKLE, PlayType.SHORT_PASS]
+            )
         else:
             # Need more yards
-            return random.choice([PlayType.SHORT_PASS, PlayType.DRAW, PlayType.OFF_TACKLE])
+            return self._choose_offense_personality(
+                [PlayType.SHORT_PASS, PlayType.DRAW, PlayType.OFF_TACKLE]
+            )
 
     def _red_zone_offense(self, down, ytg) -> PlayType:
         """Play calling inside the 20."""
         if down == 3:
             if ytg <= 3:
-                return random.choice([PlayType.SHORT_PASS, PlayType.DRAW, PlayType.LINE_PLUNGE])
+                return self._choose_offense_personality(
+                    [PlayType.SHORT_PASS, PlayType.DRAW, PlayType.LINE_PLUNGE]
+                )
             elif ytg <= 7:
-                return random.choice([PlayType.SHORT_PASS, PlayType.MEDIUM_PASS, PlayType.SCREEN])
+                return self._choose_offense_personality(
+                    [PlayType.SHORT_PASS, PlayType.MEDIUM_PASS, PlayType.SCREEN]
+                )
             else:
-                return random.choice([PlayType.MEDIUM_PASS, PlayType.SHORT_PASS])
+                return self._choose_offense_personality(
+                    [PlayType.MEDIUM_PASS, PlayType.SHORT_PASS]
+                )
 
         # Early downs in red zone - balanced
-        return random.choice(
+        return self._choose_offense_personality(
             [
                 PlayType.LINE_PLUNGE,
                 PlayType.OFF_TACKLE,
@@ -976,13 +1046,21 @@ class ComputerAI:
         state = game.state
         down, distance = state.down, state.yards_to_go
         if self.offense_strategy is not None:
-            weights = self.offense_strategy.weights(
-                down, distance, game.offensive_call_history, state.is_home_possession)
+            weights = self._apply_offense_personality(
+                self.offense_strategy.weights(
+                    down, distance, game.offensive_call_history, state.is_home_possession)
+            )
         else:
             # All nine primary calls remain possible; later/long downs favor passes.
             run_weight = .45 if down >= 3 and distance > 3 else 1.0
-            if self.use_team_strength and down <= 2:
-                run_weight *= exp(self._run_bias)
+            strength_shift = self._run_bias if self.use_team_strength else 0.0
+            if down <= 2 and (strength_shift or self._tendency_run_bias):
+                run_weight *= (
+                    exp(strength_shift)
+                    * self._current_tendency_policy().run_weight_factor(
+                        self.HURRY_TENDENCY_SCALE
+                    )
+                )
             weights = {play: 1.0 if is_passing_play(play) else run_weight
                        for play in CHART_PLAY_TYPES}
         # Preserve compact-field route restrictions without altering engine resolution.
@@ -1006,12 +1084,16 @@ class ComputerAI:
         # 3rd down - still try to convert but safely
         if down == 3:
             if ytg <= 3:
-                return random.choice([PlayType.LINE_PLUNGE, PlayType.OFF_TACKLE, PlayType.DRAW])
+                return self._choose_offense_personality(
+                    [PlayType.LINE_PLUNGE, PlayType.OFF_TACKLE, PlayType.DRAW]
+                )
             else:
-                return random.choice([PlayType.SHORT_PASS, PlayType.DRAW, PlayType.SCREEN])
+                return self._choose_offense_personality(
+                    [PlayType.SHORT_PASS, PlayType.DRAW, PlayType.SCREEN]
+                )
 
         # Run the ball to kill clock
-        return random.choice(
+        return self._choose_offense_personality(
             [
                 PlayType.LINE_PLUNGE,
                 PlayType.LINE_PLUNGE,
@@ -1027,7 +1109,7 @@ class ComputerAI:
 
         if ytg <= 2:
             # 3rd and short - run or quick pass
-            return random.choice(
+            return self._choose_offense_personality(
                 [
                     PlayType.LINE_PLUNGE,
                     PlayType.OFF_TACKLE,
@@ -1038,7 +1120,7 @@ class ComputerAI:
             )
         elif ytg <= 5:
             # 3rd and medium - balanced
-            return random.choice(
+            return self._choose_offense_personality(
                 [
                     PlayType.SHORT_PASS,
                     PlayType.MEDIUM_PASS,
@@ -1049,7 +1131,7 @@ class ComputerAI:
             )
         elif ytg <= 10:
             # 3rd and long - passing downs
-            return random.choice(
+            return self._choose_offense_personality(
                 [
                     PlayType.MEDIUM_PASS,
                     PlayType.SHORT_PASS,
@@ -1059,20 +1141,45 @@ class ComputerAI:
             )
         else:
             # 3rd and very long - need chunk play
-            return random.choice([PlayType.MEDIUM_PASS, PlayType.LONG_PASS, PlayType.SCREEN])
+            return self._choose_offense_personality(
+                [PlayType.MEDIUM_PASS, PlayType.LONG_PASS, PlayType.SCREEN]
+            )
 
     def _choose_early_down(self, plays: list[PlayType]) -> PlayType:
-        """Tilt category probabilities only; preserve the existing within-category mix."""
-        if not self.use_team_strength or not self._run_bias:
+        """Tilt category probabilities only; preserve the existing within-category mix.
+
+        A profiled offense owns the tilt, so Medium's chart-strength gap cannot
+        cancel its identity. Unprofiled teams retain the chart-strength adjustment.
+        """
+        strength_shift = self._run_bias if self.use_team_strength else 0.0
+        shift = strength_shift + self.TENDENCY_RUN_TILT * self._tendency_run_bias
+        if not shift:
             return random.choice(plays)
-        run_count = sum(not is_passing_play(play) for play in plays)
-        pass_count = len(plays) - run_count
-        if not run_count or not pass_count:
+        return self._tilted_offense_choice(plays, shift)
+
+    def _choose_offense_personality(self, plays: list[PlayType]) -> PlayType:
+        """Apply identity to a situational list while preserving neutral draws."""
+        policy = self._current_tendency_policy()
+        if not policy.run_bias:
             return random.choice(plays)
-        run_probability = max(0.0, min(1.0, run_count / len(plays) + self._run_bias))
-        weights = [(1 - run_probability) / pass_count if is_passing_play(play)
-                   else run_probability / run_count for play in plays]
+        return self._tilted_offense_choice(
+            plays, policy.run_shift(self.TENDENCY_RUN_TILT)
+        )
+
+    def _tilted_offense_choice(self, plays: list[PlayType], shift: float) -> PlayType:
+        """Shift run/pass probability without altering the within-category mix."""
+        weights = TendencyPolicy().run_pass_weights(plays, shift=shift)
+        if weights is None:
+            return random.choice(plays)
         return random.choices(plays, weights=weights, k=1)[0]
+
+    def _apply_offense_personality(
+        self, weights: dict[PlayType, float]
+    ) -> dict[PlayType, float]:
+        """Scale run calls by a bounded identity prior; neutral returns unchanged."""
+        return self._current_tendency_policy().scale_run_weights(
+            weights, scale=self.STRATEGY_TENDENCY_SCALE
+        )
 
     def _second_down_offense(self, ytg) -> PlayType:
         """2nd down play calling."""
@@ -1511,8 +1618,10 @@ class ComputerAI:
         # downs; it never overrides goal-line, red-zone, prevent or hurry-up.
         if self.use_analysis and self.opponent_model:
             # The model describes the opponent (offense), not our defense.
-            model_weights = self.opponent_model.predict_defense_weights(
-                down, ytg, -score_diff, quarter, time_left)
+            model_weights = self._apply_defense_personality(
+                self.opponent_model.predict_defense_weights(
+                    down, ytg, -score_diff, quarter, time_left)
+            )
             pressure_defense = self._late_trailing_defense(game, score_diff)
             if pressure_defense is not None:
                 return chosen("pressure", pressure_defense,
@@ -1591,7 +1700,9 @@ class ComputerAI:
         never costs the defense when the offense kicks.
         """
         if evidence < FOURTH_AND_SHORT_MIN_EVIDENCE:
-            return self._weighted_defense(dict(FOURTH_AND_SHORT_BASE_WEIGHTS))
+            return self._weighted_defense(
+                self._apply_defense_personality(dict(FOURTH_AND_SHORT_BASE_WEIGHTS))
+            )
         share = FOURTH_AND_SHORT_SITUATIONAL_SHARE
         keys = set(FOURTH_AND_SHORT_BASE_WEIGHTS) | set(model_weights)
         weights = {
@@ -1627,6 +1738,32 @@ class ComputerAI:
             [play for play, _ in choices], weights=[weight for _, weight in choices], k=1,
         )[0]
 
+    def _apply_defense_personality(self, weights: dict[str, float]) -> dict[str, float]:
+        """Blend a bounded team blitz prior into model weights.
+
+        The opponent model remains the primary read: this only moves the Blitz
+        key's share by at most ``HARD_DEFENSE_BLITZ_PRIOR`` at full identity,
+        redistributing the remainder proportionally. Neutral profiles and empty
+        weight maps pass through unchanged.
+        """
+        return self._current_tendency_policy().blend_blitz_share(
+            weights, prior=self.HARD_DEFENSE_BLITZ_PRIOR
+        )
+
+    def _choose_defense(self, formations: list[DefenseType], rng=None) -> DefenseType:
+        """Choose a formation, tilting Blitz by team identity when available.
+
+        Neutral profiles and lists without Blitz keep the legacy ``rng.choice``
+        call so the existing seeded RNG stream is unchanged.
+        """
+        rng = random if rng is None else rng
+        weights = self._current_tendency_policy().blitz_choice_weights(
+            formations, scale=self.DEFENSE_BLITZ_SCALE
+        )
+        if weights is None:
+            return rng.choice(formations)
+        return rng.choices(formations, weights=weights, k=1)[0]
+
     def _formation_rng(self) -> random.Random:
         """Return the dedicated defensive stream, never the gameplay dice."""
         if self._defense_rng is None:
@@ -1661,6 +1798,12 @@ class ComputerAI:
             weights = (45, 10, 45)
         elif state.yards_to_go <= 3:
             weights = (weights[0] - 10, weights[1] + 10, weights[2])
+        policy = self._current_tendency_policy()
+        if policy.blitz_bias:
+            blitz_scale = policy.blitz_weight_factor(
+                self.LATE_TRAILING_BLITZ_SCALE * self.DEFENSE_BLITZ_SCALE
+            )
+            weights = (weights[0], weights[1], weights[2] * blitz_scale)
 
         if self._defense_rng is None:
             # Derive a namespaced seed without advancing engine dice. Do not
@@ -1676,17 +1819,19 @@ class ComputerAI:
         rng = random if rng is None else rng
         if ytg <= 2:
             # Expect power run
-            return rng.choice(
+            return self._choose_defense(
                 [
                     DefenseType.SHORT_YARDAGE,
                     DefenseType.SHORT_YARDAGE,
                     DefenseType.STANDARD,
                     DefenseType.BLITZ,
-                ]
+                ],
+                rng,
             )
         else:
-            return rng.choice(
-                [DefenseType.SHORT_YARDAGE, DefenseType.SHORT_PASS, DefenseType.STANDARD]
+            return self._choose_defense(
+                [DefenseType.SHORT_YARDAGE, DefenseType.SHORT_PASS, DefenseType.STANDARD],
+                rng,
             )
 
     def _red_zone_defense(self, down, ytg, rng=None) -> DefenseType:
@@ -1694,29 +1839,33 @@ class ComputerAI:
         rng = random if rng is None else rng
         if down == 3:
             if ytg <= 3:
-                return rng.choice(
-                    [DefenseType.SHORT_YARDAGE, DefenseType.BLITZ, DefenseType.SHORT_PASS]
+                return self._choose_defense(
+                    [DefenseType.SHORT_YARDAGE, DefenseType.BLITZ, DefenseType.SHORT_PASS],
+                    rng,
                 )
             else:
-                return rng.choice(
-                    [DefenseType.SHORT_PASS, DefenseType.BLITZ, DefenseType.STANDARD]
+                return self._choose_defense(
+                    [DefenseType.SHORT_PASS, DefenseType.BLITZ, DefenseType.STANDARD],
+                    rng,
                 )
 
         # Tighten up in red zone
-        return rng.choice(
-            [DefenseType.STANDARD, DefenseType.SHORT_PASS, DefenseType.SHORT_YARDAGE]
+        return self._choose_defense(
+            [DefenseType.STANDARD, DefenseType.SHORT_PASS, DefenseType.SHORT_YARDAGE],
+            rng,
         )
 
     def _prevent_defense(self, down, ytg, rng=None) -> DefenseType:
         """Soft coverage to prevent big plays."""
         rng = random if rng is None else rng
-        return rng.choice(
+        return self._choose_defense(
             [
                 DefenseType.LONG_PASS,
                 DefenseType.LONG_PASS,
                 DefenseType.SPREAD,
                 DefenseType.SHORT_PASS,
-            ]
+            ],
+            rng,
         )
 
     def _two_minute_defense(self, down, ytg, rng=None) -> DefenseType:
@@ -1724,14 +1873,19 @@ class ComputerAI:
         rng = random if rng is None else rng
         if down == 3:
             if ytg <= 5:
-                return rng.choice([DefenseType.SHORT_PASS, DefenseType.BLITZ])
+                return self._choose_defense(
+                    [DefenseType.SHORT_PASS, DefenseType.BLITZ], rng
+                )
             else:
-                return rng.choice(
-                    [DefenseType.LONG_PASS, DefenseType.BLITZ, DefenseType.SHORT_PASS]
+                return self._choose_defense(
+                    [DefenseType.LONG_PASS, DefenseType.BLITZ, DefenseType.SHORT_PASS],
+                    rng,
                 )
 
         # Expect quick passes
-        return rng.choice([DefenseType.SHORT_PASS, DefenseType.SPREAD, DefenseType.BLITZ])
+        return self._choose_defense(
+            [DefenseType.SHORT_PASS, DefenseType.SPREAD, DefenseType.BLITZ], rng
+        )
 
     def _fourth_down_defense(self, ytg, field_pos, rng=None) -> DefenseType:
         """Defense on 4th down."""
@@ -1742,29 +1896,37 @@ class ComputerAI:
 
         # Short yardage - expect run
         if ytg <= 2:
-            return rng.choice([DefenseType.SHORT_YARDAGE, DefenseType.BLITZ])
+            return self._choose_defense(
+                [DefenseType.SHORT_YARDAGE, DefenseType.BLITZ], rng
+            )
 
         # Medium/long - expect pass
-        return rng.choice([DefenseType.SHORT_PASS, DefenseType.BLITZ])
+        return self._choose_defense([DefenseType.SHORT_PASS, DefenseType.BLITZ], rng)
 
     def _third_down_defense(self, ytg, rng=None) -> DefenseType:
         """3rd down defense - get off the field."""
         rng = random if rng is None else rng
         if ytg <= 2:
             # 3rd and short - expect run, but watch for play action
-            return rng.choice(
-                [DefenseType.SHORT_YARDAGE, DefenseType.STANDARD, DefenseType.BLITZ]
+            return self._choose_defense(
+                [DefenseType.SHORT_YARDAGE, DefenseType.STANDARD, DefenseType.BLITZ],
+                rng,
             )
         elif ytg <= 5:
             # 3rd and medium - could be run or pass
-            return rng.choice([DefenseType.SHORT_PASS, DefenseType.BLITZ, DefenseType.STANDARD])
+            return self._choose_defense(
+                [DefenseType.SHORT_PASS, DefenseType.BLITZ, DefenseType.STANDARD], rng
+            )
         elif ytg <= 10:
             # 3rd and long - passing situation
-            return rng.choice([DefenseType.SHORT_PASS, DefenseType.LONG_PASS, DefenseType.BLITZ])
+            return self._choose_defense(
+                [DefenseType.SHORT_PASS, DefenseType.LONG_PASS, DefenseType.BLITZ], rng
+            )
         else:
             # 3rd and very long - prevent the first down
-            return rng.choice(
-                [DefenseType.LONG_PASS, DefenseType.SHORT_PASS, DefenseType.SPREAD]
+            return self._choose_defense(
+                [DefenseType.LONG_PASS, DefenseType.SHORT_PASS, DefenseType.SPREAD],
+                rng,
             )
 
     def _early_down_defense(self, down, ytg, rng=None) -> DefenseType:
@@ -1772,19 +1934,21 @@ class ComputerAI:
         rng = random if rng is None else rng
         if ytg <= 3:
             # Short yardage situation
-            return rng.choice(
-                [DefenseType.SHORT_YARDAGE, DefenseType.STANDARD, DefenseType.BLITZ]
+            return self._choose_defense(
+                [DefenseType.SHORT_YARDAGE, DefenseType.STANDARD, DefenseType.BLITZ],
+                rng,
             )
 
         # Standard downs - balanced defense
-        return rng.choice(
+        return self._choose_defense(
             [
                 DefenseType.STANDARD,
                 DefenseType.STANDARD,
                 DefenseType.SPREAD,
                 DefenseType.SHORT_PASS,
                 DefenseType.BLITZ,
-            ]
+            ],
+            rng,
         )
 
     def _should_play_prevent(self, time_left, quarter, score_diff) -> bool:

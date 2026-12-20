@@ -15,6 +15,8 @@ from typing import Optional
 
 import yaml
 
+from .team_tendencies import TeamTendencies, load_team_tendencies
+
 # Every form a special-teams chart cell may take: yardage (with sideline markers),
 # touchdown, penalties, fumbles, kick outcomes, and no-good extra points.
 _SPECIAL_CELL = re.compile(
@@ -178,6 +180,7 @@ class TeamChart:
     defense: DefenseChart
     special_teams: SpecialTeamsChart
     team_dir: str = ""  # Path to team directory for loading roster.json
+    tendencies: TeamTendencies = field(default_factory=TeamTendencies)
 
     @property
     def full_name(self) -> str:
@@ -819,6 +822,7 @@ def load_team_chart(team_dir: str) -> TeamChart:
         defense=defense,
         special_teams=special_teams,
         team_dir=str(team_path),
+        tendencies=load_team_tendencies(team_path),
     )
 
 

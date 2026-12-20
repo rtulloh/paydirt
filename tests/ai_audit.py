@@ -165,8 +165,10 @@ def audit_game(spec: GameSpec, play_limit: int = 500) -> dict:
         home = state.is_home_possession
         weights = {}
         if ai.last_mode is None and ai.offense_strategy is not None:
-            weights = ai.offense_strategy.weights(state.down, state.yards_to_go,
-                                                  game.offensive_call_history, home)
+            weights = ai._apply_offense_personality(
+                ai.offense_strategy.weights(state.down, state.yards_to_go,
+                                            game.offensive_call_history, home)
+            )
         elif ai.last_mode in ("Two-Minute Drill", "Play + Spike") and play in CHART_PLAY_TYPES:
             weights = ai.get_hurry_up_weights(game)
         total = sum(weights.values())

@@ -258,6 +258,7 @@ def main():
         print("  --simulate        Run season simulation")
         print("\nOptions:")
         print("  -d, --difficulty  CPU difficulty (easy|medium|hard)")
+        print("  --coach-assist    Coach assist (off|hints|full|auto; default: auto)")
         print("  -c, --compact     Compact display")
         print("  -h, --help        Show this help message")
         print("  -H, --home <team>   Home team")
@@ -322,10 +323,22 @@ def main():
         difficulty = "medium"
         compact = False
         week = 0
+        coach_assist = "auto"
 
         for i, arg in enumerate(sys.argv[2:], start=2):
             if arg in ["-d", "--difficulty"] and i + 1 < len(sys.argv):
                 difficulty = sys.argv[i + 1]
+            elif arg in ["--coach-assist"] and i + 1 < len(sys.argv):
+                coach_assist = sys.argv[i + 1].lower()
+                if coach_assist not in ["off", "hints", "full", "auto"]:
+                    print(
+                        f"Error: --coach-assist must be off, hints, full, or auto, "
+                        f"got '{sys.argv[i + 1]}'"
+                    )
+                    return
+            elif arg in ["--coach-assist"]:
+                print("Error: --coach-assist requires a value (off, hints, full, or auto)")
+                return
             elif arg in ["--compact", "-c"]:
                 compact = True
             elif arg in ["--week", "-w"] and i + 1 < len(sys.argv):
@@ -334,7 +347,13 @@ def main():
                 except ValueError:
                     pass
 
-        resume_game(save_file=save_file, difficulty=difficulty, compact=compact, week=week)
+        resume_game(
+            save_file=save_file,
+            difficulty=difficulty,
+            compact=compact,
+            week=week,
+            coach_assist=coach_assist,
+        )
         return
 
     # Check for --auto/-a flag for CPU vs CPU mode
@@ -371,13 +390,14 @@ def main():
         away_team = None
         human_is_home = True  # default to human at home
         is_playoff = False  # Track if this is a playoff game
+        coach_assist = "auto"
 
         args = sys.argv[2:]
         i = 0
         # Check for --help first
         if "--help" in args:
             print(
-                "Usage: python -m paydirt --play [-d easy|medium|hard] [--compact] [--load [file]] [--week N] [--record] [--home team] [--away team] [--playoff-game]"
+                "Usage: python -m paydirt --play [-d easy|medium|hard] [--coach-assist off|hints|full|auto] [--compact] [--load [file]] [--week N] [--record] [--home team] [--away team] [--playoff-game]"
             )
             print("  Difficulty levels:")
             print("    easy   - CPU makes conservative decisions")
@@ -385,6 +405,11 @@ def main():
             print("    hard   - CPU makes aggressive, optimal decisions")
             print("  Display modes:")
             print("    --compact - Use compact display (less verbose)")
+            print("  Coach assist (independent of difficulty):")
+            print("    --coach-assist off|hints|full|auto")
+            print("    auto - Easy: full; other difficulties: off (default)")
+            print("    hints - Team identity and opponent scouting advice")
+            print("    full  - Identity/scouting plus chart-only play suggestions")
             print("  Save/Load:")
             print("    --load [file] - Resume a saved game (default: paydirt_save.json)")
             print("  Standings:")
@@ -415,6 +440,19 @@ def main():
             elif args[i] in ["--compact", "-c"]:
                 compact = True
                 i += 1
+            elif args[i] in ["--coach-assist"]:
+                if i + 1 < len(args):
+                    coach_assist = args[i + 1].lower()
+                    if coach_assist not in ["off", "hints", "full", "auto"]:
+                        print(
+                            f"Error: --coach-assist must be off, hints, full, or auto, "
+                            f"got '{args[i + 1]}'"
+                        )
+                        return
+                    i += 2
+                else:
+                    print("Error: --coach-assist requires a value (off, hints, full, or auto)")
+                    return
             elif args[i] in ["--load", "-l"]:
                 load_save = True
                 # Check if next arg is a filename (not another flag)
@@ -473,7 +511,13 @@ def main():
             from .interactive_game import resume_game
 
             save_file_arg = save_file if save_file else "paydirt_save.json"
-            resume_game(save_file=save_file_arg, difficulty=difficulty, compact=compact, week=week)
+            resume_game(
+                save_file=save_file_arg,
+                difficulty=difficulty,
+                compact=compact,
+                week=week,
+                coach_assist=coach_assist,
+            )
         else:
             from .interactive_game import run_interactive_game
 
@@ -485,6 +529,7 @@ def main():
                 away_team=away_team,
                 human_is_home=human_is_home,
                 is_playoff=is_playoff,
+                coach_assist=coach_assist,
             )
         return
 
@@ -533,9 +578,18 @@ def main():
                 print("  [Enter] = Medium")
                 diff_choice = input("\nDifficulty: ").strip()
                 difficulty = {"1": "easy", "2": "medium", "3": "hard"}.get(diff_choice, "medium")
+                print("\nSelect coach assist (independent of difficulty):")
+                print("  [1] Off")
+                print("  [2] Hints - team identity and opponent scouting")
+                print("  [3] Full  - hints plus chart-only play suggestions")
+                print("  [Enter] = Auto (Easy: Full, otherwise Off)")
+                assist_choice = input("\nCoach assist: ").strip()
+                coach_assist = {"1": "off", "2": "hints", "3": "full"}.get(
+                    assist_choice, "auto"
+                )
                 from .interactive_game import run_interactive_game
 
-                run_interactive_game(difficulty=difficulty)
+                run_interactive_game(difficulty=difficulty, coach_assist=coach_assist)
             elif choice == "2":
                 from .cli_charts import main as charts_main
 

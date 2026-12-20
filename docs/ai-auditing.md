@@ -51,6 +51,13 @@ balanced comparison repeats the whole schedule, doubling those totals.
 `--difficulty balanced` matches legacy auto AI; `medium` additionally enables the
 production Medium team-strength adjustment, so the two are not synonymous.
 
+For seasons with a team tendency sidecar, add `--neutral-tendencies` to run the
+same seeded schedule while ignoring every team profile. The control does not
+change difficulty or any non-tendency behavior, and the report records
+`run.tendencies` as `"neutral"` instead of `"season"`. Compare season and neutral
+runs with the same seed, difficulty, and schedule; this is how the 2025 POC
+calibrated team personality separately from CPU difficulty.
+
 The 1983 command uses the public generated set at `seasons/1983`, matching the
 packaged season. The equivalent 2024 command uses the public set at
 `seasons/2024`. Routine regression does not use private escrow charts; the

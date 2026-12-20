@@ -85,6 +85,53 @@ def test_seeded_audits_are_reproducible_and_restore_caller_rng() -> None:
         assert call["result"]["pending_penalty_decision"] is False
 
 
+def test_audit_weights_include_hard_team_personality(tmp_path: Path) -> None:
+    from math import exp
+
+    from paydirt import team_tendencies
+    from paydirt.computer_ai import ComputerAI
+    from paydirt.play_resolver import CHART_PLAY_TYPES, is_passing_play
+
+    audit = audit_module()
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "2026.yaml").write_text(
+        "schema_version: 1\n"
+        "season: 2026\n"
+        "baselines:\n"
+        "  neutral_pass_rate: 0.55\n"
+        "  first_down_run_rate: 0.50\n"
+        "  blitz_rate: 0.25\n"
+        "  pressure_rate: 0.22\n"
+        "teams:\n"
+        "  Ironclads:\n"
+        "    offense:\n"
+        "      neutral_pass_rate: 0.45\n"
+        "      first_down_run_rate: 0.60\n"
+        "      proe: -5.0\n"
+        "    defense:\n"
+        "      blitz_rate: 0.25\n"
+        "      pressure_rate: 0.22\n",
+        encoding="utf-8",
+    )
+    run_values = {play.value for play in CHART_PLAY_TYPES if not is_passing_play(play)}
+
+    def first_run_probability() -> float:
+        result = audit.audit_game(spec())
+        assert result["status"] == "passed", result.get("error")
+        probabilities = result["calls"][0]["before"]["probabilities"]
+        return sum(probability for play, probability in probabilities.items() if play in run_values)
+
+    with patch.object(team_tendencies, "DEFAULT_CONFIG_DIR", tmp_path / "absent"):
+        neutral = first_run_probability()
+    with patch.object(team_tendencies, "DEFAULT_CONFIG_DIR", config_dir):
+        profiled = first_run_probability()
+
+    neutral_odds = neutral / (1 - neutral)
+    profiled_odds = profiled / (1 - profiled)
+    assert profiled_odds / neutral_odds == pytest.approx(exp(ComputerAI.STRATEGY_TENDENCY_SCALE))
+
+
 def test_audit_limit_is_failure_not_a_successful_partial_game() -> None:
     audit = audit_module()
     before = random.getstate()
@@ -261,6 +308,31 @@ def test_cli_season_uses_complete_schedule_without_private_dependencies(tmp_path
     report = json.loads(output.read_text())
     assert report["summary"]["games"] == report["summary"]["passed"] == 3
     assert {game["config"]["week"] for game in report["games"]} == {1, 2, 3}
+
+
+def test_cli_neutral_tendencies_uses_an_absent_config_and_records_mode(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    cli = importlib.import_module("tests.run_ai_audit")
+    team_tendencies = importlib.import_module("paydirt.team_tendencies")
+    output = tmp_path / "report.json"
+    observed_config_dirs = []
+
+    def fake_run_games(specs, play_limit):
+        observed_config_dirs.append(team_tendencies.DEFAULT_CONFIG_DIR)
+        return []
+
+    monkeypatch.setattr(cli, "run_games", fake_run_games)
+
+    assert cli.main([AWAY, HOME, "--neutral-tendencies", "--output", str(output)]) == 0
+    report = json.loads(output.read_text())
+    assert report["run"]["tendencies"] == "neutral"
+    assert len(observed_config_dirs) == 1
+    assert not observed_config_dirs[0].exists()
+
+    assert cli.main([AWAY, HOME, "--output", str(output)]) == 0
+    report = json.loads(output.read_text())
+    assert report["run"]["tendencies"] == "season"
 
 
 def test_cli_defense_csv_reports_branch_and_formation_mix(tmp_path: Path) -> None:

@@ -17,10 +17,29 @@ from typing import ClassVar, Optional
 
 from paydirt.chart_loader import DefenseChart, OffenseChart, TeamChart
 
-from .play_resolver import chart_roll_weights
+from .offense_strategy import situation_key
+from .play_resolver import DefenseType, PlayType, chart_roll_weights, is_passing_play
+from .tendency_policy import (
+    RUN_WEIGHT_SCALE,
+    TendencyPolicy,
+    recommend_defense,
+    situational_defense_default,
+)
 
 _CHART_ROLL_WEIGHTS = chart_roll_weights()
 _CHART_ROLL_WEIGHT_TOTAL = sum(_CHART_ROLL_WEIGHTS.values())
+
+_OFFENSE_COLUMN_HISTORY_VALUES = {
+    "Line Plunge": PlayType.LINE_PLUNGE.value,
+    "Off Tackle": PlayType.OFF_TACKLE.value,
+    "End Run": PlayType.END_RUN.value,
+    "Draw": PlayType.DRAW.value,
+    "Screen": PlayType.SCREEN.value,
+    "Short": PlayType.SHORT_PASS.value,
+    "Med": PlayType.MEDIUM_PASS.value,
+    "Long": PlayType.LONG_PASS.value,
+    "T/E S/L": PlayType.TE_SHORT_LONG.value,
+}
 
 @dataclass
 class PlayOutcome:
@@ -649,6 +668,19 @@ def get_situation_type(down: int, distance: int) -> SituationType:
             return SituationType.FOURTH_LONG
 
 
+_SITUATION_LABELS: dict[SituationType, str] = {
+    SituationType.FIRST_DOWN: "first down",
+    SituationType.SECOND_SHORT: "2nd & short",
+    SituationType.SECOND_MEDIUM: "2nd & medium",
+    SituationType.SECOND_LONG: "2nd & long",
+    SituationType.THIRD_SHORT: "3rd & short",
+    SituationType.THIRD_MEDIUM: "3rd & medium",
+    SituationType.THIRD_LONG: "3rd & long",
+    SituationType.FOURTH_SHORT: "4th & short",
+    SituationType.FOURTH_LONG: "4th & long",
+}
+
+
 def categorize_play(play_type: str) -> PlayCategory:
     """Classify recognized calls exactly; kicks/clock actions are not run/pass evidence."""
     name = play_type.strip().lower().replace("_", " ")
@@ -991,20 +1023,211 @@ class OpponentModel:
 # ============================================================
 
 class EasyModeHelper:
+    """Coach-assist helper for a human player, independent of CPU difficulty.
+
+    Provides chart-only play estimates, team/opponent identity scouting, and
+    observed-opponent tracking. Neutral profiles keep the legacy output.
     """
-    Helper for human player in easy mode.
-    
-    Provides:
-    - Play suggestions with success rates
-    - Explanations for why plays are recommended
-    - Warning about opponent tendencies
-    - "Tricky" play suggestions that might work unexpectedly
-    """
-    
-    def __init__(self, team_chart: TeamChart):
+
+    # Suggestion ordering only: these parameters do not alter chart estimates
+    # or gameplay odds. The run scale matches Hard's identity prior convention.
+    RUN_TENDENCY_SCALE = RUN_WEIGHT_SCALE
+    REPETITION_DECAY = 0.85
+    REPETITION_WEIGHT = 0.90
+    REPETITION_FLOOR = 0.30
+    SAME_SITUATION_RECENCY_BONUS = 0.50
+    RECENTLY_CALLED_THRESHOLD = 0.05
+
+    def __init__(
+        self,
+        team_chart: TeamChart,
+        opponent_chart: TeamChart | None = None,
+        coach_assist: str = "full",
+    ):
         self.team_analyzer = TeamAnalyzer(team_chart)
         self.opponent_tracker = OpponentTendencyTracker()
         self._last_suggestion = None
+        self.own_tendencies = getattr(team_chart, "tendencies", None)
+        self.opponent_tendencies = (
+            getattr(opponent_chart, "tendencies", None) if opponent_chart is not None else None
+        )
+        self.own_policy = TendencyPolicy.from_profile(self.own_tendencies)
+        self.opponent_policy = TendencyPolicy.from_profile(self.opponent_tendencies)
+        self.coach_assist = coach_assist if coach_assist in ("hints", "full") else "full"
+        self.observed_defense_calls: list[DefenseType] = []
+
+    def reset_drive(self) -> None:
+        """Clear drive-only streak state while keeping game-long observations."""
+        self.opponent_tracker.recent_plays.clear()
+
+    @staticmethod
+    def _identity_summary(tendencies, kind: str) -> str:
+        """Return a tendency summary for an offense/defense axis, or empty."""
+        if tendencies is None or getattr(tendencies, "is_neutral", True):
+            return ""
+        if kind == "offense":
+            return tendencies.offense_summary()
+        return tendencies.defense_summary()
+
+    def own_offense_summary(self) -> str:
+        return self._identity_summary(self.own_tendencies, "offense")
+
+    def own_defense_summary(self) -> str:
+        return self._identity_summary(self.own_tendencies, "defense")
+
+    def opponent_offense_summary(self) -> str:
+        return self._identity_summary(self.opponent_tendencies, "offense")
+
+    def opponent_defense_summary(self) -> str:
+        return self._identity_summary(self.opponent_tendencies, "defense")
+
+    @staticmethod
+    def _base_front_advice(tendencies) -> str:
+        advice = getattr(tendencies, "base_front_advice", None)
+        return advice() if callable(advice) else ""
+
+    def _offense_run_tendency_factor(self) -> float:
+        """Return a bounded run-play multiplier from this team's identity."""
+        return self.own_policy.run_weight_factor(self.RUN_TENDENCY_SCALE)
+
+    def _recent_play_weights(
+        self, down: int, distance: int,
+        history: list[dict] | None, is_home: bool | None,
+    ) -> tuple[dict[str, float], dict[str, float]]:
+        """Return decayed overall and same-situation own-call weights.
+
+        Calls anywhere in the game count toward the exclusion penalty, with an
+        extra bonus for the same down/distance band. This prevents two strong
+        plays in one band from alternating for an entire game.
+        """
+        if not history or is_home is None:
+            return {}, {}
+        key = situation_key(down, max(1, distance))
+        recent: dict[str, float] = defaultdict(float)
+        same: dict[str, float] = defaultdict(float)
+        own_calls = [
+            call for call in history[-96:]
+            if isinstance(call, dict) and call.get("is_home") is is_home
+        ]
+        for age, call in enumerate(reversed(own_calls)):
+            play = call.get("play")
+            call_down = call.get("down")
+            call_distance = call.get("distance")
+            if not (isinstance(play, str) and isinstance(call_down, int)
+                    and isinstance(call_distance, int)):
+                continue
+            decay = self.REPETITION_DECAY ** age
+            recent[play] += decay
+            if situation_key(call_down, max(1, call_distance)) == key:
+                same[play] += decay
+                recent[play] += self.SAME_SITUATION_RECENCY_BONUS * decay
+        return dict(recent), dict(same)
+
+    def scouting_tip(self, is_offense: bool) -> str:
+        """Describe team personality and opponent tendencies without chart odds."""
+        parts: list[str] = []
+        if is_offense:
+            own_summary = self.own_offense_summary()
+            if own_summary:
+                own_identity = getattr(self.own_tendencies, "offense_identity", "unknown")
+                parts.append(f"Your offense: {own_summary}.")
+                advice = {
+                    "run_first": "How to coach it: establish the run on early downs and control the clock.",
+                    "pass_first": "How to coach it: lean into early-down passing and play-action.",
+                    "balanced": "How to coach it: stay balanced and attack the defensive look.",
+                }.get(own_identity, "How to coach it: stay situational.")
+                parts.append(advice)
+            opponent_summary = self.opponent_defense_summary()
+            if opponent_summary:
+                opponent_identity = getattr(
+                    self.opponent_tendencies, "defense_identity", "unknown"
+                )
+                parts.append(f"Opponent defense: {opponent_summary}.")
+                advice = {
+                    "blitz_heavy": "Expect pressure; screens, draws, and quick passes can punish a blitz.",
+                    "four_man_pressure": "Their front generates pressure without extra rushers; get the ball out quickly.",
+                    "coverage_first": "They rarely send extra rushers; be patient and take the underneath completions.",
+                    "balanced": "No strong defensive tendency; stay situational.",
+                }.get(opponent_identity, "No strong defensive tendency; stay situational.")
+                if opponent_identity in ("balanced", "unknown"):
+                    front_advice = self._base_front_advice(self.opponent_tendencies)
+                    if front_advice:
+                        advice = front_advice
+                parts.append(advice)
+            observed = self.observed_blitz_rate()
+            if observed is not None:
+                blitz_calls = sum(
+                    call == DefenseType.BLITZ for call in self.observed_defense_calls
+                )
+                parts.append(
+                    f"Observed CPU blitz rate: {observed:.0%} "
+                    f"({blitz_calls}/{len(self.observed_defense_calls)} calls)."
+                )
+        else:
+            own_summary = self.own_defense_summary()
+            if own_summary:
+                own_identity = getattr(self.own_tendencies, "defense_identity", "unknown")
+                parts.append(f"Your defense: {own_summary}.")
+                advice = {
+                    "blitz_heavy": "You have a blitz-heavy package; use pressure on passing downs.",
+                    "four_man_pressure": "Your front four can generate pressure without extra rushers.",
+                    "coverage_first": "Your defense is coverage-first; protect against big plays.",
+                    "balanced": "Balanced defense; match the situation.",
+                }.get(own_identity, "Balanced defense; match the situation.")
+                if own_identity in ("balanced", "unknown"):
+                    front_advice = self._base_front_advice(self.own_tendencies)
+                    if front_advice:
+                        advice = front_advice
+                parts.append(advice)
+            opponent_summary = self.opponent_offense_summary()
+            if opponent_summary:
+                opponent_identity = getattr(
+                    self.opponent_tendencies, "offense_identity", "unknown"
+                )
+                parts.append(f"Opponent offense: {opponent_summary}.")
+                advice = {
+                    "run_first": "Expect early-down runs; load up against the run.",
+                    "pass_first": "Expect early-down passes; mix coverage and pressure.",
+                    "balanced": "No strong offensive tendency; stay situational.",
+                }.get(opponent_identity, "No strong offensive tendency; stay situational.")
+                parts.append(advice)
+        return " | ".join(parts)
+
+    def observed_offense_tip(self, down: int, distance: int) -> str:
+        """Summarize observed opponent offense in this specific situation."""
+        count = self.opponent_tracker.observation_count(down, distance)
+        if count < 3:
+            return ""
+        tendency = self.opponent_tracker.get_tendency(down, distance)
+        situation = get_situation_type(down, distance)
+        label = _SITUATION_LABELS.get(situation, "this situation")
+        return (
+            f"Observed on {label}: {tendency.pass_percentage:.0f}% pass "
+            f"({tendency.total_plays} plays)."
+        )
+
+    def record_opponent_offense(
+        self, down: int, distance: int, play_type: PlayType | str, yards_gained: int = 0
+    ) -> None:
+        """Feed an actual CPU scrimmage call into the opponent tendency tracker."""
+        name = play_type.value if isinstance(play_type, PlayType) else str(play_type)
+        is_pass = is_passing_play(play_type) if isinstance(play_type, PlayType) else None
+        self.opponent_tracker.record_play(
+            down, distance, name, yards_gained, is_pass=is_pass
+        )
+
+    def record_opponent_defense(self, defense: DefenseType) -> None:
+        """Record a visible CPU defensive call for coach-assist scouting."""
+        if isinstance(defense, DefenseType):
+            self.observed_defense_calls.append(defense)
+
+    def observed_blitz_rate(self) -> float | None:
+        """Return the observed blitz share once three defensive calls exist."""
+        if len(self.observed_defense_calls) < 3:
+            return None
+        return sum(
+            call == DefenseType.BLITZ for call in self.observed_defense_calls
+        ) / len(self.observed_defense_calls)
     
     @staticmethod
     def _coaching_target(down: int, distance: int) -> int:
@@ -1013,19 +1236,34 @@ class EasyModeHelper:
         fraction = 0.5 if down == 1 else (0.7 if down == 2 else 1.0)
         return max(1, math.ceil(distance * fraction))
 
-    def suggest_offense_plays(self, down: int, distance: int, count: int = 3) -> list[dict]:
+    def suggest_offense_plays(
+        self, down: int, distance: int, count: int = 3,
+        *, ball_position: int | None = None,
+        history: list[dict] | None = None, is_home: bool | None = None,
+    ) -> list[dict]:
         """Rank callable plays by a distance target among numeric chart outcomes.
 
         Rates/averages are conditional on evaluated cells; coverage reports the
         fraction of the full dice distribution evaluated. Prefer supported data
         (at least 50% coverage) over sparse apparent perfection. Keep success_rate
         as the positive-gain field for compatibility, not a conversion estimate.
+
+        Inside the opponent's 5-yard line (ball_position >= 95), run plays rank
+        ahead of passes so goal-line advice does not default to a short pass
+        merely because it has a higher conditional target rate.
+
+        Ordering also favors the team's run/pass identity and discounts recent
+        own calls in the same down/distance band so the default does not fixate
+        on one play. Displayed chart estimates remain unchanged.
         """
         if count <= 0:
             return []
         analyzer = self.team_analyzer.offense
         target = self._coaching_target(down, distance)
+        recent, same_recent = self._recent_play_weights(down, distance, history, is_home)
+        run_tendency_factor = self._offense_run_tendency_factor()
         suggestions = []
+        rank_scores = {}
         for play, category in analyzer.PLAY_TYPE_MAP.items():
             if category not in ("run", "pass"):
                 continue
@@ -1033,62 +1271,277 @@ class EasyModeHelper:
             if not stats.coverage:
                 continue
             limited = stats.coverage < 0.5
+            history_value = _OFFENSE_COLUMN_HISTORY_VALUES.get(play)
+            recent_weight = recent.get(history_value, 0.0) if history_value else 0.0
+            same_recent_weight = (
+                same_recent.get(history_value, 0.0) if history_value else 0.0
+            )
+            repetition_factor = max(
+                self.REPETITION_FLOOR,
+                1 / (1 + self.REPETITION_WEIGHT * recent_weight),
+            )
+            tendency_factor = 1.0 if category == "pass" else run_tendency_factor
+            rank_scores[play] = stats.target_rate * tendency_factor * repetition_factor
+            recently_called = recent_weight >= self.RECENTLY_CALLED_THRESHOLD
+            recently_same_situation = (
+                same_recent_weight >= self.RECENTLY_CALLED_THRESHOLD
+            )
+            recent_note = (
+                "; recently called in a similar situation" if recently_same_situation
+                else "; recently called" if recently_called else ""
+            )
             explanation = (
                 f"{stats.target_rate:.0f}% of evaluated chart outcomes reach target {target} yd"
                 + ("; limited chart data" if limited else "")
+                + recent_note
             )
             suggestions.append({
                 "play": play, "target_yards": target, "target_rate": stats.target_rate,
                 "success_rate": stats.positive_rate, "avg_yards": stats.avg_yards,
                 "coverage": stats.coverage, "limited_data": limited,
                 "is_pass": category == "pass", "explanation": explanation,
+                "recently_called": recently_called,
             })
+        goal_line = ball_position is not None and ball_position >= 95
         suggestions.sort(key=lambda s: (
-            not s["limited_data"], s["target_rate"], s["success_rate"], s["avg_yards"],
+            goal_line and not s["is_pass"],
+            not s["limited_data"], rank_scores[s["play"]],
+            s["target_rate"], s["success_rate"], s["avg_yards"],
         ), reverse=True)
         return suggestions[:count]
     
     def suggest_defense(self, down: int, distance: int) -> str:
         """
         Get defense formation suggestion.
-        
-        Based on opponent tendencies if available.
+
+        Uses the shared conservative tendency policy. Standard (A) remains the
+        balanced early-down default, short yardage (B) is reserved for genuine
+        short yardage, and Blitz (F) requires a clear pressure situation plus a
+        blitz-heavy own identity. Profiled opponents combine game-long observed
+        pass share with identity; unprofiled opponents retain legacy behavior.
         """
-        return self.opponent_tracker.get_defense_recommendation(down, distance)
-    
-    def get_situation_tip(self, down: int, distance: int, quarter: int, 
-                          time_remaining: float, score_diff: int) -> str:
-        """
-        Get a situational tip for the player.
-        """
-        tips = []
-        
-        # Time-based tips
+        tendency = self.opponent_tracker.get_tendency(down, distance)
+        observed_pass_share = (
+            tendency.pass_plays / tendency.total_plays
+            if tendency.total_plays else None
+        )
+        return recommend_defense(
+            down,
+            distance,
+            own_tendencies=self.own_tendencies,
+            opponent_tendencies=self.opponent_tendencies,
+            observed_pass_share=observed_pass_share,
+            observed_count=self.opponent_tracker.observation_count(down, distance),
+            legacy_weights=self.opponent_tracker.defense_weights(down, distance),
+        )
+
+    @staticmethod
+    def _timeout_count_text(timeouts_remaining: int | None) -> str:
+        """Format a timeout budget for coach-assist guidance."""
+        if timeouts_remaining is None:
+            return ""
+        suffix = "" if timeouts_remaining == 1 else "s"
+        return f"{timeouts_remaining} timeout{suffix} left"
+
+    def get_clock_advice(
+        self,
+        quarter: int,
+        time_remaining: float,
+        score_diff: int,
+        *,
+        timeouts_remaining: int | None = None,
+        is_offense: bool = True,
+    ) -> str:
+        """Return control-aware clock advice from the human team's perspective."""
         if quarter == 2 and time_remaining < 2.0:
-            tips.append("Two-minute warning! Consider quick passes to stop clock.")
-        elif quarter == 4 and time_remaining < 5.0:
+            return self._two_minute_advice(
+                score_diff, timeouts_remaining, is_offense
+            )
+        if quarter >= 4 and time_remaining < 5.0:
+            return self._late_game_advice(
+                score_diff, timeouts_remaining, is_offense
+            )
+        return ""
+
+    def _two_minute_advice(
+        self, score_diff: int, timeouts_remaining: int | None, is_offense: bool
+    ) -> str:
+        timeout_text = self._timeout_count_text(timeouts_remaining)
+        if is_offense:
             if score_diff > 0:
-                tips.append("Protecting lead - runs are safer to kill clock.")
-            elif score_diff < 0:
-                tips.append("Hurry up! Need to score fast.")
-        
-        # Down-based tips
-        if down == 3:
-            if distance >= 7:
-                tips.append("Third & long - passing is usually better.")
-            elif distance <= 2:
-                tips.append("Short yardage - power running is often best.")
-        
-        if down == 4:
-            tips.append("Fourth down - consider punting or going for it.")
-        
-        # Add play suggestion
-        suggestions = self.suggest_offense_plays(down, distance, 1)
-        if suggestions:
-            best = suggestions[0]
-            tips.append(f"Recommended: {best['play']} — {best['explanation']}")
-        
-        return " | ".join(tips) if tips else ""
+                return (
+                    "Two-minute warning: protect the lead with runs and in-bounds (-); "
+                    "avoid stopping the clock."
+                )
+            if timeouts_remaining == 0:
+                return (
+                    "Two-minute warning: no timeouts left; stop the clock with quick passes, "
+                    "sideline (+), no-huddle (N), or a spike (S)."
+                )
+            if timeout_text:
+                return (
+                    "Two-minute warning: stop the clock with quick passes, sideline (+), "
+                    f"no-huddle (N), spike (S), or timeout (T; {timeout_text})."
+                )
+            return (
+                "Two-minute warning: stop the clock with quick passes, sideline (+), "
+                "no-huddle (N), or a spike (S)."
+            )
+
+        if score_diff < 0:
+            if timeouts_remaining == 0:
+                return (
+                    "Two-minute warning: your defense is trailing with no timeouts left; "
+                    "force a quick stop or turnover."
+                )
+            if timeout_text:
+                return (
+                    "Two-minute warning: your defense is trailing; use a defensive timeout "
+                    f"(T, e.g. AT; {timeout_text}) to get the ball back."
+                )
+            return (
+                "Two-minute warning: your defense is trailing; use a defensive timeout "
+                "(T, e.g. AT) to get the ball back."
+            )
+        if score_diff > 0:
+            return (
+                "Two-minute warning: protect the lead; avoid defensive timeouts and keep "
+                "the clock running."
+            )
+        if timeouts_remaining == 0:
+            return (
+                "Two-minute warning: tied with no timeouts left; keep the clock running "
+                "and play for a quick stop."
+            )
+        if timeout_text:
+            return (
+                "Two-minute warning: tied; save defensive timeouts "
+                f"(T, e.g. AT; {timeout_text}) until you need to stop the clock."
+            )
+        return (
+            "Two-minute warning: tied; save defensive timeouts (T) until you need to stop "
+            "the clock."
+        )
+
+    def _late_game_advice(
+        self, score_diff: int, timeouts_remaining: int | None, is_offense: bool
+    ) -> str:
+        timeout_text = self._timeout_count_text(timeouts_remaining)
+        if is_offense:
+            if score_diff > 0:
+                return (
+                    "Protecting lead: run and stay in bounds (-); avoid no-huddle, spikes, "
+                    "and timeouts."
+                )
+            if score_diff < 0:
+                if timeouts_remaining == 0:
+                    return (
+                        "Hurry up! No timeouts left: toggle no-huddle (N), use sideline (+), "
+                        "or call a spike (S) to stop the clock."
+                    )
+                if timeout_text:
+                    return (
+                        "Hurry up! Toggle no-huddle (N), use sideline (+), call a spike (S), "
+                        f"or take a timeout (T; {timeout_text}) to stop the clock."
+                    )
+                return (
+                    "Hurry up! Toggle no-huddle (N), use sideline (+), call a spike (S), "
+                    "or take a timeout (T) to stop the clock."
+                )
+            if timeouts_remaining == 0:
+                return (
+                    "Tied late: no timeouts left; use no-huddle (N), sideline (+), and "
+                    "spikes (S) to get into scoring range."
+                )
+            if timeout_text:
+                return (
+                    "Tied late: use no-huddle (N), sideline (+), spikes (S), and timeouts "
+                    f"(T; {timeout_text}) to get into scoring range."
+                )
+            return (
+                "Tied late: use no-huddle (N), sideline (+), spikes (S), and timeouts (T) "
+                "to get into scoring range."
+            )
+
+        if score_diff < 0:
+            if timeouts_remaining == 0:
+                return (
+                    "Need the ball back: no defensive timeouts left; force a quick stop "
+                    "or turnover."
+                )
+            if timeout_text:
+                return (
+                    "Need the ball back: use a defensive timeout "
+                    f"(T, e.g. AT; {timeout_text}) to stop the clock."
+                )
+            return (
+                "Need the ball back: use a defensive timeout (T, e.g. AT) to stop the clock."
+            )
+        if score_diff > 0:
+            return "Protecting lead: avoid defensive timeouts and keep the clock running."
+        if timeouts_remaining == 0:
+            return "Tied late: no defensive timeouts left; force a quick stop or turnover."
+        if timeout_text:
+            return (
+                "Tied late: save defensive timeouts "
+                f"(T, e.g. AT; {timeout_text}) until you need to stop the clock."
+            )
+        return "Tied late: save defensive timeouts (T) until you need to stop the clock."
+
+    def get_situation_advice(
+        self, down: int, distance: int, quarter: int,
+        time_remaining: float, score_diff: int,
+        *, timeouts_remaining: int | None = None, is_offense: bool = True,
+        ball_position: int | None = None,
+    ) -> str:
+        """Return clock/down coaching advice without chart outcome estimates."""
+        tips = []
+
+        clock_advice = self.get_clock_advice(
+            quarter,
+            time_remaining,
+            score_diff,
+            timeouts_remaining=timeouts_remaining,
+            is_offense=is_offense,
+        )
+        if clock_advice:
+            tips.append(clock_advice)
+
+        if is_offense:
+            if ball_position is not None and ball_position >= 95 and down < 4:
+                if distance <= 1:
+                    tips.append("Goal line - QB Sneak (Q) or a power run are good options.")
+                else:
+                    tips.append("Goal line - runs are a good default.")
+            if not tips and down == 1:
+                tips.append("First down - mix run and pass to stay ahead of schedule.")
+            if down == 3:
+                if distance >= 7:
+                    tips.append("Third & long - passing is usually better.")
+                elif distance <= 2:
+                    tips.append("Short yardage - power running is often best.")
+
+            if down == 4:
+                tips.append("Fourth down - consider punting or going for it.")
+
+        return " | ".join(tips)
+
+    def get_situation_tip(self, down: int, distance: int, quarter: int,
+                          time_remaining: float, score_diff: int,
+                          *, timeouts_remaining: int | None = None,
+                          is_offense: bool = True,
+                          ball_position: int | None = None) -> str:
+        """Get situational coaching advice without repeating chart suggestions."""
+        return self.get_situation_advice(
+            down,
+            distance,
+            quarter,
+            time_remaining,
+            score_diff,
+            timeouts_remaining=timeouts_remaining,
+            is_offense=is_offense,
+            ball_position=ball_position,
+        )
     
     def explain_play(self, play_type: str, down: int, distance: int) -> str:
         """
@@ -1122,11 +1575,17 @@ class EasyModeHelper:
         streak = self.opponent_tracker.get_streak()
         if streak:
             streak_name = "passing" if streak == PlayCategory.PASS else "running"
-            warnings.append(f"Note: Opponent has been {streak_name} consecutively.")
+            warnings.append(
+                f"Note: Opponent has been {streak_name} consecutively this drive."
+            )
         
         return " ".join(warnings)
 
 
-def create_easy_mode_helper(team_chart: TeamChart) -> EasyModeHelper:
-    """Create an easy mode helper for a team."""
-    return EasyModeHelper(team_chart)
+def create_easy_mode_helper(
+    team_chart: TeamChart,
+    opponent_chart: TeamChart | None = None,
+    coach_assist: str = "full",
+) -> EasyModeHelper:
+    """Create a coach-assist helper for the human team and opponent."""
+    return EasyModeHelper(team_chart, opponent_chart, coach_assist)

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Optional
 
-from .ai_analysis import create_easy_mode_helper
+from .ai_analysis import create_easy_mode_helper, situational_defense_default
 from .ai_save import load_ai_data
 from .chart_loader import OffenseChart, TeamChart, load_team_chart
 from .commentary import Commentary, get_roster
@@ -51,8 +51,112 @@ from .utils import (
 # Global display mode flag (set by run_interactive_game)
 COMPACT_MODE = False
 
-# Global AI helper toggle (set by run_interactive_game)
+# Global coach-assist panel flag (set by run_interactive_game and armed once per
+# possession). Advice defaults remain active whenever a helper is present.
 AI_HELPER_ENABLED = False
+
+COACH_ASSIST_LEVELS = ("off", "hints", "full", "auto")
+
+
+def resolve_coach_assist_level(
+    difficulty: str, coach_assist: str | None
+) -> str:
+    """Resolve the independent coach-assist mode for a CLI game.
+
+    ``None`` and ``auto`` preserve the legacy default (Easy gets full chart
+    suggestions; other difficulties get none). Explicit levels override
+    difficulty so hints and chart advice can be enabled independently.
+    """
+    legacy = "auto" if coach_assist is None else str(coach_assist).lower()
+    if legacy not in COACH_ASSIST_LEVELS:
+        raise ValueError(
+            f"Unsupported coach assist level: {coach_assist!r}. "
+            "Use off, hints, full, or auto."
+        )
+    if legacy != "auto":
+        return legacy
+    return "full" if (difficulty or "medium").lower() == "easy" else "off"
+
+
+def _record_coach_assist(easy_helper, method_name: str, *args) -> None:
+    """Call an optional helper observation hook without requiring a full helper."""
+    recorder = getattr(easy_helper, method_name, None)
+    if callable(recorder):
+        recorder(*args)
+
+
+def _arm_coach_assist_for_possession(
+    easy_helper, is_human_offense: bool, previous_is_human_offense: bool | None
+) -> bool:
+    """Arm the one-shot verbose panel and reset drive streaks on a possession change."""
+    global AI_HELPER_ENABLED
+    if easy_helper is not None and is_human_offense != previous_is_human_offense:
+        _record_coach_assist(easy_helper, "reset_drive")
+        AI_HELPER_ENABLED = True
+    return is_human_offense
+
+
+def _show_coach_assist_panel(
+    easy_helper, game, *, is_offense: bool, force: bool = False
+) -> tuple[bool, str | None]:
+    """Show the verbose panel once and return its offensive chart recommendation, if any."""
+    global AI_HELPER_ENABLED
+    if not easy_helper or (not force and not AI_HELPER_ENABLED):
+        return False, None
+    AI_HELPER_ENABLED = False
+    recommendation = _show_easy_mode_helper(easy_helper, game, is_offense=is_offense)
+    return True, recommendation
+
+
+def _show_coach_assist(easy_helper, game, *, is_offense: bool, force: bool = False) -> bool:
+    """Show the verbose panel once, disarming display until the next possession."""
+    shown, _ = _show_coach_assist_panel(easy_helper, game, is_offense=is_offense, force=force)
+    return shown
+
+
+def _coach_offense_chart_default(easy_helper, state, game=None) -> str | None:
+    """Return the chart play default for full coach assist on every snap."""
+    if easy_helper is None or getattr(easy_helper, "coach_assist", "full") != "full":
+        return None
+    suggest = getattr(easy_helper, "suggest_offense_plays", None)
+    if not callable(suggest):
+        return None
+    suggestions = suggest(
+        state.down, state.yards_to_go, 3,
+        ball_position=getattr(state, "ball_position", None),
+        history=getattr(game, "offensive_call_history", None) if game is not None else None,
+        is_home=getattr(state, "is_home_possession", None),
+    )
+    if not suggestions:
+        return None
+    return OFFENSE_CHART_KEYS.get(suggestions[0].get("play"))
+
+
+def _coach_goal_line_default(easy_helper, state, game=None) -> str | None:
+    """Return a goal-line run default while coach assist is active."""
+    if easy_helper is None or state.down >= 4:
+        return None
+    if getattr(state, "ball_position", 0) < 95:
+        return None
+    if state.yards_to_go <= 1:
+        return "Q"
+    if getattr(easy_helper, "coach_assist", "full") == "full":
+        suggestion = _coach_offense_chart_default(easy_helper, state, game)
+        if suggestion in ("1", "2", "3", "4"):
+            return suggestion
+    return "1"
+
+
+def _default_defense_for_prompt(
+    state, easy_helper, *, use_recommendation: bool = False
+) -> str:
+    """Use the coach recommendation as the Enter default while assist is active."""
+    suggest = getattr(easy_helper, "suggest_defense", None)
+    if use_recommendation and callable(suggest):
+        suggestion = suggest(state.down, state.yards_to_go)
+        if suggestion in DEFENSE_PLAYS:
+            return suggestion
+    return situational_defense_default(state.down, state.yards_to_go)
 
 
 def _called_modifiers(
@@ -136,6 +240,21 @@ DEFENSE_PLAYS = {
     "E": (DefenseType.LONG_PASS, "Long Pass (E)", "Defend deep passes"),
     "F": (DefenseType.BLITZ, "Blitz (F)", "All-out pass rush"),
 }
+
+# Map chart-analysis play names to compact/full offensive prompt keys.
+OFFENSE_CHART_KEYS = {
+    "Line Plunge": "1",
+    "Off Tackle": "2",
+    "End Run": "3",
+    "Draw": "4",
+    "Screen": "5",
+    "Short": "6",
+    "Med": "7",
+    "Long": "8",
+    "T/E S/L": "9",
+}
+
+OFFENSE_DEFAULT_KEYS = frozenset((*OFFENSE_CHART_KEYS.values(), "Q"))
 
 
 def clear_screen():
@@ -531,37 +650,53 @@ def display_box_score(game: PaydirtGameEngine, title: str = "BOX SCORE"):
 
 
 def _get_human_offense_play_compact(
-    game: PaydirtGameEngine, state, no_huddle: bool, easy_helper=None
+    game: PaydirtGameEngine, state, no_huddle: bool, easy_helper=None,
+    *, recommended_play: str | None = None, _clock_tip_suppressed: bool = False,
 ) -> tuple[PlayType, bool, bool, bool, bool, bool]:
     """Compact offense menu - abbreviated display with '?' for full menu."""
-    global AI_HELPER_ENABLED
-    # Auto-show AI helper if enabled
-    if AI_HELPER_ENABLED and easy_helper:
-        _show_easy_mode_helper(easy_helper, game, is_offense=True)
+    _shown, chart_recommendation = _show_coach_assist_panel(
+        easy_helper, game, is_offense=True
+    )
+    _show_persistent_clock_tip(
+        easy_helper, game, is_offense=True,
+        panel_shown=_shown or _clock_tip_suppressed,
+    )
+    recommended_play = (
+        _coach_goal_line_default(easy_helper, state, game)
+        or chart_recommendation
+        or _coach_offense_chart_default(easy_helper, state, game)
+        or recommended_play
+    )
 
     # Calculate default play
-    team_strength = analyze_team_strength(state.possession_team.offense)
-    if state.yards_to_go <= 2:
-        default_play = "1"
-        default_name = "Plunge"
-    elif state.yards_to_go >= 8:
-        default_play = "7"
-        default_name = "Med Pass"
-    elif state.down == 1:
-        if team_strength == "run":
-            default_play = "3"
-            default_name = "End Run"
-        elif team_strength == "pass":
+    if easy_helper is not None and state.down == 4:
+        default_play, default_name = _fourth_down_default(game, state)
+    elif recommended_play in OFFENSE_DEFAULT_KEYS:
+        default_play = recommended_play
+        default_name = OFFENSE_PLAYS[recommended_play][1]
+    else:
+        team_strength = analyze_team_strength(state.possession_team.offense)
+        if state.yards_to_go <= 2:
+            default_play = "1"
+            default_name = "Plunge"
+        elif state.yards_to_go >= 8:
             default_play = "7"
             default_name = "Med Pass"
+        elif state.down == 1:
+            if team_strength == "run":
+                default_play = "3"
+                default_name = "End Run"
+            elif team_strength == "pass":
+                default_play = "7"
+                default_name = "Med Pass"
+            else:
+                default_play = "3" if random.random() < 0.5 else "7"
+                default_name = "End Run" if default_play == "3" else "Med Pass"
         else:
-            default_play = "3" if random.random() < 0.5 else "7"
-            default_name = "End Run" if default_play == "3" else "Med Pass"
-    else:
-        default_play = "3"
-        default_name = "End Run"
+            default_play = "3"
+            default_name = "End Run"
 
-    # Compact prompt - show Z only in easy mode (when easy_helper is available)
+    # Compact prompt - show Z whenever coach assist is available
     z_option = ",Z" if easy_helper else ""
     if state.down == 4:
         fg_dist = fg_distance(state.ball_position)
@@ -582,7 +717,7 @@ def _get_human_offense_play_compact(
 
         # Show full menu on '?'
         if choice == "?":
-            _show_full_offense_menu(game, no_huddle)
+            _show_full_offense_menu(game, no_huddle, easy_helper)
             continue
 
         # Handle Enter for default
@@ -669,17 +804,20 @@ def _get_human_offense_play_compact(
 
         if choice_clean == "/":
             display_box_score(game, "CURRENT STATS")
-            return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+            return _get_human_offense_play_compact(
+                game, state, no_huddle, easy_helper, recommended_play=recommended_play
+            )
 
         if choice_clean == "Z":
             if easy_helper:
-                AI_HELPER_ENABLED = not AI_HELPER_ENABLED
-                if AI_HELPER_ENABLED:
-                    print("\n  *** AI HELPER ENABLED ***")
-                    _show_easy_mode_helper(easy_helper, game, is_offense=True)
-                else:
-                    print("\n  *** AI HELPER DISABLED ***")
-                return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+                _shown, chart_recommendation = _show_coach_assist_panel(
+                    easy_helper, game, is_offense=True, force=True
+                )
+                return _get_human_offense_play_compact(
+                    game, state, no_huddle, easy_helper,
+                    recommended_play=chart_recommendation,
+                    _clock_tip_suppressed=True,
+                )
             else:
                 print("  Invalid. 1-9,Q,H,S,K,P,F,N,T,W,/ or ? for help")
                 return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
@@ -720,7 +858,17 @@ def field_goal_in_range(game: PaydirtGameEngine) -> bool:
     return 100 - game.state.ball_position <= reach + FIELD_GOAL_HOPE_YARDS
 
 
-def _show_full_offense_menu(game: PaydirtGameEngine, no_huddle: bool):
+def _fourth_down_default(game: PaydirtGameEngine, state) -> tuple[str, str]:
+    """Return the special-teams Enter default for fourth down."""
+    fg_dist = fg_distance(state.ball_position)
+    if field_goal_in_range(game) and fg_dist <= 45:
+        return "F", "Field Goal"
+    return "P", "Punt"
+
+
+def _show_full_offense_menu(
+    game: PaydirtGameEngine, no_huddle: bool, easy_helper=None
+):
     """Display the full offense menu (called from compact mode with '?')."""
     state = game.state
     print("\n  OFFENSIVE PLAY CALL")
@@ -766,12 +914,15 @@ def _show_full_offense_menu(game: PaydirtGameEngine, no_huddle: bool):
         print("    [N] No Huddle         - Hurry-up offense (saves time, penalty risk)")
     print("    [T] Call Timeout      - Stop clock after this play")
     print("    [/] Stats             - View current game statistics")
+    if easy_helper:
+        print("    [Z] Coach Assist      - Show team identity and coaching hints")
     print("    Add '+' for Out of Bounds, '-' for In Bounds")
     print()
 
 
 def get_human_offense_play(
-    game: PaydirtGameEngine, no_huddle: bool = False, easy_helper=None
+    game: PaydirtGameEngine, no_huddle: bool = False, easy_helper=None,
+    *, recommended_play: str | None = None, _clock_tip_suppressed: bool = False,
 ) -> tuple[PlayType, bool, bool, bool, bool, bool]:
     """
     Prompt human player to select an offensive play.
@@ -793,7 +944,25 @@ def get_human_offense_play(
 
     # In compact mode, show abbreviated menu
     if COMPACT_MODE:
-        return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+        return _get_human_offense_play_compact(
+            game, state, no_huddle, easy_helper,
+            recommended_play=recommended_play,
+            _clock_tip_suppressed=_clock_tip_suppressed,
+        )
+
+    _shown, chart_recommendation = _show_coach_assist_panel(
+        easy_helper, game, is_offense=True
+    )
+    _show_persistent_clock_tip(
+        easy_helper, game, is_offense=True,
+        panel_shown=_shown or _clock_tip_suppressed,
+    )
+    recommended_play = (
+        _coach_goal_line_default(easy_helper, state, game)
+        or chart_recommendation
+        or _coach_offense_chart_default(easy_helper, state, game)
+        or recommended_play
+    )
 
     print("\n  OFFENSIVE PLAY CALL")
     print("  " + "-" * 40)
@@ -827,15 +996,7 @@ def get_human_offense_play(
         print(f"    [G] GO FOR IT         - Run a play (4th and {state.yards_to_go})")
 
         # Determine default based on field position
-        if state.ball_position <= 40:
-            default_4th = "P"
-            default_4th_name = "Punt"
-        elif fg_dist <= 45:
-            default_4th = "F"
-            default_4th_name = "Field Goal"
-        else:
-            default_4th = "P"
-            default_4th_name = "Punt"
+        default_4th, default_4th_name = _fourth_down_default(game, state)
 
         print("\n  " + "-" * 40)
         print(f"  [Enter] = {default_4th_name} (default)")
@@ -913,41 +1074,47 @@ def get_human_offense_play(
         f"    [T] Call Timeout      - Stop clock after this play ({state.offense_timeouts} remaining)"
     )
     print("    [/] Stats             - View current game statistics")
+    if easy_helper:
+        print("    [Z] Coach Assist      - Show team identity and coaching hints")
     print("    Add '+' for Out of Bounds (e.g., '5+' = stops clock, costs 5 yards)")
     print("    Add '-' for In Bounds (e.g., '5-' = keeps clock running, costs 5 yards)")
     print("    Add 'S' for Spike (e.g., '7S' = pass + spike to stop clock)")
 
-    # Suggest a default play based on situation and team strengths
-    team_strength = analyze_team_strength(state.possession_team.offense)
-
-    if state.yards_to_go <= 2:
-        # Short yardage - always recommend run
-        default_play = "1"  # Line Plunge for short yardage
-        default_name = "Line Plunge"
-    elif state.yards_to_go >= 8:
-        # Long yardage - pass is usually best, but consider team strength
-        default_play = "7"  # Medium Pass for long yardage
-        default_name = "Medium Pass"
-    elif state.down == 1:
-        # First down with medium distance - recommend based on team strength
-        if team_strength == "run":
-            default_play = "3"  # End Run for run-heavy teams
-            default_name = "End Run"
-        elif team_strength == "pass":
-            default_play = "7"  # Medium Pass for pass-heavy teams
-            default_name = "Medium Pass"
-        else:
-            # Balanced team - mix it up randomly
-            if random.random() < 0.5:
-                default_play = "3"
-                default_name = "End Run"
-            else:
-                default_play = "7"
-                default_name = "Medium Pass"
+    # Suggest a default play based on the displayed chart recommendation or legacy situation
+    if recommended_play in OFFENSE_DEFAULT_KEYS:
+        default_play = recommended_play
+        default_name = OFFENSE_PLAYS[recommended_play][1]
     else:
-        # 2nd/3rd down with medium distance
-        default_play = "3"  # End Run for medium situations
-        default_name = "End Run"
+        team_strength = analyze_team_strength(state.possession_team.offense)
+
+        if state.yards_to_go <= 2:
+            # Short yardage - always recommend run
+            default_play = "1"  # Line Plunge for short yardage
+            default_name = "Line Plunge"
+        elif state.yards_to_go >= 8:
+            # Long yardage - pass is usually best, but consider team strength
+            default_play = "7"  # Medium Pass for long yardage
+            default_name = "Medium Pass"
+        elif state.down == 1:
+            # First down with medium distance - recommend based on team strength
+            if team_strength == "run":
+                default_play = "3"  # End Run for run-heavy teams
+                default_name = "End Run"
+            elif team_strength == "pass":
+                default_play = "7"  # Medium Pass for pass-heavy teams
+                default_name = "Medium Pass"
+            else:
+                # Balanced team - mix it up randomly
+                if random.random() < 0.5:
+                    default_play = "3"
+                    default_name = "End Run"
+                else:
+                    default_play = "7"
+                    default_name = "Medium Pass"
+        else:
+            # 2nd/3rd down with medium distance
+            default_play = "3"  # End Run for medium situations
+            default_name = "End Run"
 
     print(f"\n  [Enter] = {default_name} (default)")
 
@@ -1030,12 +1197,28 @@ def get_human_offense_play(
                 print("  Risks: Penalties may become bad snaps or false starts")
             else:
                 print("\n  *** RETURNING TO NORMAL OFFENSE ***")
-            return get_human_offense_play(game, new_no_huddle, easy_helper)
+            return get_human_offense_play(
+                game, new_no_huddle, easy_helper, recommended_play=recommended_play
+            )
+
+        # Coach assist toggle
+        if choice_clean == "Z":
+            if easy_helper:
+                _shown, chart_recommendation = _show_coach_assist_panel(
+                    easy_helper, game, is_offense=True, force=True
+                )
+                recommended_play = chart_recommendation
+            return get_human_offense_play(
+                game, no_huddle, easy_helper, recommended_play=recommended_play,
+                _clock_tip_suppressed=True,
+            )
 
         # Stats request
         if choice_clean == "/":
             display_box_score(game, "CURRENT STATS")
-            return get_human_offense_play(game, no_huddle, easy_helper)
+            return get_human_offense_play(
+                game, no_huddle, easy_helper, recommended_play=recommended_play
+            )
 
         # Allow P and F on any down (strategic kicks, time pressure, etc.)
         if choice_clean == "P":
@@ -1193,14 +1376,107 @@ def get_kickoff_choice(
         return cpu_should_onside_kick(game, ai)
 
 
-def _show_easy_mode_helper(helper, game: PaydirtGameEngine, is_offense: bool):
-    """Show easy mode AI helper suggestions."""
+def _coach_assist_clock_context(
+    game: PaydirtGameEngine, is_offense: bool
+) -> tuple[int, int]:
+    """Return the human team's score differential and remaining timeouts."""
     state = game.state
+    if state.is_home_possession:
+        possession_score_diff = state.home_score - state.away_score
+    else:
+        possession_score_diff = state.away_score - state.home_score
+    score_diff = possession_score_diff if is_offense else -possession_score_diff
+    timeouts_remaining = (
+        state.offense_timeouts if is_offense else state.defense_timeouts
+    )
+    return score_diff, timeouts_remaining
+
+
+def _show_persistent_clock_tip(
+    easy_helper, game: PaydirtGameEngine, *, is_offense: bool,
+    panel_shown: bool = False,
+) -> None:
+    """Show concise clock guidance after the one-shot verbose panel hides."""
+    if panel_shown or easy_helper is None:
+        return
+    get_clock_advice = getattr(easy_helper, "get_clock_advice", None)
+    if not callable(get_clock_advice):
+        return
+    state = game.state
+    score_diff, timeouts_remaining = _coach_assist_clock_context(game, is_offense)
+    advice = get_clock_advice(
+        state.quarter, state.time_remaining, score_diff,
+        timeouts_remaining=timeouts_remaining, is_offense=is_offense,
+    )
+    if advice:
+        print(f"\n  Tip: {advice}")
+
+
+def _show_easy_mode_helper(
+    helper, game: PaydirtGameEngine, is_offense: bool, level=None
+) -> str | None:
+    """Show coach-assist identity scouting and return any chart play default."""
+    state = game.state
+    display_level = level or getattr(helper, "coach_assist", "full")
+    scouting = helper.scouting_tip(is_offense) if hasattr(helper, "scouting_tip") else ""
+    score_diff, timeouts_remaining = _coach_assist_clock_context(game, is_offense)
+
+    if display_level == "hints":
+        print("\n  === COACH ASSIST (Team Identity & Scouting) ===")
+        print("  " + "-" * 40)
+        if scouting:
+            for line in scouting.split(" | "):
+                print(f"    {line}")
+        else:
+            print("    No team-specific tendency profile; use the situation and chart.")
+        if is_offense:
+            advice = helper.get_situation_advice(
+                state.down, state.yards_to_go, state.quarter,
+                state.time_remaining, score_diff,
+                timeouts_remaining=timeouts_remaining,
+                is_offense=True,
+                ball_position=state.ball_position,
+            ) if hasattr(helper, "get_situation_advice") else ""
+            if advice:
+                print(f"\n  Tip: {advice}")
+        else:
+            observed = helper.observed_offense_tip(
+                state.down, state.yards_to_go
+            ) if hasattr(helper, "observed_offense_tip") else ""
+            if observed:
+                print(f"    {observed}")
+            warning = helper.warn_danger(state.down, state.yards_to_go)
+            if warning:
+                print(f"\n  {warning}")
+            advice = helper.get_situation_advice(
+                state.down, state.yards_to_go, state.quarter,
+                state.time_remaining, score_diff,
+                timeouts_remaining=timeouts_remaining,
+                is_offense=False,
+                ball_position=state.ball_position,
+            ) if hasattr(helper, "get_situation_advice") else ""
+            if advice:
+                print(f"\n  Tip: {advice}")
+        return None
+
+    if scouting:
+        print("\n  === COACH ASSIST (Team Identity & Scouting) ===")
+        print("  " + "-" * 40)
+        for line in scouting.split(" | "):
+            print(f"    {line}")
 
     if is_offense:
-        suggestions = helper.suggest_offense_plays(state.down, state.yards_to_go, 3)
-        print("\n  === AI HELPER (Chart-only Play Suggestions) ===")
+        suggestions = helper.suggest_offense_plays(
+            state.down, state.yards_to_go, 3, ball_position=state.ball_position,
+            history=getattr(game, "offensive_call_history", None),
+            is_home=getattr(state, "is_home_possession", None),
+        )
+        recommendation = (
+            OFFENSE_CHART_KEYS.get(suggestions[0]["play"]) if suggestions else None
+        )
+        print("\n  === COACH ASSIST (Play Suggestions) ===")
         print("  Numeric chart estimates, not conversion odds against a defense.")
+        print("  Ordering favors your team identity and avoids repeating recent calls.")
         print("  Excluded: penalties, turnovers, breakaways, symbolic results, and missing rows.")
         print("  " + "-" * 40)
         for i, s in enumerate(suggestions, 1):
@@ -1212,61 +1488,57 @@ def _show_easy_mode_helper(helper, game: PaydirtGameEngine, is_offense: bool):
             print(f"       {s['explanation']}")
         if not suggestions:
             print("    Not enough numeric chart data for recommendations.")
-        # Show tip
-        if state.is_home_possession:
-            score_diff = state.home_score - state.away_score
-        else:
-            score_diff = state.away_score - state.home_score
-
         tip = helper.get_situation_tip(
-            state.down, state.yards_to_go, state.quarter, state.time_remaining, score_diff
+            state.down, state.yards_to_go, state.quarter,
+            state.time_remaining, score_diff,
+            timeouts_remaining=timeouts_remaining,
+            is_offense=True,
+            ball_position=state.ball_position,
         )
         if tip:
             print(f"\n  Tip: {tip}")
+        return recommendation
     else:
-        defense = helper.suggest_defense(state.down, state.yards_to_go)
-        print("\n  === AI HELPER (Suggested Defense) ===")
-        print("  " + "-" * 40)
-        defense_names = {
-            "A": "Standard (balanced)",
-            "B": "Short Yardage",
-            "C": "Spread",
-            "D": "Short Pass",
-            "E": "Long Pass",
-            "F": "Blitz",
-        }
-        print(f"    Recommended: {defense} - {defense_names.get(defense, 'Unknown')}")
+        observed = helper.observed_offense_tip(
+            state.down, state.yards_to_go
+        ) if hasattr(helper, "observed_offense_tip") else ""
+        if observed:
+            print(f"    {observed}")
 
         # Show warning if any
         warning = helper.warn_danger(state.down, state.yards_to_go)
         if warning:
             print(f"\n  {warning}")
+        advice = helper.get_situation_advice(
+            state.down, state.yards_to_go, state.quarter,
+            state.time_remaining, score_diff,
+            timeouts_remaining=timeouts_remaining,
+            is_offense=False,
+            ball_position=state.ball_position,
+        ) if hasattr(helper, "get_situation_advice") else ""
+        if advice:
+            print(f"\n  Tip: {advice}")
+        return None
 
 
 def _get_human_defense_play_compact(
-    game: PaydirtGameEngine, state, easy_helper=None
+    game: PaydirtGameEngine, state, easy_helper=None, *,
+    use_recommendation: bool = False, _clock_tip_suppressed: bool = False,
 ) -> tuple[DefenseType, bool]:
     """Compact defense menu - abbreviated display with '?' for full menu."""
-    global AI_HELPER_ENABLED
-    # Auto-show AI helper if enabled
-    if AI_HELPER_ENABLED and easy_helper:
-        _show_easy_mode_helper(easy_helper, game, is_offense=False)
+    panel_shown = _show_coach_assist(easy_helper, game, is_offense=False)
+    _show_persistent_clock_tip(
+        easy_helper, game, is_offense=False,
+        panel_shown=panel_shown or _clock_tip_suppressed,
+    )
+    use_recommendation = use_recommendation or bool(easy_helper)
 
-    # Calculate default defense
-    if state.yards_to_go <= 2:
-        default_def = "B"
-        default_name = "Short"
-    elif state.down >= 3 and state.yards_to_go >= 8:
-        default_def = "E"
-        default_name = "Long Pass"
-    elif state.down >= 2 and state.yards_to_go >= 6:
-        default_def = "D"
-        default_name = "Short Pass"
-    else:
-        default_def = "A"
-        default_name = "Standard"
+    default_def = _default_defense_for_prompt(
+        state, easy_helper, use_recommendation=use_recommendation
+    )
+    default_name = DEFENSE_PLAYS[default_def][1].split(" (")[0]
 
-    # Show Z only in easy mode (when easy_helper is available)
+    # Show Z whenever coach assist is available
     z_option = ",Z" if easy_helper else ""
     print(f"  DEF: A-F | T,W{z_option},/ | ?=help (Default={default_def}/{default_name})")
 
@@ -1275,7 +1547,7 @@ def _get_human_defense_play_compact(
 
         # Show full menu on '?'
         if choice == "?":
-            _show_full_defense_menu(state)
+            _show_full_defense_menu(state, easy_helper)
             continue
 
         # Handle Enter for default
@@ -1298,20 +1570,22 @@ def _get_human_defense_play_compact(
 
         if choice_clean == "/":
             display_box_score(game, "CURRENT STATS")
-            return _get_human_defense_play_compact(game, state, easy_helper)
+            return _get_human_defense_play_compact(
+                game, state, easy_helper, use_recommendation=use_recommendation
+            )
 
         if choice_clean == "Z":
             if easy_helper:
-                AI_HELPER_ENABLED = not AI_HELPER_ENABLED
-                if AI_HELPER_ENABLED:
-                    print("\n  *** AI HELPER ENABLED ***")
-                    _show_easy_mode_helper(easy_helper, game, is_offense=False)
-                else:
-                    print("\n  *** AI HELPER DISABLED ***")
-                return _get_human_defense_play_compact(game, state, easy_helper)
+                _show_coach_assist(easy_helper, game, is_offense=False, force=True)
+                return _get_human_defense_play_compact(
+                    game, state, easy_helper, use_recommendation=True,
+                    _clock_tip_suppressed=True,
+                )
             else:
                 print("  Invalid. A-F, T, / or ? for help")
-                return _get_human_defense_play_compact(game, state, easy_helper)
+                return _get_human_defense_play_compact(
+                    game, state, easy_helper, use_recommendation=use_recommendation
+                )
 
         if choice_clean == "W":
             # Save game - return special marker to trigger save in main loop
@@ -1324,7 +1598,7 @@ def _get_human_defense_play_compact(
         print("  Invalid. A-F, T, W, / or ? for help")
 
 
-def _show_full_defense_menu(state):
+def _show_full_defense_menu(state, easy_helper=None):
     """Display the full defense menu (called from compact mode with '?')."""
     print("\n  DEFENSIVE FORMATION")
     print("  " + "-" * 40)
@@ -1345,22 +1619,37 @@ def _show_full_defense_menu(state):
 
     print("\n    [T] Call Timeout      - Stop clock after this play")
     print("    [/] Stats             - View current game statistics")
+    if easy_helper:
+        print("    [Z] Coach Assist      - Show team identity and coaching hints")
     print()
 
 
-def get_human_defense_play(game: PaydirtGameEngine, easy_helper=None) -> tuple[DefenseType, bool]:
+def get_human_defense_play(
+    game: PaydirtGameEngine, easy_helper=None, *,
+    use_recommendation: bool = False, _clock_tip_suppressed: bool = False,
+) -> tuple[DefenseType, bool]:
     """
     Prompt human player to select a defensive formation.
 
     Returns:
         Tuple of (DefenseType, call_timeout)
     """
-    global AI_HELPER_ENABLED
     state = game.state
 
     # In compact mode, show abbreviated menu
     if COMPACT_MODE:
-        return _get_human_defense_play_compact(game, state, easy_helper)
+        return _get_human_defense_play_compact(
+            game, state, easy_helper,
+            use_recommendation=use_recommendation,
+            _clock_tip_suppressed=_clock_tip_suppressed,
+        )
+
+    panel_shown = _show_coach_assist(easy_helper, game, is_offense=False)
+    _show_persistent_clock_tip(
+        easy_helper, game, is_offense=False,
+        panel_shown=panel_shown or _clock_tip_suppressed,
+    )
+    use_recommendation = use_recommendation or bool(easy_helper)
 
     print("\n  DEFENSIVE FORMATION")
     print("  " + "-" * 40)
@@ -1385,24 +1674,13 @@ def get_human_defense_play(game: PaydirtGameEngine, easy_helper=None) -> tuple[D
         f"\n    [T] Call Timeout      - Stop clock after this play ({state.defense_timeouts} remaining)"
     )
     print("    [/] Stats             - View current game statistics")
+    if easy_helper:
+        print("    [Z] Coach Assist      - Show team identity and coaching hints")
 
-    # Suggest a default defense based on situation
-    # Consider both down and distance for realistic defaults
-    if state.yards_to_go <= 2:
-        default_def = "B"  # Short Yardage
-        default_name = "Short Yardage (B)"
-    elif state.down >= 3 and state.yards_to_go >= 8:
-        # 3rd/4th and long - expect a pass
-        default_def = "E"  # Long Pass
-        default_name = "Long Pass (E)"
-    elif state.down >= 2 and state.yards_to_go >= 6:
-        # 2nd/3rd and medium-long - short pass defense
-        default_def = "D"  # Short Pass
-        default_name = "Short Pass (D)"
-    else:
-        # 1st down or short/medium yardage - balanced defense
-        default_def = "A"  # Standard
-        default_name = "Standard (A)"
+    default_def = _default_defense_for_prompt(
+        state, easy_helper, use_recommendation=use_recommendation
+    )
+    default_name = DEFENSE_PLAYS[default_def][1]
 
     print(f"\n  [Enter] = {default_name} (default)")
 
@@ -1435,18 +1713,18 @@ def get_human_defense_play(game: PaydirtGameEngine, easy_helper=None) -> tuple[D
         # Stats request
         if choice_clean == "/":
             display_box_score(game, "CURRENT STATS")
-            return get_human_defense_play(game, easy_helper)
+            return get_human_defense_play(
+                game, easy_helper, use_recommendation=use_recommendation
+            )
 
-        # AI Helper toggle (only in easy mode)
+        # Coach assist toggle (available whenever a helper is present)
         if choice_clean == "Z":
             if easy_helper:
-                AI_HELPER_ENABLED = not AI_HELPER_ENABLED
-                if AI_HELPER_ENABLED:
-                    print("\n  *** AI HELPER ENABLED ***")
-                    _show_easy_mode_helper(easy_helper, game, is_offense=False)
-                else:
-                    print("\n  *** AI HELPER DISABLED ***")
-            return get_human_defense_play(game, easy_helper)
+                _show_coach_assist(easy_helper, game, is_offense=False, force=True)
+            return get_human_defense_play(
+                game, easy_helper, use_recommendation=bool(easy_helper),
+                _clock_tip_suppressed=True,
+            )
 
         if choice_clean == "W":
             # Save game - return special marker to trigger save in main loop
@@ -3166,7 +3444,11 @@ def _offer_record_to_standings(
 
 
 def resume_game(
-    save_file: str | None = None, difficulty: str = "medium", compact: bool = True, week: int = 0
+    save_file: str | None = None,
+    difficulty: str = "medium",
+    compact: bool = True,
+    week: int = 0,
+    coach_assist: str | None = None,
 ):
     """
     Resume a saved game from a save file.
@@ -3176,10 +3458,13 @@ def resume_game(
         difficulty: CPU difficulty level
         compact: Display mode
         week: Week number for recording to standings (0 = auto-assign)
+        coach_assist: Independent team-identity/coaching hints level
+            (off, hints, full, or auto; None preserves the difficulty default)
     """
     global COMPACT_MODE, AI_HELPER_ENABLED
+    resolved_coach_assist = resolve_coach_assist_level(difficulty, coach_assist)
     COMPACT_MODE = compact
-    AI_HELPER_ENABLED = difficulty == "easy"
+    AI_HELPER_ENABLED = resolved_coach_assist != "off"
 
     filepath = save_file or DEFAULT_SAVE_FILE
 
@@ -3205,7 +3490,9 @@ def resume_game(
     choice = input("\n  Your choice: ").strip().upper()
 
     if choice == "N":
-        run_interactive_game(difficulty=difficulty, compact=compact)
+        run_interactive_game(
+            difficulty=difficulty, compact=compact, coach_assist=coach_assist
+        )
         return
 
     # Load the game
@@ -3295,14 +3582,18 @@ def resume_game(
         pending_score = None
 
 
-    # Create easy mode helper if in easy mode
-    if difficulty == "easy":
-        easy_mode_helper = create_easy_mode_helper(human_chart)
+    # Coach assist is independent of CPU difficulty.
+    if resolved_coach_assist != "off":
+        cpu_chart = away_chart if human_is_home else home_chart
+        easy_mode_helper = create_easy_mode_helper(
+            human_chart, cpu_chart, resolved_coach_assist
+        )
     else:
         easy_mode_helper = None
 
     # Main game loop (same as run_interactive_game but starting from loaded state)
     play_num = 0
+    last_human_offense: bool | None = None
     no_huddle_mode = False
     out_of_bounds = False
     in_bounds = False
@@ -3371,6 +3662,7 @@ def resume_game(
                 print(f"  {outcome.description}")
                 outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                 print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
+                last_human_offense = None
             elif last_quarter < 4 and last_quarter not in announced_periods:
                 # FLOW-043: a score may already have announced this period.
                 print(f"\n  END OF QUARTER {last_quarter}")
@@ -3416,6 +3708,7 @@ def resume_game(
                     print(f"  {outcome.description}")
                     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                     print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
+                    last_human_offense = None
                     continue
                 else:
                     break
@@ -3428,6 +3721,9 @@ def resume_game(
 
         is_human_offense = game.state.is_home_possession == human_is_home
         display_game_status(game, human_chart, is_human_offense)
+        last_human_offense = _arm_coach_assist_for_possession(
+            easy_mode_helper, is_human_offense, last_human_offense
+        )
 
         # Get play calls
         if is_human_offense:
@@ -3447,6 +3743,8 @@ def resume_game(
                 continue
 
             def_type = cpu_ai.select_defense(game)
+            if play_type not in (PlayType.PUNT, PlayType.FIELD_GOAL):
+                _record_coach_assist(easy_mode_helper, "record_opponent_defense", def_type)
             print(f"  Defense shows: {def_type.value.replace('_', ' ').title()}")
         else:
             call_timeout = False
@@ -3619,6 +3917,12 @@ def resume_game(
                 is_pass=is_passing_play(play_type),
             )
 
+        if not is_human_offense and play_type is not None:
+            _record_coach_assist(
+                easy_mode_helper, "record_opponent_offense",
+                down_before_play, distance_before_play, play_type, outcome.yards_gained
+            )
+
         if not two_min_warning_before and game.state.two_minute_warning_called:
             quarter_name = "first half" if game.state.quarter == 2 else "second half"
             print("\n" + "=" * 70)
@@ -3658,6 +3962,7 @@ def resume_game(
 
             print(f"  {outcome.description}")
             outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
+            last_human_offense = None
             continue
 
         if outcome.safety:
@@ -3672,12 +3977,14 @@ def resume_game(
             outcome = handle_safety_free_kick(
                 game, kicking_home, human_is_home, cpu_ai, _sync_quarter
             )
+            last_human_offense = None
             continue
 
         if outcome.touchdown:
             outcome = _complete_touchdown_sequence(
                 game, outcome, human_is_home, cpu_ai, _sync_quarter,
             )
+            last_human_offense = None
             continue
 
         # display_play_result owns the final turnover-on-downs announcement.
@@ -3774,6 +4081,7 @@ def run_interactive_game(
     away_team: str | None = None,
     human_is_home: bool = True,
     is_playoff: bool = False,
+    coach_assist: str | None = None,
 ):
     """
     Main interactive game loop.
@@ -3789,16 +4097,19 @@ def run_interactive_game(
         away_team: Away team name/path (optional)
         human_is_home: If True, human plays at home
         is_playoff: If True, this is a playoff game
+        coach_assist: Independent team-identity/coaching hints level
+            (off, hints, full, or auto; None preserves the difficulty default)
     """
     # Set global display mode
     global COMPACT_MODE, AI_HELPER_ENABLED
+    resolved_coach_assist = resolve_coach_assist_level(difficulty, coach_assist)
     COMPACT_MODE = compact
-    AI_HELPER_ENABLED = difficulty == "easy"
+    AI_HELPER_ENABLED = resolved_coach_assist != "off"
 
 
-    # Easy mode helper - available in easy mode
+    # Coach assist helper - configured independently after team selection.
     easy_mode_helper = None
-    if difficulty == "easy":
+    if resolved_coach_assist != "off":
         # Will be set after team selection (need human_chart first)
         pass
 
@@ -4079,15 +4390,19 @@ def run_interactive_game(
     game.set_end_zone_interception_policy(human_is_home, "ask")
     game.set_end_zone_interception_policy(not human_is_home, "auto")
 
-    # Create easy mode helper if in easy mode
-    if difficulty == "easy":
-        easy_mode_helper = create_easy_mode_helper(human_chart)
+    # Coach assist is independent of CPU difficulty.
+    if resolved_coach_assist != "off":
+        easy_mode_helper = create_easy_mode_helper(
+            human_chart, cpu_chart, resolved_coach_assist
+        )
     else:
         easy_mode_helper = None
 
     # Display difficulty setting
     difficulty_names = {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
     print(f"\n  CPU Difficulty: {difficulty_names.get(difficulty, 'Medium')}")
+    if resolved_coach_assist != "off":
+        print(f"  Coach Assist: {resolved_coach_assist.title()}")
 
     input("\n  Press Enter to start the game...")
 
@@ -4123,6 +4438,7 @@ def run_interactive_game(
 
     # Main game loop
     play_num = 0
+    last_human_offense: bool | None = None
     no_huddle_mode = False  # Track No Huddle offense state
     out_of_bounds = False
     in_bounds = False
@@ -4173,6 +4489,7 @@ def run_interactive_game(
                 print(f"  {outcome.description}")
                 outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                 print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
+                last_human_offense = None
             elif last_quarter < 4 and last_quarter not in announced_periods:
                 # End of Q1 or Q3 - just announce, unless the score already did.
                 print(f"\n  END OF QUARTER {last_quarter}")
@@ -4228,6 +4545,7 @@ def run_interactive_game(
                     print(f"  {outcome.description}")
                     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                     print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
+                    last_human_offense = None
                     continue
                 else:
                     # Game over (not tied)
@@ -4246,6 +4564,9 @@ def run_interactive_game(
         is_human_offense = game.state.is_home_possession == human_is_home
 
         display_game_status(game, human_chart, is_human_offense)
+        last_human_offense = _arm_coach_assist_for_possession(
+            easy_mode_helper, is_human_offense, last_human_offense
+        )
 
         # Get play calls
         if is_human_offense:
@@ -4268,6 +4589,8 @@ def run_interactive_game(
 
             # Computer selects defense (hidden)
             def_type = cpu_ai.select_defense(game)
+            if play_type not in (PlayType.PUNT, PlayType.FIELD_GOAL):
+                _record_coach_assist(easy_mode_helper, "record_opponent_defense", def_type)
 
             print(f"  Defense shows: {def_type.value.replace('_', ' ').title()}")
         else:
@@ -4481,6 +4804,12 @@ def run_interactive_game(
                 is_pass=is_passing_play(play_type),
             )
 
+        if not is_human_offense and play_type is not None:
+            _record_coach_assist(
+                easy_mode_helper, "record_opponent_offense",
+                down_before_play, distance_before_play, play_type, outcome.yards_gained
+            )
+
         if not two_min_warning_before and game.state.two_minute_warning_called:
             quarter_name = "first half" if game.state.quarter == 2 else "second half"
             print("\n" + "=" * 70)
@@ -4522,6 +4851,7 @@ def run_interactive_game(
 
             print(f"  {outcome.description}")
             outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
+            last_human_offense = None
             continue
 
         # Handle safety - free kick after score
@@ -4538,12 +4868,14 @@ def run_interactive_game(
             outcome = handle_safety_free_kick(
                 game, kicking_home, human_is_home, cpu_ai, _sync_quarter
             )
+            last_human_offense = None
             continue
 
         if outcome.touchdown:
             outcome = _complete_touchdown_sequence(
                 game, outcome, human_is_home, cpu_ai, _sync_quarter,
             )
+            last_human_offense = None
             continue
 
         # display_play_result owns the final turnover-on-downs announcement.

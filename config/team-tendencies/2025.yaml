@@ -1,0 +1,310 @@
+schema_version: 1
+season: 2025
+source:
+  offense: "nflverse play-by-play, 2025 regular season"
+  defense: "Pro-Football-Reference 2025 advanced defense team table (opp.htm)"
+  defense_url: "https://www.pro-football-reference.com/years/2025/opp.htm"
+  base_front: "curated 2025 team base defensive alignment (3-4 vs 4-3 personnel)"
+  retrieved: "2026-12-16"
+  definitions:
+    neutral_offense: "Win probability 20-80%, Q1-Q3, excluding final 2:00 of Q2; kneels/spikes excluded; nflverse play_type run/pass."
+    first_down_run_rate: "Run share among 1st-and-10 plays; kneels/spikes excluded."
+    proe: "Mean pass_oe (percentage points) in neutral situations."
+    base_front: "Broad base defensive personnel grouping: 3-4 (3 DL, 4 LB, 4 DB) or 4-3 (4 DL, 3 LB, 4 DB); sub-packages and snap shares are not encoded."
+    blitz_rate: "PFR Bltz%: share of opponent dropbacks blitzed, including 5+ rushers or a defensive back rushing the quarterback."
+    pressure_rate: "PFR Prss%: share of opponent dropbacks with pressure (hurries + knockdowns + sack plays; sack plays include sacks and assists)."
+  notes: "2025 team-edition descriptive play-calling tendencies. These are not chart strength, conversion odds, or permanent franchise traits."
+baselines:
+  neutral_pass_rate: 0.5374
+  first_down_run_rate: 0.5258
+  blitz_rate: 0.2435
+  pressure_rate: 0.2270
+teams:
+  49ers:
+    offense:
+      neutral_pass_rate: 0.532
+      first_down_run_rate: 0.515
+      proe: -0.2
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.183
+      pressure_rate: 0.167
+  Bears:
+    offense:
+      neutral_pass_rate: 0.521
+      first_down_run_rate: 0.500
+      proe: -2.9
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.258
+      pressure_rate: 0.211
+  Bengals:
+    offense:
+      neutral_pass_rate: 0.612
+      first_down_run_rate: 0.416
+      proe: 3.0
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.166
+      pressure_rate: 0.209
+  Bills:
+    offense:
+      neutral_pass_rate: 0.505
+      first_down_run_rate: 0.632
+      proe: -2.1
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.218
+      pressure_rate: 0.239
+  Broncos:
+    offense:
+      neutral_pass_rate: 0.574
+      first_down_run_rate: 0.485
+      proe: 1.4
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.285
+      pressure_rate: 0.305
+  Browns:
+    offense:
+      neutral_pass_rate: 0.511
+      first_down_run_rate: 0.512
+      proe: -5.6
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.283
+      pressure_rate: 0.262
+  Buccaneers:
+    offense:
+      neutral_pass_rate: 0.501
+      first_down_run_rate: 0.555
+      proe: -2.7
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.296
+      pressure_rate: 0.198
+  Cardinals:
+    offense:
+      neutral_pass_rate: 0.623
+      first_down_run_rate: 0.416
+      proe: 6.3
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.241
+      pressure_rate: 0.182
+  Chargers:
+    offense:
+      neutral_pass_rate: 0.577
+      first_down_run_rate: 0.559
+      proe: 4.2
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.190
+      pressure_rate: 0.236
+  Chiefs:
+    offense:
+      neutral_pass_rate: 0.560
+      first_down_run_rate: 0.508
+      proe: 5.7
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.313
+      pressure_rate: 0.236
+  Colts:
+    offense:
+      neutral_pass_rate: 0.578
+      first_down_run_rate: 0.490
+      proe: 3.9
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.266
+      pressure_rate: 0.233
+  Commanders:
+    offense:
+      neutral_pass_rate: 0.495
+      first_down_run_rate: 0.612
+      proe: -2.3
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.235
+      pressure_rate: 0.196
+  Cowboys:
+    offense:
+      neutral_pass_rate: 0.555
+      first_down_run_rate: 0.522
+      proe: 0.9
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.252
+      pressure_rate: 0.312
+  Dolphins:
+    offense:
+      neutral_pass_rate: 0.521
+      first_down_run_rate: 0.563
+      proe: -5.2
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.282
+      pressure_rate: 0.213
+  Eagles:
+    offense:
+      neutral_pass_rate: 0.515
+      first_down_run_rate: 0.552
+      proe: -1.8
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.182
+      pressure_rate: 0.236
+  Falcons:
+    offense:
+      neutral_pass_rate: 0.539
+      first_down_run_rate: 0.555
+      proe: -5.0
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.334
+      pressure_rate: 0.236
+  Giants:
+    offense:
+      neutral_pass_rate: 0.501
+      first_down_run_rate: 0.521
+      proe: -4.4
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.256
+      pressure_rate: 0.227
+  Jaguars:
+    offense:
+      neutral_pass_rate: 0.575
+      first_down_run_rate: 0.522
+      proe: 3.4
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.239
+      pressure_rate: 0.226
+  Jets:
+    offense:
+      neutral_pass_rate: 0.443
+      first_down_run_rate: 0.520
+      proe: -11.6
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.258
+      pressure_rate: 0.151
+  Lions:
+    offense:
+      neutral_pass_rate: 0.546
+      first_down_run_rate: 0.488
+      proe: -3.8
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.219
+      pressure_rate: 0.241
+  Packers:
+    offense:
+      neutral_pass_rate: 0.504
+      first_down_run_rate: 0.577
+      proe: -2.9
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.204
+      pressure_rate: 0.259
+  Panthers:
+    offense:
+      neutral_pass_rate: 0.497
+      first_down_run_rate: 0.582
+      proe: -4.7
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.221
+      pressure_rate: 0.165
+  Patriots:
+    offense:
+      neutral_pass_rate: 0.551
+      first_down_run_rate: 0.553
+      proe: 4.0
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.259
+      pressure_rate: 0.203
+  Raiders:
+    offense:
+      neutral_pass_rate: 0.563
+      first_down_run_rate: 0.435
+      proe: -1.3
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.198
+      pressure_rate: 0.194
+  Rams:
+    offense:
+      neutral_pass_rate: 0.597
+      first_down_run_rate: 0.491
+      proe: 5.9
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.177
+      pressure_rate: 0.263
+  Ravens:
+    offense:
+      neutral_pass_rate: 0.464
+      first_down_run_rate: 0.585
+      proe: -8.1
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.236
+      pressure_rate: 0.190
+  Saints:
+    offense:
+      neutral_pass_rate: 0.528
+      first_down_run_rate: 0.511
+      proe: -2.3
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.225
+      pressure_rate: 0.247
+  Seahawks:
+    offense:
+      neutral_pass_rate: 0.512
+      first_down_run_rate: 0.540
+      proe: -6.7
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.193
+      pressure_rate: 0.261
+  Steelers:
+    offense:
+      neutral_pass_rate: 0.566
+      first_down_run_rate: 0.489
+      proe: -0.5
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.287
+      pressure_rate: 0.224
+  Texans:
+    offense:
+      neutral_pass_rate: 0.560
+      first_down_run_rate: 0.571
+      proe: 0.3
+    defense:
+      base_front: "4-3"
+      blitz_rate: 0.189
+      pressure_rate: 0.215
+  Titans:
+    offense:
+      neutral_pass_rate: 0.535
+      first_down_run_rate: 0.503
+      proe: -5.3
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.205
+      pressure_rate: 0.245
+  Vikings:
+    offense:
+      neutral_pass_rate: 0.535
+      first_down_run_rate: 0.544
+      proe: -1.1
+    defense:
+      base_front: "3-4"
+      blitz_rate: 0.443
+      pressure_rate: 0.281

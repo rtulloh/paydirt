@@ -23,6 +23,7 @@ python -m paydirt --play --compact -d easy --home 2026/Thunderhawks --away 2026/
 |--------|---------|
 | `-p`, `--play` | Start interactive CLI play |
 | `-d LEVEL` | CPU difficulty: easy, medium (default), or hard |
+| `--coach-assist LEVEL` | Coach assist: off, hints, full, or auto (default: auto = full on Easy, off otherwise) |
 | `-c`, `--compact` | Abbreviated display |
 | `--home YEAR/Team`, `--away YEAR/Team` | Select teams |
 | `--playoff-game` | Use the selected season's playoff overtime rules |
@@ -82,7 +83,7 @@ negative-yardage cell is a fumble rather than an interception, quick throw, or l
 | `N` | Toggle no-huddle |
 | `/` | View statistics |
 | `W` | Save the CLI game |
-| `Z` | Toggle the Easy-mode coaching helper |
+| `Z` | Show the one-shot coach-assist panel again for the current call |
 | `+`, `-`, `T`, `S` suffix | Request a [clock modifier](clock-management.md), for example `7T` |
 
 ### Calling Plays on Defense
@@ -97,7 +98,24 @@ negative-yardage cell is a fumble rather than an interception, quick throw, or l
 | `F` | Blitz | Pressure with coverage risk |
 
 Add `T` to request a defensive timeout after the play, for example `AT`.
-`/`, `W`, and the Easy helper toggle are also available at defensive play selection.
+`/`, `W`, and `Z` are also available at defensive play selection. The
+coach-assist panel appears once after each change of possession and at the start
+of the second half or overtime, then stays out of the way; press `Z` to display
+it again for the current call. While coach assist is active, the defensive
+recommendation and, in `full` mode, the top offensive suggestion continue to be
+recalculated for each play's Enter default even after the verbose panel hides.
+The offensive ordering favors your team's run/pass identity and avoids
+repeating recent calls while keeping the displayed chart estimates unchanged.
+On fourth down, an active helper puts the special-teams default (punt,
+or a field goal inside 45 yards when in range) in the Enter prompt instead of a
+chart play. Inside the opponent's 5-yard line, the chart advice ranks runs ahead
+of passes, and at 1 yard to go it defaults to QB Sneak (`Q`). With coach assist
+`off`, the legacy situational defaults apply.
+In two-minute and late-game situations, the panel's tip names relevant clock
+controls for your side of the ball, such as no-huddle, sideline, in-bounds,
+spike, or timeout calls, and reports how many timeouts you have left. The same
+concise `Tip:` continues on each play-selection prompt after the one-shot panel
+hides while that clock window still applies.
 
 ### Fourth Down and Special Teams
 
