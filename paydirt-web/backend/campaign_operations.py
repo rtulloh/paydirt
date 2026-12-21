@@ -48,6 +48,7 @@ class StartCampaignRequest(CampaignRequest):
     fixture_id: str
     human_is_home: bool = True
     difficulty: str = "medium"
+    coach_assist: str = "off"
 
 
 class CompleteCampaignRequest(CampaignRequest):
@@ -163,6 +164,7 @@ async def start_campaign(request: StartCampaignRequest, context: Any) -> dict:
         season=player["season"], player_season=player["season"], opponent_season=opponent["season"],
         player_team=player["team_id"], opponent_team=opponent["team_id"],
         play_as_home=request.human_is_home, difficulty=request.difficulty,
+        coach_assist=request.coach_assist,
         player_end_zone_interception_policy="ask", opponent_end_zone_interception_policy="auto",
     ))
     game_id = result.game_id

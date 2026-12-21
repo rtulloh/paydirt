@@ -29,4 +29,12 @@ describe('OffensePlays', () => {
     render(<OffensePlays onSelectPlay={vi.fn()} isHumanTurn={false} />)
     expect(screen.getByText(/CPU/)).toBeDefined()
   })
+
+  it('marks the coach default while preserving the player selection', () => {
+    render(<OffensePlays onSelectPlay={vi.fn()} defaultPlay="6" selectedPlay="7" />)
+    expect(screen.getByTestId('offense-play-6').className).toContain('ring-amber-400')
+    expect(screen.getByTestId('offense-default-6')).toBeInTheDocument()
+    expect(screen.getByTestId('offense-play-7').className).toContain('ring-yellow-400')
+    expect(screen.queryByTestId('offense-default-7')).not.toBeInTheDocument()
+  })
 })

@@ -62,4 +62,12 @@ describe('DefensePlays', () => {
     expect(screen.getByRole('button', { name: 'E Long Pass' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'F Blitz' })).toBeVisible()
   })
+
+  it('marks the coach default without changing accessible formation names', () => {
+    render(<DefensePlays onSelectPlay={vi.fn()} defaultPlay="D" selectedPlay="A" />)
+    expect(screen.getByTestId('defense-play-d').className).toContain('ring-amber-')
+    expect(screen.getByTestId('defense-default-d')).toBeInTheDocument()
+    expect(screen.getByTestId('defense-play-a').className).toContain('play-button-selected')
+    expect(screen.getByRole('button', { name: 'D Short Pass' })).toBeVisible()
+  })
 })

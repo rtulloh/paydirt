@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { API_BASE } from '../../config';
 import MatchupBuilder from './MatchupBuilder';
+import TeamIdentityCard from './TeamIdentityCard';
 
 const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
   const [seasons, setSeasons] = useState([]);
@@ -18,6 +19,7 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
   const [opponentSeason, setOpponentSeason] = useState(null);
   const [playerIsHome, setPlayerIsHome] = useState(true);
   const [difficulty, setDifficulty] = useState('medium');
+  const [coachAssist, setCoachAssist] = useState('hints');
 
   const { setGameId, updateGameState, setIsKickoff, setCurrentSeason } = useGameStore.getState();
 
@@ -114,6 +116,7 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
 
   const canStart = !catalogLoading && !loadError && !starting && playerTeam && opponentTeam
     && playerTeam.id !== opponentTeam.id;
+  const profilesAvailable = Boolean(playerTeam?.tendencies || opponentTeam?.tendencies);
   // The cards name the HOME and AWAY seats. The human control side is a
   // separate choice, so the submitted player identity depends on playerIsHome.
   const homeSelection = { team: playerTeam, season: playerSeason };
@@ -139,6 +142,7 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
         play_as_home: playerIsHome,
         opponent_team: cpuSelection.team.id,
         difficulty,
+        coach_assist: profilesAvailable ? coachAssist : 'off',
         player_end_zone_interception_policy: 'ask',
         opponent_end_zone_interception_policy: 'auto',
         player_attempt_end_zone_interception_returns: false,
@@ -234,6 +238,31 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
                     ))}
                   </div>
                 </div>
+                {profilesAvailable && (
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                      <span className="font-bold text-gray-300">COACH ASSIST:</span>
+                      <div className="flex gap-2" role="group" aria-label="Coach Assist">
+                        {[['off', 'Off'], ['hints', 'Hints'], ['full', 'Full']].map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={coachAssist === value}
+                            onClick={() => setCoachAssist(value)}
+                            className={`px-4 py-2 rounded-lg font-medium transition-all ${coachAssist === value ? 'bg-amber-500 text-gray-950' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
+                          >{label}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-center text-xs text-gray-400">Human guidance only; difficulty still controls CPU strength.</p>
+                  </div>
+                )}
+                {profilesAvailable && (
+                  <div className="grid gap-3 md:grid-cols-2" data-testid="matchup-identities">
+                    <TeamIdentityCard team={playerTeam} role="Home seat" testId="identity-card-home" />
+                    <TeamIdentityCard team={opponentTeam} role="Away seat" testId="identity-card-away" />
+                  </div>
+                )}
               </div>
             )}
           </MatchupBuilder>

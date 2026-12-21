@@ -59,6 +59,32 @@ BASE_FRONT_ADVICE = {
     "4-3": "Base 4-3: four-man front, with nickel as the common sub-package.",
 }
 
+OFFENSE_COACH_NOTES = {
+    "run_first": "How to coach it: establish the run on early downs and control the clock.",
+    "pass_first": "How to coach it: lean into early-down passing and play-action.",
+    "balanced": "How to coach it: stay balanced and attack the defensive look.",
+}
+
+DEFENSE_COACH_NOTES = {
+    "blitz_heavy": "You have a blitz-heavy package; use pressure on passing downs.",
+    "four_man_pressure": "Your front four can generate pressure without extra rushers.",
+    "coverage_first": "Your defense is coverage-first; protect against big plays.",
+    "balanced": "Balanced defense; match the situation.",
+}
+
+OPPONENT_OFFENSE_NOTES = {
+    "run_first": "Expect early-down runs; load up against the run.",
+    "pass_first": "Expect early-down passes; mix coverage and pressure.",
+    "balanced": "No strong offensive tendency; stay situational.",
+}
+
+OPPONENT_DEFENSE_NOTES = {
+    "blitz_heavy": "Blitz-heavy defense: expect pressure; screens, draws, and quick passes can punish a blitz.",
+    "four_man_pressure": "Four-man pressure defense: their front generates pressure without extra rushers; get the ball out quickly.",
+    "coverage_first": "Coverage-first defense: they rarely send extra rushers; be patient and take the underneath completions.",
+    "balanced": "Balanced defense: no strong defensive tendency; stay situational.",
+}
+
 
 @dataclass(frozen=True)
 class OffenseTendencies:
@@ -142,6 +168,40 @@ class TeamTendencies:
         if self.defense.base_front is None:
             return ""
         return BASE_FRONT_ADVICE.get(self.defense.base_front, "")
+
+    def offense_coach_note(self) -> str:
+        """Return plain-language coaching guidance for the offensive identity."""
+        return OFFENSE_COACH_NOTES.get(self.offense_identity, "How to coach it: stay situational.")
+
+    def defense_coach_note(self) -> str:
+        """Return plain-language coaching guidance for the defensive identity."""
+        return DEFENSE_COACH_NOTES.get(self.defense_identity, "Balanced defense; match the situation.")
+
+    def display_dict(self) -> dict[str, Any] | None:
+        """Return a JSON-safe profile for browser identity cards, without PROE."""
+        if self.is_neutral:
+            return None
+        return {
+            "season": self.season,
+            "team": self.team,
+            "offense_identity": self.offense_identity,
+            "offense_label": OFFENSE_IDENTITY_LABELS.get(self.offense_identity, "Balanced offense"),
+            "defense_identity": self.defense_identity,
+            "defense_label": DEFENSE_IDENTITY_LABELS.get(
+                self.defense_identity, "Balanced defense"
+            ),
+            "neutral_pass_rate": self.offense.neutral_pass_rate,
+            "first_down_run_rate": self.offense.first_down_run_rate,
+            "blitz_rate": self.defense.blitz_rate,
+            "pressure_rate": self.defense.pressure_rate,
+            "base_front": self.defense.base_front,
+            "base_front_label": BASE_FRONT_LABELS.get(self.defense.base_front or "", ""),
+            "base_front_advice": self.base_front_advice(),
+            "offense_summary": self.offense_summary(),
+            "defense_summary": self.defense_summary(),
+            "offense_coach_note": self.offense_coach_note(),
+            "defense_coach_note": self.defense_coach_note(),
+        }
 
 
 @dataclass(frozen=True)

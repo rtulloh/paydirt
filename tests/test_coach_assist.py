@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import itertools
+import shutil
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
-from paydirt import computer_ai
+from paydirt import computer_ai, team_tendencies
 from paydirt import interactive_game as cli
 from paydirt.ai_analysis import EasyModeHelper
 from paydirt.chart_loader import OffenseChart
@@ -1951,6 +1954,115 @@ def test_resume_wiring_uses_same_coach_assist(
         assert created == []
     else:
         assert created and created[0][2] == expected_level
+
+
+def _write_mixed_season_cli_roots(tmp_path: Path, monkeypatch) -> Path:
+    """Copy public sample teams into two seasons and profile only 2030 Ironclads."""
+    source = Path(__file__).resolve().parents[1] / "seasons" / "2026"
+    for season in ("2030", "2031"):
+        destination = tmp_path / season
+        shutil.copytree(source, destination)
+        rules = destination / "2026.yaml"
+        rules.write_text(rules.read_text().replace("2026", season), encoding="utf-8")
+        rules.rename(destination / f"{season}.yaml")
+    config_dir = tmp_path / "team-tendencies"
+    config_dir.mkdir()
+    (config_dir / "2030.yaml").write_text(yaml.safe_dump({
+        "schema_version": 1,
+        "season": 2030,
+        "source": {"offense": "synthetic PBP", "defense": "synthetic charting"},
+        "baselines": {
+            "neutral_pass_rate": 0.55,
+            "first_down_run_rate": 0.50,
+            "blitz_rate": 0.25,
+            "pressure_rate": 0.22,
+        },
+        "teams": {
+            "Ironclads": {
+                "offense": {
+                    "neutral_pass_rate": 0.612,
+                    "first_down_run_rate": 0.416,
+                    "proe": 3.0,
+                },
+                "defense": {
+                    "base_front": "3-4",
+                    "blitz_rate": 0.40,
+                    "pressure_rate": 0.30,
+                },
+            },
+        },
+    }), encoding="utf-8")
+    monkeypatch.setattr(team_tendencies, "DEFAULT_CONFIG_DIR", config_dir)
+    return tmp_path
+
+
+@pytest.mark.parametrize("profiled_home", [True, False])
+def test_cli_mixed_season_coach_assist_uses_only_the_profiled_side(
+    profiled_home: bool, tmp_path: Path, monkeypatch, capsys: pytest.CaptureFixture,
+) -> None:
+    roots = _write_mixed_season_cli_roots(tmp_path, monkeypatch)
+    home = roots / ("2030" if profiled_home else "2031") / (
+        "Ironclads" if profiled_home else "Thunderhawks"
+    )
+    away = roots / ("2031" if profiled_home else "2030") / (
+        "Thunderhawks" if profiled_home else "Ironclads"
+    )
+    captured = {}
+
+    class StopSession(Exception):
+        pass
+
+    def capture_first_offense(game, no_huddle, helper):
+        captured["helper"] = helper
+        captured["home_season"] = game.season_rules.season
+        cli._show_coach_assist_panel(helper, game, is_offense=True, force=True)
+        raise StopSession
+
+    original_choice = cli.random.choice
+    coin = {}
+
+    def capture_coin(sequence):
+        value = original_choice(sequence)
+        if sequence == ["HEADS", "TAILS"]:
+            coin["result"] = value
+        return value
+
+    def fake_input(prompt: str = "") -> str:
+        if prompt == "  Your call: ":
+            return "H" if coin.get("result") == "HEADS" else "T"
+        if prompt == "  Your choice: ":
+            return "R"
+        return ""
+
+    monkeypatch.setattr(cli.random, "choice", capture_coin)
+    monkeypatch.setattr("builtins.input", fake_input)
+    monkeypatch.setattr(cli, "clear_screen", lambda: None)
+    monkeypatch.setattr(cli, "get_kickoff_choice", lambda *args: False)
+    monkeypatch.setattr(cli, "display_game_status", lambda *args: None)
+    monkeypatch.setattr(cli, "get_human_offense_play", capture_first_offense)
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+
+    with pytest.raises(StopSession):
+        cli.run_interactive_game(
+            difficulty="medium",
+            compact=True,
+            home_team=str(home),
+            away_team=str(away),
+            human_is_home=True,
+            coach_assist="hints",
+        )
+
+    output = capsys.readouterr().out
+    helper = captured["helper"]
+    assert captured["home_season"] == (2030 if profiled_home else 2031)
+    if profiled_home:
+        assert any("Pass-first offense" in line for line in helper.own_coaching_lines(True))
+        assert helper.opponent_coaching_lines(True) == []
+        assert "Pass-first offense" in output
+    else:
+        assert helper.own_coaching_lines(True) == []
+        assert any("Blitz-heavy defense" in line for line in helper.opponent_coaching_lines(True))
+        assert "blitz-heavy defense" in output
 
 
 def test_resolve_coach_assist_level() -> None:

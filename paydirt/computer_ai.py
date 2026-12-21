@@ -281,7 +281,6 @@ class ComputerAI:
         self._run_bias = 0.0
         self._tendency_run_bias = 0.0
         self._tendency_blitz_bias = 0.0
-        self._tendency_policy = TendencyPolicy()
         # Read-only audit detail for the most recent select_defense call.
         self.last_defense_detail: dict | None = None
         self._last_blend_situational: bool | None = None
@@ -306,9 +305,9 @@ class ComputerAI:
             OffenseAnalyzer(team_chart.offense).early_down_run_bias()
             if self.use_team_strength and not has_offense_profile else 0.0
         )
-        self._tendency_policy = TendencyPolicy.from_profile(tendencies)
-        self._tendency_run_bias = self._tendency_policy.run_bias
-        self._tendency_blitz_bias = self._tendency_policy.blitz_bias
+        policy = TendencyPolicy.from_profile(tendencies)
+        self._tendency_run_bias = policy.run_bias
+        self._tendency_blitz_bias = policy.blitz_bias
 
     @staticmethod
     def _bounded_tendency_bias(value) -> float:

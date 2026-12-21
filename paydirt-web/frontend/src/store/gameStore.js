@@ -31,6 +31,13 @@ const initialGameState = {
   pendingPenalty: null,
   restoredPendingResult: null,
   difficulty: 'medium',
+  coachAvailable: false,
+  coachAssist: 'off',
+  coachBriefing: null,
+  defaultPlay: null,
+  defaultLabel: null,
+  defaultSource: 'classic',
+  clockTip: '',
   playLogVersion: 0,
   isKickoff: false,
   halftimePending: false,
@@ -128,6 +135,15 @@ export const useGameStore = create((set, get) => ({
     
     // human_team_id comes from backend
     const human_team_id = state.human_team_id || state.humanTeamId
+
+    // Coach Assist is engine-owned; legacy responses without these fields stay classic.
+    const coachAvailable = state.coach_available === true
+    const coachAssist = typeof state.coach_assist === 'string' ? state.coach_assist : 'off'
+    const coachBriefing = state.coach_briefing || null
+    const defaultPlay = state.default_play ?? null
+    const defaultLabel = state.default_label ?? null
+    const defaultSource = state.default_source || 'classic'
+    const clockTip = state.clock_tip || ''
     
     // Check if possession changed to reset no-huddle mode
     const currentPossession = get().possession
@@ -168,6 +184,13 @@ export const useGameStore = create((set, get) => ({
       // Update season from backend if provided
       currentSeason: state.season || get().currentSeason,
       rulesSeason: state.rules_season || state.season || get().rulesSeason,
+      coachAvailable,
+      coachAssist,
+      coachBriefing,
+      defaultPlay,
+      defaultLabel,
+      defaultSource,
+      clockTip,
     })
   },
    
@@ -331,6 +354,13 @@ export const useGameStore = create((set, get) => ({
               pendingPat: backendData.game_state.pending_pat || false,
               canGoForTwo: backendData.game_state.can_go_for_two === true,
               currentSeason: backendData.game_state.season || replayData.season || '1983',
+              coachAvailable: backendData.game_state.coach_available === true,
+              coachAssist: backendData.game_state.coach_assist || 'off',
+              coachBriefing: backendData.game_state.coach_briefing || null,
+              defaultPlay: backendData.game_state.default_play ?? null,
+              defaultLabel: backendData.game_state.default_label ?? null,
+              defaultSource: backendData.game_state.default_source || 'classic',
+              clockTip: backendData.game_state.clock_tip || '',
             });
           })
           .catch(err => {
@@ -459,6 +489,13 @@ export const useGameStore = create((set, get) => ({
               halftimePending: data.game_state.halftime_pending || false,
               pendingPat: data.game_state.pending_pat || false,
               currentSeason: data.game_state.season || replayData.season || '1983',
+              coachAvailable: data.game_state.coach_available === true,
+              coachAssist: data.game_state.coach_assist || 'off',
+              coachBriefing: data.game_state.coach_briefing || null,
+              defaultPlay: data.game_state.default_play ?? null,
+              defaultLabel: data.game_state.default_label ?? null,
+              defaultSource: data.game_state.default_source || 'classic',
+              clockTip: data.game_state.clock_tip || '',
             });
             return data;
           });

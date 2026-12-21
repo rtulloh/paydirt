@@ -56,6 +56,31 @@ option to search all seasons. Published builds include generated 1977, 1983, 202
 2025 teams plus the fictional 2026 Thunderhawks and Ironclads. Additional teams require
 locally installed charts in the desktop or source application.
 
+### Team Identity & Coach Assist
+
+When either selected team has a team-tendency profile (currently the 2025
+teams), the team picker shows a **COACH ASSIST** selector with **Off**,
+**Hints**, and **Full** choices plus identity cards for the profiled sides.
+Campaign fixtures offer the same selector in the **Game setup** dialog. Coach
+Assist is human guidance only; **Difficulty** still controls CPU strength, and
+changing one does not change the other. A side without a profile is omitted
+rather than given an invented identity. In a mixed-season game where only one
+side is profiled, the controls remain available and only that side is
+described.
+
+In game, the engine-owned briefing appears once when possession changes to your
+side (and once at your first snap), then collapses to a **Coach: Hints/Full**
+chip while any late-game clock note stays visible. Select the chip to reopen the
+briefing, **Hide panel** to dismiss it, or **Scouting details** for the profiles,
+this-game observed samples, and definitions. **Hints** shows identity, scouting,
+and clock guidance; **Full** adds chart-only offensive suggestions and marks the
+top suggestion as the default play. **Off** restores the classic defaults
+(Medium Pass `7` on ordinary offense and Standard `A` on ordinary defense) and
+hides the briefing. The briefing shows no PROE and no separate `Recommended:`
+line; the recommendation is expressed through the highlighted default play.
+Unprofiled seasons, legacy saves, and matchups without profile data show no
+Coach Assist controls and keep the classic game interface.
+
 End-zone interception returns are a game-time decision only. There is no pre-game
 return setting. When your team intercepts in its own end zone, the engine pauses
 after locating the catch and shows the engine-provided catch depth, score and

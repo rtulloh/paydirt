@@ -1,8 +1,8 @@
 # Team tendencies manual play-test plan (2025 POC)
 
 **Status:** Developer-only test plan for branch `poc/team-tendencies-2025`.
-It is intended to follow the automated calibration in
-[the POC note](team-tendencies-2025-poc.md).
+It covers the CLI pilot and the browser UI follow-up after the automated
+calibration in [the POC note](team-tendencies-2025-poc.md).
 
 ## Purpose
 
@@ -17,7 +17,7 @@ model. Manual play-tests answer the questions a simulation cannot:
 - Is coach assist clearly independent of difficulty, and does the one-shot
   possession display plus `Z` redisplay behave predictably?
 - Are there obvious presentation, flow, or scouting-text problems that should
-  be fixed before web UI work?
+  be fixed before merging or packaging the POC?
 
 These games are **face-validity and usability evidence**, not a win-rate or
 statistical-power study. A sensible call can still lose, and a short manual
@@ -168,6 +168,59 @@ run_paydirt g12-bengals-ravens-hard-hints 2025/Bengals 2025/Ravens hard hints
 The same matchup is intentional: it isolates the assist and difficulty
 presentation from opponent-profile changes.
 
+## Browser UI play-test plan
+
+Run the browser from source using the two development services described in
+[paydirt-web/README.md](../../paydirt-web/README.md) and open
+`http://localhost:5173`. Use a fresh browser profile or clear saved POC sessions
+so checkpoint behavior is not confused with an older session. The browser build
+contains the public 2025 profiles and the public 2026 sample teams. Production
+UI support remains intentionally conditional: unprofiled seasons and legacy
+saves must stay classic.
+
+The browser does not need a separate game log for this pass. Use the on-screen
+play log, final statistics, and screenshots/notes under ignored
+`.ai-audits/manual-play/2025/ui/` when a visual finding needs evidence.
+
+### UI test matrix
+
+| Case | Teams and human side | Settings | Primary checks |
+|------|----------------------|----------|----------------|
+| `ui01-2025-hints` | Human `2025/Bengals` home vs CPU `2025/Ravens` | Medium, `Hints` | Team picker shows both identity cards and a `Hints` default; in-game briefing appears once, collapses to `Coach: Hints`, reopens from the chip, and the scouting drawer shows profiles, definitions, and sample-labeled observations; clock advice appears only when relevant; no chart-only suggestions |
+| `ui02-2025-full` | Human `2025/Bengals` home vs CPU `2025/Ravens` | Easy or Medium, `Full` | Briefing includes chart-only suggestions and honest framing; top suggestion is the highlighted default; recent calls rotate and are labeled; no `Recommended:` line or PROE; turning Coach off returns defaults to classic `7`/`A` |
+| `ui03-coach-off` | Human `2025/Bengals` home vs CPU `2025/Ravens` | Medium, `Off` | No briefing, no `Coach` chip, no default highlight, and classic defaults from the first snap |
+| `ui04-unprofiled` | Human and CPU from `2026` | Any difficulty | No identity cards, no Coach Assist selector, no coach chip/panel; the classic game UI is unchanged |
+| `ui05-mixed-home-profile` | Human `2025/Ravens` home vs CPU `2026/Ironclads` away | Medium, `Hints` or `Full` | Coach Assist remains available; home side is the only profile shown; briefing omits an empty opponent column; scouting drawer lists only the 2025 Ravens; 2025 rules govern the game |
+| `ui06-mixed-away-profile` | Human `2026/Ironclads` home vs CPU `2025/Ravens` away (or human `2025/Ravens` away) | Medium, `Hints` | Coach Assist remains available for the one profiled side; only the Ravens profile appears in briefing and scouting drawer; unpaid/unprofiled side is not given invented identity; home-edition rules still govern |
+| `ui07-checkpoint` | Any profiled game | Toggle `Off`/`Hints`/`Full`, play a snap, save, reload/restore | Coach mode survives checkpoint restore; an existing briefing does not replay as a new possession; defaults and observations remain consistent; no duplicate play-log entries or save failures |
+
+### Browser-specific checks
+
+- **One-shot briefing:** the verbose panel opens on the first human snap and on
+  a genuine change to the human side, but does not reopen on every play once
+  acknowledged. Hiding it keeps the chip and any active clock tip available.
+  Opening the chip after dismissal shows the current briefing without changing
+  the underlying calls.
+- **Coach controls are independent:** changing Difficulty must not change Coach
+  Assist, and switching Coach Assist must not change CPU difficulty or the CPU's
+  team identity. `Off` must be available even when profiles exist.
+- **Identity cards:** cards show broad identity, base front (`3-4`/`4-3`),
+  coaching note, and the current season/team. They must not show PROE. Cards
+  follow the selected home/away seats, including when the human chooses `AWAY`,
+  and only the profiled seat is rendered in a mixed-season game.
+- **Scouting details:** the drawer opens from the briefing, closes with Escape,
+  close button, or backdrop, and shows only profiled teams. Observed lines keep
+  denominators (for example, `4/11 calls`) and reset appropriately on drives.
+- **Defaults and highlight:** while Coach Assist is on, the engine-selected
+  default is visibly highlighted on the play grid. With it off, no highlight
+  remains and the classic defaults return. Fourth-down and goal-line overrides
+  still follow the engine.
+- **Campaign setup:** when a fixture includes at least one profiled team, the
+  Game setup dialog offers `Off`/`Hints`/`Full` and forwards the choice with
+  difficulty and side. Unprofiled fixtures hide the selector.
+- **Classic fallback:** an unprofiled matchup or restored legacy session must
+  never show dead controls, an empty coach bar, or altered default calls.
+
 ## Suggested play order and sample size
 
 Start with a four-game pilot before committing to the whole matrix:
@@ -298,5 +351,8 @@ per-game call tables; that parser and the transcripts remain under ignored
 - Phase B demonstrates that `hints`, `full`, and `off` work independently on
   Easy and Medium, with no chart-odds leakage in `hints` and no difficulty
   collapse.
+- The browser matrix demonstrates the one-shot briefing, chip reopen, Coach
+  off/classic fallback, mixed-season one-sided profiles, identity cards, and
+  checkpoint restore without breaking the unprofiled UI.
 - Findings are reviewed against the automated calibration. Confirmed defects
-  get focused fixes and tests before any web UI work or merge decision.
+  get focused fixes and tests before any merge or packaging decision.

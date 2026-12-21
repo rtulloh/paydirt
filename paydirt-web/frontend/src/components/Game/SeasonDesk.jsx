@@ -3,6 +3,7 @@ import { useNativeLibrary } from '../../runtime/useNativeLibrary';
 import * as api from '../../runtime/campaigns';
 import { gameFetch } from '../../runtime/gameFetch';
 import { API_BASE } from '../../config';
+import TeamIdentityCard from './TeamIdentityCard';
 import './SeasonDesk.css';
 
 const TABS = ['Overview', 'Schedule', 'Team statistics', 'Leaders'];
@@ -409,9 +410,11 @@ export default function SeasonDesk({ onMenu, onPlay, onSaves }) {
       setTab('Schedule');
     });
   }
-  async function play(humanIsHome, difficulty) {
+  async function play(humanIsHome, difficulty, coachAssist = null) {
     await run(async () => {
-      const data = await api.startCampaignGame(record, pendingGame.id, { human_is_home: humanIsHome, difficulty });
+      const options = { human_is_home: humanIsHome, difficulty };
+      if (coachAssist) options.coach_assist = coachAssist;
+      const data = await api.startCampaignGame(record, pendingGame.id, options);
       setPendingGame(null);
       onPlay({ ...data, difficulty: data.difficulty || difficulty });
     });
@@ -745,8 +748,30 @@ function SeasonSetup({ templates, busy, error, setError, onCreate, onClose }) {
 function GameSetup({ fixture, participants, busy, error, onStart, onClose }) {
   const [side, setSide] = useState('home');
   const [difficulty, setDifficulty] = useState('medium');
+  const [coachAssist, setCoachAssist] = useState('hints');
+  const [profiles, setProfiles] = useState({ home: null, away: null });
   const form = useRef(null);
   const coach = useRef(null);
+  const homeParticipant = participants[fixture.home_id];
+  const awayParticipant = participants[fixture.away_id];
+  const homeEditionId = homeParticipant ? editionId(homeParticipant) : '';
+  const awayEditionId = awayParticipant ? editionId(awayParticipant) : '';
+  useEffect(() => {
+    let active = true;
+    if (!homeEditionId || !awayEditionId) return undefined;
+    const seasons = [...new Set([homeParticipant?.season, awayParticipant?.season].filter(Boolean))];
+    Promise.all(seasons.map(season => gameFetch(`${API_BASE}/api/teams?season=${encodeURIComponent(season)}`)
+      .then(response => response.ok ? response.json() : { teams: [] })
+      .then(body => Object.fromEntries((body.teams || []).map(team => [`${season}/${team.id}`, team.tendencies || null])))
+      .catch(() => ({}))))
+      .then(results => {
+        if (!active) return;
+        const map = Object.assign({}, ...results);
+        setProfiles({ home: map[homeEditionId] || null, away: map[awayEditionId] || null });
+      });
+    return () => { active = false; };
+  }, [homeEditionId, awayEditionId, homeParticipant?.season, awayParticipant?.season]);
+  const profileAvailable = Boolean(profiles.home || profiles.away);
   useEffect(() => {
     const trigger = document.activeElement;
     coach.current?.focus();
@@ -762,7 +787,7 @@ function GameSetup({ fixture, participants, busy, error, onStart, onClose }) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   }
   return <div className="season-modal" role="dialog" aria-modal="true" aria-label="Game setup" onKeyDown={keyDown}>
-    <form ref={form} className="season-card" onSubmit={event => { event.preventDefault(); if (!busy) onStart(side === 'home', difficulty); }}>
+    <form ref={form} className="season-card" onSubmit={event => { event.preventDefault(); if (!busy) onStart(side === 'home', difficulty, profileAvailable ? coachAssist : null); }}>
       <div className="season-row"><h2>Game setup</h2><button type="button" disabled={busy} onClick={onClose}>Cancel</button></div>
       <p>Week {fixture.week} · {edition(participants[fixture.away_id])} at {edition(participants[fixture.home_id])}</p>
       {error && <p role="alert" className="season-error">{error}</p>}
@@ -773,6 +798,17 @@ function GameSetup({ fixture, participants, busy, error, onStart, onClose }) {
       <label>Difficulty<select value={difficulty} disabled={busy} onChange={event => setDifficulty(event.target.value)}>
         <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
       </select></label>
+      {profileAvailable && <>
+        <label>Coach Assist<select value={coachAssist} disabled={busy} onChange={event => setCoachAssist(event.target.value)}>
+          <option value="off">Off · classic defaults</option>
+          <option value="hints">Hints · identity and scouting</option>
+          <option value="full">Full · adds chart-only play suggestions</option>
+        </select></label>
+        <div className="space-y-2" data-testid="campaign-identity">
+          <TeamIdentityCard team={{ season: homeParticipant?.season, name: homeParticipant?.name, tendencies: profiles.home }} role="Home seat" />
+          <TeamIdentityCard team={{ season: awayParticipant?.season, name: awayParticipant?.name, tendencies: profiles.away }} role="Away seat" />
+        </div>
+      </>}
       <p className="season-note">Choose the CPU opponent’s difficulty for this game. Your choices are kept when you save and resume.</p>
       <button className="season-primary" disabled={busy}>Start game</button>
     </form>

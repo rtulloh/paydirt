@@ -40,6 +40,7 @@ SEASONS_DIR = get_builtin_seasons_path()
 
 from chart_viewer import ChartBookResponse, build_chart_book
 
+from paydirt.ai_analysis import EasyModeHelper, PlayCategory, categorize_play
 from paydirt.chart_loader import load_team_chart
 from paydirt.computer_ai import (
     cpu_should_accept_penalty,
@@ -49,6 +50,8 @@ from paydirt.computer_ai import (
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.play_resolver import DefenseType, PlayType, is_passing_play
 from paydirt.season_rules import load_season_rules
+from paydirt.team_tendencies import load_team_tendencies
+from paydirt.utils import fg_distance
 
 registry = OperationRegistry()
 
@@ -278,6 +281,7 @@ class Team(BaseModel):
     team_color: Optional[str] = None
     city: Optional[str] = None
     state: Optional[str] = None
+    tendencies: Optional[dict[str, Any]] = None
 
 
 class PenaltyOptionModel(BaseModel):
@@ -401,6 +405,7 @@ class NewGameRequest(BaseModel):
     play_as_home: bool = True
     opponent_team: Optional[str] = None
     difficulty: str = "medium"
+    coach_assist: str = "off"
     # Legacy predeclared choices remain supported. Policies add "ask" (human
     # decision after the catch) and "auto" (CPU situation policy).
     player_attempt_end_zone_interception_returns: bool = False
@@ -453,12 +458,21 @@ class GameStateResponse(BaseModel):
     away_end_zone_interception_return: bool = False
     home_end_zone_interception_policy: str = "touchback"
     away_end_zone_interception_policy: str = "touchback"
+    coach_available: bool = False
+    coach_assist: str = "off"
+    coach_briefing: Optional[dict[str, Any]] = None
+    default_play: Optional[str] = None
+    default_label: Optional[str] = None
+    default_source: str = "classic"
+    clock_tip: str = ""
 
 
 class NewGameResponse(BaseModel):
     game_id: str
     game_state: GameStateResponse
     difficulty: str = "medium"
+    coach_available: bool = False
+    coach_assist: str = "off"
 
 
 class PlayRequest(BaseModel):
@@ -475,6 +489,11 @@ class GameIdRequest(BaseModel):
     """Simple request model for endpoints that only need game_id."""
 
     game_id: str
+
+
+class CoachAssistRequest(BaseModel):
+    game_id: str
+    coach_assist: str
 
 
 class CPUPlayResponse(BaseModel):
@@ -569,6 +588,7 @@ def load_team_info(season_dir: Path, team_id: str) -> Team:
 
     team_info["season"] = season_dir.name
     team_info["edition_id"] = f"{season_dir.name}/{team_id}"
+    team_info["tendencies"] = load_team_tendencies(team_dir).display_dict()
     return Team(**team_info)
 
 
@@ -716,6 +736,381 @@ def _start_owed_overtime(game: dict[str, Any], engine) -> bool:
     game["overtime_pending"] = True
     return True
 
+
+COACH_ASSIST_LEVELS = ("off", "hints", "full")
+FIELD_GOAL_HOPE_YARDS = 5
+_OFFENSE_CHART_KEYS = {
+    "Line Plunge": "1",
+    "Off Tackle": "2",
+    "End Run": "3",
+    "Draw": "4",
+    "Screen": "5",
+    "Short": "6",
+    "Med": "7",
+    "Long": "8",
+    "T/E S/L": "9",
+}
+_OFFENSE_KEY_LABELS = {
+    "1": "Line Plunge",
+    "2": "Off Tackle",
+    "3": "End Run",
+    "4": "Draw",
+    "5": "Screen",
+    "6": "Short Pass",
+    "7": "Medium Pass",
+    "8": "Long Pass",
+    "9": "TE Short/Long",
+    "Q": "QB Sneak",
+    "P": "Punt",
+    "F": "Field Goal",
+}
+_DEFENSE_LABELS = {
+    "A": "Standard",
+    "B": "Short Yardage",
+    "C": "Spread",
+    "D": "Short Pass",
+    "E": "Long Pass",
+    "F": "Blitz",
+}
+
+
+def _normalize_coach_assist(value: Any) -> str:
+    level = "off" if value is None else str(value).strip().lower()
+    if level not in COACH_ASSIST_LEVELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported coach assist level: {value!r}. Use off, hints, or full.",
+        )
+    return level
+
+
+def _profile_active(profile: Any) -> bool:
+    return profile is not None and not getattr(profile, "is_neutral", True)
+
+
+def _coach_available_for_charts(home_chart: Any, away_chart: Any, human_is_home: bool) -> bool:
+    own_chart, opponent_chart = (
+        (home_chart, away_chart) if human_is_home else (away_chart, home_chart)
+    )
+    return (
+        _profile_active(getattr(own_chart, "tendencies", None))
+        or _profile_active(getattr(opponent_chart, "tendencies", None))
+    )
+
+
+def _coach_charts(game: dict[str, Any]) -> tuple[Any, Any]:
+    engine = game["engine"]
+    home_chart = getattr(engine.state, "home_chart", None)
+    away_chart = getattr(engine.state, "away_chart", None)
+    human_is_home = game.get(
+        "human_is_home", game["home_team"].id == game.get("player_team_id")
+    )
+    return (home_chart, away_chart) if human_is_home else (away_chart, home_chart)
+
+
+def _coach_available(game: dict[str, Any]) -> bool:
+    own_chart, opponent_chart = _coach_charts(game)
+    return (
+        _profile_active(getattr(own_chart, "tendencies", None))
+        or _profile_active(getattr(opponent_chart, "tendencies", None))
+    )
+
+
+def _effective_coach_assist(game: dict[str, Any]) -> str:
+    mode = str(game.get("coach_assist") or "off").strip().lower()
+    if mode not in COACH_ASSIST_LEVELS:
+        mode = "off"
+    return mode if _coach_available(game) else "off"
+
+
+def _empty_coach_observations() -> dict[str, list[Any]]:
+    return {"offense": [], "defense": [], "drive": []}
+
+
+def _coach_observations(game: dict[str, Any]) -> dict[str, list[Any]]:
+    observations = game.get("coach_observations")
+    if not isinstance(observations, dict):
+        observations = _empty_coach_observations()
+        game["coach_observations"] = observations
+    for key in ("offense", "defense", "drive"):
+        if not isinstance(observations.get(key), list):
+            observations[key] = []
+    return observations
+
+
+def _coach_helper(game: dict[str, Any]) -> EasyModeHelper | None:
+    mode = _effective_coach_assist(game)
+    if mode == "off":
+        return None
+    own_chart, opponent_chart = _coach_charts(game)
+    helper = EasyModeHelper(own_chart, opponent_chart, mode)
+    observations = _coach_observations(game)
+    for item in observations["offense"]:
+        if not isinstance(item, dict):
+            continue
+        try:
+            down = int(item["down"])
+            distance = int(item["distance"])
+            play = str(item["play"])
+            yards = int(item.get("yards", 0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        helper.record_opponent_offense(down, distance, play, yards)
+    for call in observations["defense"]:
+        try:
+            helper.record_opponent_defense(DefenseType(str(call)))
+        except (TypeError, ValueError):
+            continue
+    drive: list[PlayCategory] = []
+    for item in observations["drive"]:
+        if not isinstance(item, dict):
+            continue
+        if item.get("is_pass") is True:
+            category = PlayCategory.PASS
+        elif item.get("is_pass") is False:
+            category = PlayCategory.RUN
+        else:
+            category = categorize_play(str(item.get("play", "")))
+        if category != PlayCategory.SPECIAL:
+            drive.append(category)
+    helper.opponent_tracker.recent_plays = drive[-helper.opponent_tracker.max_recent_plays:]
+    return helper
+
+
+def _human_is_on_offense(game: dict[str, Any]) -> bool:
+    engine = game["engine"]
+    human_is_home = game.get(
+        "human_is_home", game["home_team"].id == game.get("player_team_id")
+    )
+    return human_is_home == engine.state.is_home_possession
+
+
+def _human_clock_context(game: dict[str, Any]) -> tuple[int, int]:
+    state = game["engine"].state
+    human_is_home = game.get(
+        "human_is_home", game["home_team"].id == game.get("player_team_id")
+    )
+    human_score = state.home_score if human_is_home else state.away_score
+    opponent_score = state.away_score if human_is_home else state.home_score
+    timeouts = state.home_timeouts if human_is_home else state.away_timeouts
+    return human_score - opponent_score, timeouts
+
+
+def _classic_default_play(state: Any, player_offense: bool) -> tuple[str, str]:
+    if player_offense:
+        if state.down == 4:
+            return "P", "Punt"
+        return "7", "Medium Pass"
+    if state.yards_to_go <= 2:
+        return "B", "Short Yardage"
+    return "A", "Standard"
+
+
+def _field_goal_in_range(engine: Any) -> bool:
+    special_teams = getattr(engine.state.possession_team, "special_teams", None)
+    reach = 0
+    for cell in getattr(special_teams, "field_goal", {}).values():
+        try:
+            reach = max(reach, int(str(cell).strip()))
+        except ValueError:
+            continue
+    if reach <= 0:
+        return True
+    return 100 - engine.state.ball_position <= reach + FIELD_GOAL_HOPE_YARDS
+
+
+def _coach_fourth_down_default(engine: Any) -> tuple[str, str]:
+    distance = fg_distance(engine.state.ball_position)
+    if _field_goal_in_range(engine) and distance <= 45:
+        return "F", "Field Goal"
+    return "P", "Punt"
+
+
+def _sync_coach_side(game: dict[str, Any], player_offense: bool) -> None:
+    if _effective_coach_assist(game) == "off":
+        return
+    side = "offense" if player_offense else "defense"
+    if game.get("coach_side") != side:
+        game["coach_side"] = side
+        game["coach_briefing_id"] = int(game.get("coach_briefing_id", 0) or 0) + 1
+        _coach_observations(game)["drive"] = []
+
+
+def _coach_response_fields(
+    game: dict[str, Any], player_offense: bool
+) -> dict[str, Any]:
+    available = _coach_available(game)
+    mode = _effective_coach_assist(game)
+    if not available or mode == "off":
+        default_key, default_label = _classic_default_play(
+            game["engine"].state, player_offense
+        )
+        return {
+            "coach_available": available,
+            "coach_assist": mode,
+            "coach_briefing": None,
+            "default_play": default_key,
+            "default_label": default_label,
+            "default_source": "classic",
+            "clock_tip": "",
+        }
+
+    _sync_coach_side(game, player_offense)
+    helper = _coach_helper(game)
+    state = game["engine"].state
+    if helper is None:
+        default_key, default_label = _classic_default_play(state, player_offense)
+        return {
+            "coach_available": available,
+            "coach_assist": mode,
+            "coach_briefing": None,
+            "default_play": default_key,
+            "default_label": default_label,
+            "default_source": "classic",
+            "clock_tip": "",
+        }
+
+    suggestions: list[dict[str, Any]] = []
+    if mode == "full" and player_offense:
+        for suggestion in helper.suggest_offense_plays(
+            state.down,
+            state.yards_to_go,
+            3,
+            ball_position=state.ball_position,
+            history=getattr(game["engine"], "offensive_call_history", None),
+            is_home=state.is_home_possession,
+        ):
+            key = _OFFENSE_CHART_KEYS.get(str(suggestion.get("play")))
+            if key is None:
+                continue
+            suggestions.append(
+                {
+                    "key": key,
+                    "play": str(suggestion.get("play", "")),
+                    "label": _OFFENSE_KEY_LABELS.get(key, str(suggestion.get("play", ""))),
+                    "target_yards": int(suggestion.get("target_yards", 0)),
+                    "target_rate": float(suggestion.get("target_rate", 0)),
+                    "success_rate": float(suggestion.get("success_rate", 0)),
+                    "avg_yards": float(suggestion.get("avg_yards", 0)),
+                    "coverage": float(suggestion.get("coverage", 0)),
+                    "limited_data": bool(suggestion.get("limited_data", False)),
+                    "recently_called": bool(suggestion.get("recently_called", False)),
+                    "explanation": str(suggestion.get("explanation", "")),
+                }
+            )
+
+    score_diff, timeouts_remaining = _human_clock_context(game)
+    clock_tip = helper.get_clock_advice(
+        state.quarter,
+        state.time_remaining,
+        score_diff,
+        timeouts_remaining=timeouts_remaining,
+        is_offense=player_offense,
+    )
+
+    if player_offense:
+        if state.down == 4:
+            default_key, default_label = _coach_fourth_down_default(game["engine"])
+            default_source = "coach"
+        elif state.ball_position >= 95:
+            if state.yards_to_go <= 1:
+                default_key, default_label, default_source = "Q", "QB Sneak", "coach"
+            elif suggestions and suggestions[0]["key"] in {"1", "2", "3", "4"}:
+                default_key = suggestions[0]["key"]
+                default_label = suggestions[0]["label"]
+                default_source = "coach"
+            else:
+                default_key, default_label, default_source = "1", "Line Plunge", "coach"
+        elif suggestions:
+            default_key = suggestions[0]["key"]
+            default_label = suggestions[0]["label"]
+            default_source = "coach"
+        else:
+            default_key, default_label = _classic_default_play(state, True)
+            default_source = "classic"
+    else:
+        choice = helper.suggest_defense(state.down, state.yards_to_go)
+        if choice not in _DEFENSE_LABELS:
+            default_key, default_label = _classic_default_play(state, False)
+            default_source = "classic"
+        else:
+            default_key, default_label, default_source = choice, _DEFENSE_LABELS[choice], "coach"
+
+    briefing = {
+        "briefing_id": int(game.get("coach_briefing_id", 0) or 0),
+        "mode": mode,
+        "side": "offense" if player_offense else "defense",
+        "own_lines": helper.own_coaching_lines(player_offense),
+        "opponent_lines": helper.opponent_coaching_lines(player_offense),
+        "observed_lines": helper.observed_sample_lines(
+            player_offense, state.down, state.yards_to_go
+        ),
+        "clock_tip": clock_tip,
+        "suggestions": suggestions,
+    }
+    return {
+        "coach_available": available,
+        "coach_assist": mode,
+        "coach_briefing": briefing,
+        "default_play": default_key,
+        "default_label": default_label,
+        "default_source": default_source,
+        "clock_tip": clock_tip,
+    }
+
+
+def _apply_coach_assist(game: dict[str, Any], mode: str) -> None:
+    previous = _effective_coach_assist(game)
+    game["coach_assist"] = mode
+    game["coach_available"] = _coach_available(game)
+    if mode == "off":
+        return
+    side = "offense" if _human_is_on_offense(game) else "defense"
+    previous_side = game.get("coach_side")
+    game["coach_side"] = side
+    if mode != previous or previous_side != side:
+        game["coach_briefing_id"] = int(game.get("coach_briefing_id", 0) or 0) + 1
+
+
+def _record_coach_observation(
+    game: dict[str, Any],
+    *,
+    player_offense: bool,
+    down: int,
+    distance: int,
+    offense_play: PlayType | None,
+    defense_play: DefenseType | None,
+    yards_gained: int,
+) -> None:
+    if _effective_coach_assist(game) == "off":
+        return
+    observations = _coach_observations(game)
+    if player_offense:
+        if (
+            offense_play not in (
+                PlayType.PUNT, PlayType.FIELD_GOAL, PlayType.KICKOFF,
+                PlayType.SPIKE_BALL, PlayType.QB_KNEEL,
+            )
+            and isinstance(defense_play, DefenseType)
+        ):
+            observations["defense"].append(defense_play.value)
+        return
+    if offense_play is None:
+        return
+    category = categorize_play(offense_play.value)
+    if category == PlayCategory.SPECIAL:
+        return
+    entry = {
+        "down": int(down),
+        "distance": int(distance),
+        "play": offense_play.value,
+        "yards": int(yards_gained),
+        "is_pass": category == PlayCategory.PASS,
+    }
+    observations["offense"].append(entry)
+    observations["drive"].append(entry)
+
+
 def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = None) -> GameStateResponse:
     human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
     is_home_possession = game["engine"].state.is_home_possession
@@ -794,6 +1189,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         season=game.get("season", "1983"),
         rules_season=str(game.get("rules_season") or game["engine"].season_rules.season),
         play_history=game.get("play_history", []),
+        **_coach_response_fields(game, player_offense),
     )
     return response
 
@@ -969,6 +1365,7 @@ def _extract_team_name(team_id: str, season: str) -> str:
 
 @registry.post("/api/game/new", response_model=NewGameResponse)
 async def new_game(request: NewGameRequest):
+    requested_coach_assist = _normalize_coach_assist(request.coach_assist)
     player_season = request.player_season or request.season
     opponent_season = request.opponent_season or request.season
     player_team = _extract_team_name(request.player_team, player_season)
@@ -1001,6 +1398,8 @@ async def new_game(request: NewGameRequest):
     away_team = load_team_info(away_dir, away_id)
     home_chart = load_team_chart(str(home_dir / home_id))
     away_chart = load_team_chart(str(away_dir / away_id))
+    coach_available = _coach_available_for_charts(home_chart, away_chart, player_is_home)
+    coach_assist = requested_coach_assist if coach_available else "off"
 
     game_id = f"game_{uuid.uuid4().hex[:8]}"
 
@@ -1038,6 +1437,11 @@ async def new_game(request: NewGameRequest):
         "created_at": datetime.now(),
         "season": home_dir.name,
         "difficulty": difficulty,
+        "coach_available": coach_available,
+        "coach_assist": coach_assist,
+        "coach_observations": _empty_coach_observations(),
+        "coach_briefing_id": 0,
+        "coach_side": None,
     }
 
 
@@ -1047,7 +1451,25 @@ async def new_game(request: NewGameRequest):
         game_id=game_id,
         game_state=game_state_to_response(game),
         difficulty=difficulty,
+        coach_available=coach_available,
+        coach_assist=coach_assist,
     )
+
+
+@registry.post("/api/game/coach-assist")
+async def set_coach_assist(request: CoachAssistRequest) -> dict:
+    """Change human guidance without changing CPU difficulty or play choices."""
+    if request.game_id not in games:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = games[request.game_id]
+    mode = _normalize_coach_assist(request.coach_assist)
+    if mode != "off" and not _coach_available(game):
+        raise HTTPException(
+            status_code=400,
+            detail="Coach assist is unavailable for this matchup: no team tendency profile exists.",
+        )
+    _apply_coach_assist(game, mode)
+    return {"game_state": game_state_to_response(game)}
 
 
 @registry.get("/api/game/state/{game_id}", response_model=GameStateResponse)
@@ -1341,6 +1763,16 @@ async def execute_play(request: PlayRequest):
         call_defensive_timeout=cpu_defensive_timeout or request.call_defensive_timeout,
         punt_short_drop=punt_short_drop,
         punt_coffin_corner_yards=punt_coffin_corner_yards,
+    )
+
+    _record_coach_observation(
+        game,
+        player_offense=player_offense,
+        down=down_before,
+        distance=distance_before,
+        offense_play=offense_play,
+        defense_play=defense_play,
+        yards_gained=result.yards_gained,
     )
 
     if player_offense and game["ai"].opponent_model is not None:

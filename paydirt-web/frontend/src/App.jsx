@@ -169,6 +169,7 @@ const handleCoinTossComplete = async (coinData) => {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.detail || 'Could not process the coin toss.');
+  if (data.game_state) updateGameState(data.game_state);
   setPossession(data.possession);
   setPlayerOffense(data.player_offense);
 

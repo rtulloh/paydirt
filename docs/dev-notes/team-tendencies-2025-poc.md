@@ -1,10 +1,11 @@
 # 2025 team tendencies and coach-assist POC
 
-**Status:** Implemented prototype on branch `poc/team-tendencies-2025`, CLI-first.
-Multi-seed calibration and source validation are complete; manual CLI
-play-testing is next. Web UI support, historical-era profiles, and any decision
-to merge are still pending review. Released season charts and `team.yaml`
-metadata are unchanged.
+**Status:** Implemented prototype on branch `poc/team-tendencies-2025` with CLI
+and browser UI support. Multi-seed calibration, source validation, automated
+CLI/UI contract tests, and the first CLI manual play-test round are complete.
+The browser UI manual play-test pass is next; historical-era profiles and any
+decision to merge are still pending review. Released season charts and
+`team.yaml` metadata are unchanged.
 
 ## Question
 
@@ -328,10 +329,12 @@ caricatures.
 
 ## Manual play-testing
 
-The next validation step is human play against the CPU with captured terminal
-transcripts. See the
-[manual play-test plan](team-tendencies-manual-playtest.md) for the game
-matrix, exact commands, capture procedure, sample sizes, and notes checklist.
+The CLI manual round established the identity feel, one-shot briefing,
+independent Coach Assist levels, and classic fallback. The next validation step
+is the browser UI pass through the same profiles and mixed-season cases. See the
+[manual play-test plan](team-tendencies-manual-playtest.md) for the CLI matrix,
+the browser UI matrix, exact commands, capture procedure, sample sizes, and
+notes checklist.
 
 ## Open questions and recommendations
 
@@ -343,12 +346,12 @@ matrix, exact commands, capture procedure, sample sizes, and notes checklist.
    tilt in `ComputerAI.select_defense()`; pressure rate changes the identity
    label and coach-assist text only. Confirm manually before deciding whether to
    add a distinct pressure-without-extra-rushers tactic.
-3. **Design the web UI after CLI confidence.** Likely surfaces: identity on team
-   selection or a pre-game scouting card, a coach-assist level selector
-   independent of difficulty, and a helper panel that shows the same core-engine
-   summaries. Game state should remain owned by the core engine, with the
-   backend exposing summary strings and observations rather than recomputing
-   them in the frontend.
+3. **Validate the browser UI pass.** The prototype now exposes identity cards,
+   an independent Coach Assist selector, a one-shot briefing/chip, scouting
+   details, and engine-owned defaults in team selection, campaign setup, and
+   play. The manual UI matrix should confirm mixed-season fallback, classic
+   defaults when Coach Assist is off, and checkpoint persistence before the
+   design is treated as merge-ready.
 4. **Keep coach assist honest and beginner-friendly.** Word hints as coaching
    principles rather than optimal-play guarantees. Keep observed tracking
    limited to visible executed calls and label the sample size. Consider showing

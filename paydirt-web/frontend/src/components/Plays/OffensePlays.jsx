@@ -22,7 +22,7 @@ const OFFENSIVE_PLAYS = {
   ],
 }
 
-export function OffensePlays({ selectedPlay, onSelectPlay, disabled = false, isHumanTurn = true }) {
+export function OffensePlays({ selectedPlay, onSelectPlay, defaultPlay = null, disabled = false, isHumanTurn = true }) {
   const handleKeyPress = useCallback((event) => {
     // Ignore if disabled, not human's turn, or modifier keys are pressed (Ctrl/Cmd for shortcuts)
     if (disabled || !isHumanTurn || event.ctrlKey || event.metaKey || event.altKey) return
@@ -37,22 +37,36 @@ export function OffensePlays({ selectedPlay, onSelectPlay, disabled = false, isH
     return () => window.removeEventListener('keydown', handleKeyPress)
   }, [handleKeyPress])
 
-  const renderPlayButton = (play) => (
-    <button
-      key={play.key}
-      onClick={() => onSelectPlay(play.key)}
-      disabled={disabled || !isHumanTurn}
-      className={`
-        bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:cursor-not-allowed
-        rounded-lg p-3 flex flex-col items-center justify-center transition-colors
-        ${selectedPlay === play.key ? 'ring-2 ring-yellow-400 bg-gray-600' : ''}
-      `}
-      data-testid={`offense-play-${play.key.toLowerCase()}`}
-    >
-      <span className="text-lg font-bold text-white">{play.key}</span>
-      <span className="text-xs text-gray-400">{play.name}</span>
-    </button>
-  )
+  const renderPlayButton = (play) => {
+    const isSelected = selectedPlay === play.key
+    const isDefault = defaultPlay === play.key
+    return (
+      <button
+        key={play.key}
+        onClick={() => onSelectPlay(play.key)}
+        disabled={disabled || !isHumanTurn}
+        className={`
+          bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:cursor-not-allowed
+          rounded-lg p-3 flex flex-col items-center justify-center transition-colors
+          ${isSelected ? 'ring-2 ring-yellow-400 bg-gray-600' : isDefault ? 'ring-2 ring-amber-400' : ''}
+        `}
+        data-testid={`offense-play-${play.key.toLowerCase()}`}
+        data-default={isDefault ? 'true' : undefined}
+      >
+        <span className="text-lg font-bold text-white">{play.key}</span>
+        <span className="text-xs text-gray-400">{play.name}</span>
+        {isDefault && (
+          <span
+            aria-hidden="true"
+            data-testid={`offense-default-${play.key.toLowerCase()}`}
+            className="mt-0.5 rounded bg-amber-400/20 px-1 text-[8px] font-bold uppercase tracking-wide text-amber-300"
+          >
+            Default
+          </span>
+        )}
+      </button>
+    )
+  }
 
   if (!isHumanTurn) {
     return (

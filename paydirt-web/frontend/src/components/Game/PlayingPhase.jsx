@@ -17,6 +17,8 @@ import GameControls from './GameControls.tsx';
 import Halftime from './Halftime';
 import OvertimeAnnouncement from './OvertimeAnnouncement';
 import ChartViewer from './ChartViewer';
+import CoachBriefing from './CoachBriefing';
+import ScoutingDrawer from './ScoutingDrawer';
 import { useGameStore } from '../../store/gameStore';
 import { checkPendingPat, deriveKickoffTeams, derivePlayLogTeams } from '../../utils/gameFlowLogic';
 import { API_BASE } from '../../config';
@@ -86,6 +88,11 @@ const PlayingPhase = () => {
     noHuddleMode,
     clearModifiers,
     gameOver,
+    coachAvailable,
+    coachAssist,
+    coachBriefing,
+    defaultPlay,
+    clockTip,
   } = store;
 
   const [localLastResult, setLocalLastResult] = useState(null);
@@ -114,9 +121,23 @@ const PlayingPhase = () => {
   const [showOvertime, setShowOvertime] = useState(false);
   // The overtime coin toss lives on the announcement card until possession is set.
   const [otToss, setOtToss] = useState(null);
+  const [coachPanelOpen, setCoachPanelOpen] = useState(false);
+  const [acknowledgedBriefingId, setAcknowledgedBriefingId] = useState(null);
+  const [showScouting, setShowScouting] = useState(false);
+  const [coachBusy, setCoachBusy] = useState(false);
+  const coachBusyRef = useRef(false);
   const halftimeShownRef = useRef(false);
   const halftimeAcknowledgedRef = useRef(false);
   const normalPlayBlocked = halftimePending || showHalftime || overtimePending || showOvertime || isKickoff;
+  const briefingId = coachBriefing?.briefing_id ?? null;
+  const coachingOn = coachAvailable === true && coachAssist !== 'off';
+  const coachBlocked = gameOver || isKickoff || pendingPat || halftimePending || showHalftime
+    || overtimePending || showOvertime || localShowPatChoice || localShowPenaltyChoice
+    || localShowEndZoneChoice || showCpuDecision || pendingCpuFourthDown;
+  const briefingAvailable = Boolean(coachingOn && coachBriefing && !coachBlocked);
+  const briefingFresh = briefingId != null && briefingId !== acknowledgedBriefingId;
+  const showBriefing = briefingAvailable && (coachPanelOpen || briefingFresh);
+  const activeDefaultPlay = coachingOn ? defaultPlay : null;
   // A click callback may predate the render that displays the halftime overlay.
   const blocksNormalPlay = () => {
     const current = useGameStore.getState();
@@ -136,6 +157,21 @@ const PlayingPhase = () => {
 
   // Consume the restored presentation once; local choice state then follows API results.
   useEffect(() => { useGameStore.setState({ restoredPendingResult: null }); }, []);
+
+  useEffect(() => {
+    setCoachPanelOpen(false);
+    setAcknowledgedBriefingId(null);
+  }, [gameId]);
+
+  useEffect(() => {
+    if (!briefingAvailable || !briefingFresh) return;
+    setCoachPanelOpen(true);
+    setAcknowledgedBriefingId(briefingId);
+  }, [briefingAvailable, briefingFresh, briefingId]);
+
+  useEffect(() => {
+    if (!coachingOn) setCoachPanelOpen(false);
+  }, [coachingOn]);
 
   // Every API path publishes the engine's final flag through the store.
   // Keep an outstanding PAT/decision on screen until it has been resolved.
@@ -1198,8 +1234,32 @@ const PlayingPhase = () => {
       setLocalExecuting(false);
     }
   };
+
+  const changeCoachAssist = async (mode) => {
+    if (!gameId || coachBusyRef.current) return;
+    if (mode !== 'off' && !coachAvailable) return;
+    coachBusyRef.current = true;
+    setCoachBusy(true);
+    setActionError(null);
+    try {
+      const res = await gameFetch(`${API_BASE}/api/game/coach-assist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_id: gameId, coach_assist: mode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Could not update Coach Assist.');
+      if (data.game_state) updateGameState(data.game_state);
+      if (mode === 'off') setCoachPanelOpen(false);
+    } catch (err) {
+      setActionError(err.message || 'Could not update Coach Assist.');
+    } finally {
+      coachBusyRef.current = false;
+      setCoachBusy(false);
+    }
+  };
   return (
-    <div className="flex flex-col h-screen bg-gray-900">
+    <div className="flex flex-col h-screen overflow-y-auto bg-gray-900">
       {(homeTeam?.season || awayTeam?.season) && <div className="text-gray-300 text-xs px-4 pt-2" role="note">
         Home: {homeTeam?.season} {homeTeam?.name} · Away: {awayTeam?.season} {awayTeam?.name} · Rules: {store.rulesSeason || store.currentSeason}
       </div>}
@@ -1225,6 +1285,41 @@ const PlayingPhase = () => {
         homeScoreFlash={homeScoreFlash}
         awayScoreFlash={awayScoreFlash}
       />
+
+      {coachAvailable && (
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-2 text-xs text-gray-300" data-testid="coach-bar">
+          <button
+            type="button"
+            data-testid="coach-chip"
+            aria-expanded={showBriefing}
+            disabled={coachBusy}
+            onClick={() => {
+              if (coachAssist === 'off') {
+                changeCoachAssist('hints');
+              } else {
+                setCoachPanelOpen((open) => !open);
+              }
+            }}
+            className="rounded-md border border-amber-500/60 bg-amber-500/10 px-3 py-1 font-semibold text-amber-300 hover:border-amber-300 disabled:opacity-50"
+          >
+            Coach: {coachAssist === 'off' ? 'Off' : coachAssist === 'full' ? 'Full' : 'Hints'}
+            <span aria-hidden="true"> {coachAssist === 'off' ? '▸' : showBriefing ? '▴' : '▾'}</span>
+          </button>
+          {coachingOn && !showBriefing && clockTip && (
+            <span role="note" data-testid="coach-clock-tip" className="text-amber-200">{clockTip}</span>
+          )}
+          {coachingOn && (
+            <button
+              type="button"
+              disabled={coachBusy}
+              onClick={() => changeCoachAssist('off')}
+              className="rounded-md border border-gray-600 px-2 py-1 text-gray-300 hover:border-amber-400 disabled:opacity-50"
+            >
+              Turn off coach
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex-shrink-0 px-4 py-4">
         <FootballField 
@@ -1425,6 +1520,17 @@ const PlayingPhase = () => {
         )}
       </div>
 
+      {showBriefing && (
+        <CoachBriefing
+          briefing={coachBriefing}
+          coachAssist={coachAssist}
+          busy={coachBusy}
+          onClose={() => setCoachPanelOpen(false)}
+          onModeChange={changeCoachAssist}
+          onOpenScouting={() => setShowScouting(true)}
+        />
+      )}
+
       <GamePlayArea plays={playLog} modifiers={
         <PlayModifiers
           selectedPlay={humanPlaySelected}
@@ -1436,6 +1542,7 @@ const PlayingPhase = () => {
             <OffensePlays
               selectedPlay={humanPlaySelected}
               onSelectPlay={handleOffensePlay}
+              defaultPlay={activeDefaultPlay}
               isHumanTurn={true}
               disabled={normalPlayBlocked || localExecuting || localShowPenaltyChoice || localShowEndZoneChoice}
             />
@@ -1449,6 +1556,7 @@ const PlayingPhase = () => {
               <DefensePlays
                 selectedPlay={humanPlaySelected}
                 onSelectPlay={handleDefensePlay}
+                defaultPlay={activeDefaultPlay}
                 isHumanTurn={true}
                 disabled={normalPlayBlocked || localExecuting || localShowPenaltyChoice || localShowEndZoneChoice}
               />
@@ -1520,6 +1628,15 @@ const PlayingPhase = () => {
           </button>
         </div>
       </div>
+
+      <ScoutingDrawer
+        open={showScouting}
+        onClose={() => setShowScouting(false)}
+        homeTeam={homeTeam}
+        awayTeam={awayTeam}
+        humanIsHome={humanIsHome}
+        briefing={coachBriefing}
+      />
     </div>
   );
 };

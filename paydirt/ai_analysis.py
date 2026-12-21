@@ -19,6 +19,12 @@ from paydirt.chart_loader import DefenseChart, OffenseChart, TeamChart
 
 from .offense_strategy import situation_key
 from .play_resolver import DefenseType, PlayType, chart_roll_weights, is_passing_play
+from .team_tendencies import (
+    DEFENSE_COACH_NOTES,
+    OFFENSE_COACH_NOTES,
+    OPPONENT_DEFENSE_NOTES,
+    OPPONENT_OFFENSE_NOTES,
+)
 from .tendency_policy import (
     RUN_WEIGHT_SCALE,
     TendencyPolicy,
@@ -1086,6 +1092,81 @@ class EasyModeHelper:
         advice = getattr(tendencies, "base_front_advice", None)
         return advice() if callable(advice) else ""
 
+    def own_coaching_lines(self, is_offense: bool) -> list[str]:
+        """Return engine-owned identity and coaching copy for the human team."""
+        if is_offense:
+            summary = self.own_offense_summary()
+            if not summary:
+                return []
+            identity = getattr(self.own_tendencies, "offense_identity", "unknown")
+            return [summary, OFFENSE_COACH_NOTES.get(identity, "How to coach it: stay situational.")]
+        summary = self.own_defense_summary()
+        if not summary:
+            return []
+        identity = getattr(self.own_tendencies, "defense_identity", "unknown")
+        advice = DEFENSE_COACH_NOTES.get(identity, "Balanced defense; match the situation.")
+        if identity in ("balanced", "unknown"):
+            front_advice = self._base_front_advice(self.own_tendencies)
+            if front_advice:
+                advice = front_advice
+        return [summary, advice]
+
+    def opponent_coaching_lines(self, is_offense: bool) -> list[str]:
+        """Return engine-owned opponent scouting copy and coaching guidance."""
+        if is_offense:
+            summary = self.opponent_defense_summary()
+            if not summary:
+                return []
+            identity = getattr(self.opponent_tendencies, "defense_identity", "unknown")
+            advice = OPPONENT_DEFENSE_NOTES.get(
+                identity, "No strong defensive tendency; stay situational."
+            )
+            if identity in ("balanced", "unknown"):
+                front_advice = self._base_front_advice(self.opponent_tendencies)
+                if front_advice:
+                    advice = front_advice
+            return [summary, advice]
+        summary = self.opponent_offense_summary()
+        if not summary:
+            return []
+        identity = getattr(self.opponent_tendencies, "offense_identity", "unknown")
+        return [
+            summary,
+            OPPONENT_OFFENSE_NOTES.get(identity, "No strong offensive tendency; stay situational."),
+        ]
+
+    def drive_streak_tip(self) -> str:
+        """Return the current drive's run/pass streak when it reaches three calls."""
+        streak = self.opponent_tracker.get_streak()
+        if not streak:
+            return ""
+        streak_name = "passing" if streak == PlayCategory.PASS else "running"
+        return f"Note: Opponent has been {streak_name} consecutively this drive."
+
+    def observed_sample_lines(self, is_offense: bool, down: int, distance: int) -> list[str]:
+        """Return observed evidence lines with explicit sample denominators."""
+        if is_offense:
+            observed = self.observed_blitz_rate()
+            if observed is None:
+                return []
+            blitz_calls = sum(
+                call == DefenseType.BLITZ for call in self.observed_defense_calls
+            )
+            return [
+                (
+                    f"Observed CPU blitz rate: {observed:.0%} "
+                    f"({blitz_calls}/{len(self.observed_defense_calls)} calls)."
+                )
+            ]
+        lines: list[str] = []
+        observed = self.observed_offense_tip(down, distance)
+        if observed:
+            lines.append(observed)
+        streak = self.drive_streak_tip()
+        if streak:
+            lines.append(streak)
+        return lines
+
     def _offense_run_tendency_factor(self) -> float:
         """Return a bounded run-play multiplier from this team's identity."""
         return self.own_policy.run_weight_factor(self.RUN_TENDENCY_SCALE)
@@ -1572,12 +1653,9 @@ class EasyModeHelper:
         if tendency.pass_percentage > 70:
             warnings.append(f"Warning: Opponent passes {tendency.pass_percentage:.0f}% on this situation!")
         
-        streak = self.opponent_tracker.get_streak()
-        if streak:
-            streak_name = "passing" if streak == PlayCategory.PASS else "running"
-            warnings.append(
-                f"Note: Opponent has been {streak_name} consecutively this drive."
-            )
+        streak_note = self.drive_streak_tip()
+        if streak_note:
+            warnings.append(streak_note)
         
         return " ".join(warnings)
 

@@ -216,7 +216,16 @@ recommendation defaults continue on every call while coach assist is active.
 Use `Z` at offense or defense play selection to
 show it again for the current call whenever a helper is present, regardless of
 difficulty. Use `?` for the full compact-mode menu and `/` for statistics.
-These keyboard controls do not imply a browser helper panel yet.
+The browser game exposes the same independent **Coach Assist** setting in team
+selection and campaign **Game setup** whenever at least one selected team has a
+tendency profile. It defaults to `hints` when profiles are available. In game,
+the briefing appears once per possession change and collapses to a **Coach**
+chip that can reopen it or switch between `Off`, `Hints`, and `Full`; a
+**Scouting details** drawer shows the profiles, observed sample, and
+definitions. The browser uses classic defaults immediately when Coach Assist is
+off, highlights the engine-selected default play while it is on, and shows no
+PROE or separate `Recommended:` line. Unprofiled seasons and legacy saves keep
+the classic interface.
 
 | Level | What it shows |
 |-------|---------------|
