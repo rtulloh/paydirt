@@ -22,10 +22,11 @@ export default function CoachBriefing({
   const observedLines = asList(briefing.observed_lines);
   const suggestions = asList(briefing.suggestions);
   const clockTip = briefing.clock_tip || '';
+  const topSuggestion = mode === 'full' && side === 'offense' ? suggestions[0] || null : null;
 
   return (
     <section
-      className="mx-4 mb-3 rounded-lg border border-amber-500/60 bg-gray-800 p-3 text-sm text-gray-200 shadow-lg"
+      className="mx-4 mb-2 rounded-lg border border-amber-500/60 bg-gray-800 px-3 py-2 text-xs text-gray-200 shadow-lg"
       aria-label="Coach Assist briefing"
       data-testid="coach-briefing"
     >
@@ -36,13 +37,14 @@ export default function CoachBriefing({
           <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-200">
             {MODE_LABELS[mode] || mode}
           </span>
-          <span className="text-xs text-gray-400">Shown once at change of possession</span>
+          <span className="text-[10px] text-gray-500">Shown once at change of possession</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {onOpenScouting && (
             <button
               type="button"
               onClick={onOpenScouting}
+              title="Open full coaching and scouting details"
               className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-200 hover:border-amber-400"
             >
               Scouting details
@@ -81,79 +83,43 @@ export default function CoachBriefing({
       </div>
 
       {(ownLines.length > 0 || opponentLines.length > 0) && (
-        <div className={`mt-3 grid gap-3 ${ownLines.length > 0 && opponentLines.length > 0 ? 'md:grid-cols-2' : ''}`}>
+        <div className={`mt-1.5 grid gap-x-4 gap-y-1 ${ownLines.length > 0 && opponentLines.length > 0 ? 'md:grid-cols-2' : ''}`}>
           {ownLines.length > 0 && (
-            <div>
+            <div className="min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-300/80">Your team</div>
-              {ownLines.map((line, index) => (
-                <p key={`own-${index}`} className="mt-0.5 text-gray-200">{line}</p>
-              ))}
+              <p className="truncate text-gray-200" title={ownLines.join(' ')}>
+                <span className="font-semibold text-white">{ownLines[0]}</span>
+                {ownLines[1] && <span className="text-gray-400"> {ownLines[1]}</span>}
+              </p>
             </div>
           )}
           {opponentLines.length > 0 && (
-            <div>
+            <div className="min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-300/80">Opponent</div>
-              {opponentLines.map((line, index) => (
-                <p key={`opp-${index}`} className="mt-0.5 text-gray-200">{line}</p>
-              ))}
+              <p className="truncate text-gray-200" title={opponentLines.join(' ')}>
+                <span className="font-semibold text-white">{opponentLines[0]}</span>
+                {opponentLines[1] && <span className="text-gray-400"> {opponentLines[1]}</span>}
+              </p>
             </div>
           )}
         </div>
       )}
 
-      {(observedLines.length > 0 || clockTip) && (
-        <div className="mt-2 space-y-1 border-t border-gray-700 pt-2">
-          {observedLines.map((line, index) => (
-            <p key={`obs-${index}`} className="text-cyan-200">{line}</p>
-          ))}
+      {(observedLines.length > 0 || clockTip || topSuggestion) && (
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-gray-700 pt-1.5">
+          {observedLines.length > 0 && (
+            <span className="max-w-full truncate text-cyan-200" title={observedLines.join(' ')}>
+              Observed: {observedLines.join(' ')}
+            </span>
+          )}
           {clockTip && (
-            <p className="text-amber-200"><strong>Clock:</strong> {clockTip}</p>
+            <span className="text-amber-200"><strong>Clock:</strong> {clockTip}</span>
           )}
-        </div>
-      )}
-
-      {mode === 'full' && side === 'offense' && suggestions.length > 0 && (
-        <div className="mt-3 border-t border-gray-700 pt-2" data-testid="coach-suggestions">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <div className="font-bold text-white">Chart-only play suggestions</div>
-              <div className="text-xs text-gray-400">
-                Numeric chart estimates, not conversion odds against a defense.
-              </div>
-            </div>
-            <div className="text-[11px] text-gray-500">
-              Excluded: penalties, turnovers, breakaways, symbolic results, and missing rows.
-            </div>
-          </div>
-          <ol className="mt-2 space-y-1">
-            {suggestions.map((suggestion, index) => (
-              <li
-                key={suggestion.key || suggestion.play || index}
-                className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded bg-gray-900/60 px-2 py-1"
-              >
-                <span className="text-xs font-bold text-gray-400">{index + 1}.</span>
-                <span className="font-semibold text-white">
-                  {suggestion.label}
-                  <span className="ml-1 text-xs font-normal text-gray-400">({suggestion.key})</span>
-                </span>
-                <span className="text-xs text-gray-300">
-                  target {suggestion.target_yards} yd: {rateText(suggestion.target_rate)}%
-                </span>
-                <span className="text-xs text-gray-300">
-                  {rateText(suggestion.success_rate)}% positive gain
-                </span>
-                <span className="text-xs text-gray-300">
-                  {Number(suggestion.avg_yards || 0).toFixed(1)} avg yd
-                </span>
-                <span className="text-xs text-gray-300">
-                  {rateText(Number(suggestion.coverage || 0) * 100)}% coverage
-                </span>
-                {suggestion.explanation && (
-                  <span className="w-full text-[11px] text-gray-400">{suggestion.explanation}</span>
-                )}
-              </li>
-            ))}
-          </ol>
+          {topSuggestion && (
+            <span className="text-gray-300">
+              Top chart suggestion: <strong className="text-white">{topSuggestion.label}</strong> ({topSuggestion.key}) · target {topSuggestion.target_yards} yd: {rateText(topSuggestion.target_rate)}%
+            </span>
+          )}
         </div>
       )}
     </section>

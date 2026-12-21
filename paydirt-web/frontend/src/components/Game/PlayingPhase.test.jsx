@@ -81,4 +81,5 @@ describe('PlayingPhase rule explanations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show complete history' }));
     expect(controls).toContainElement(screen.getByRole('button', { name: 'Show latest play' }));
   });
+
 });

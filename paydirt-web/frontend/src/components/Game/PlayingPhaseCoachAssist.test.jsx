@@ -219,10 +219,11 @@ describe('PlayingPhase Coach Assist', () => {
     render(<PlayingPhase />);
     expect(await screen.findByTestId('coach-briefing')).toBeVisible();
     expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '6');
-    expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Hints');
+    expect(screen.queryByTestId('coach-chip')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
     expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
+    expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Hints');
     expect(screen.getByTestId('coach-clock-tip')).toHaveTextContent('Two-minute warning');
 
     act(() => {
@@ -237,6 +238,38 @@ describe('PlayingPhase Coach Assist', () => {
       }));
     });
     expect(await screen.findByTestId('coach-briefing')).toBeVisible();
+  });
+
+  it('keeps full chart suggestions out of the compact strip and inside scouting details', async () => {
+    const fullBriefing = {
+      ...hintsBriefing,
+      mode: 'full',
+      suggestions: [{
+        key: '6', play: 'Short', label: 'Short Pass', target_yards: 5, target_rate: 78,
+        success_rate: 100, avg_yards: 9, coverage: 0.64, limited_data: false,
+        recently_called: false, explanation: '78% of evaluated chart outcomes reach target 5 yd',
+      }],
+    };
+    useGameStore.setState({
+      ...basePlayingState,
+      coachAvailable: true,
+      coachAssist: 'full',
+      coachBriefing: fullBriefing,
+      defaultPlay: '6',
+      defaultLabel: 'Short Pass',
+      defaultSource: 'coach',
+      clockTip: '',
+    }, true);
+
+    render(<PlayingPhase />);
+    const strip = await screen.findByTestId('coach-briefing');
+    expect(within(strip).queryByText('Chart-only play suggestions')).not.toBeInTheDocument();
+    expect(within(strip).getByText(/Top chart suggestion/i)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scouting details' }));
+    const drawer = screen.getByRole('dialog', { name: 'Scouting details' });
+    expect(within(drawer).getByText('Chart-only play suggestions')).toBeVisible();
+    expect(within(drawer).getByText(/78% of evaluated chart outcomes/)).toBeVisible();
   });
 
   it('reopens from the chip and turns spread mode off back to classic defaults', async () => {

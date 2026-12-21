@@ -1286,7 +1286,7 @@ const PlayingPhase = () => {
         awayScoreFlash={awayScoreFlash}
       />
 
-      {coachAvailable && (
+      {coachAvailable && !showBriefing && (
         <div className="flex flex-wrap items-center gap-2 px-4 pt-2 text-xs text-gray-300" data-testid="coach-bar">
           <button
             type="button"

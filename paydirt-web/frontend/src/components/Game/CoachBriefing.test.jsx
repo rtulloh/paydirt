@@ -36,6 +36,19 @@ const fullBriefing = {
       recently_called: false,
       explanation: '78% of evaluated chart outcomes reach target 5 yd',
     },
+    {
+      key: '4',
+      play: 'Draw',
+      label: 'Draw',
+      target_yards: 5,
+      target_rate: 44.0,
+      success_rate: 72.0,
+      avg_yards: 3.5,
+      coverage: 0.86,
+      limited_data: false,
+      recently_called: false,
+      explanation: '44% of evaluated chart outcomes reach target 5 yd',
+    },
   ],
 };
 
@@ -45,10 +58,11 @@ describe('CoachBriefing', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders engine-owned identity, scouting, observed samples, and clock guidance', () => {
+  it('renders a compact strip with identity, advice, observed sample, and clock guidance', () => {
     render(<CoachBriefing briefing={hintsBriefing} coachAssist="hints" />);
     expect(screen.getByRole('region', { name: 'Coach Assist briefing' })).toBeVisible();
     expect(screen.getByText(/Pass-first offense/)).toBeVisible();
+    expect(screen.getByText(/lean into early-down passing/)).toBeVisible();
     expect(screen.getByText(/Coverage-first defense: they rarely/)).toBeVisible();
     expect(screen.getByText(/4\/11 calls/)).toBeVisible();
     expect(screen.getByText(/Two-minute warning/)).toBeVisible();
@@ -56,14 +70,16 @@ describe('CoachBriefing', () => {
     expect(screen.queryByText(/Recommended:/i)).not.toBeInTheDocument();
   });
 
-  it('renders full chart-only suggestions with honest framing and no PROE', () => {
+  it('shows only the top chart-only suggestion in the strip and leaves full details to scouting', () => {
     render(<CoachBriefing briefing={fullBriefing} coachAssist="full" />);
-    expect(screen.getByText('Chart-only play suggestions')).toBeVisible();
-    expect(screen.getByText(/not conversion odds against a defense/i)).toBeVisible();
+    expect(screen.getByText(/Top chart suggestion/i)).toBeVisible();
     expect(screen.getByText(/Short Pass/)).toBeVisible();
     expect(screen.getByText(/target 5 yd: 78%/)).toBeVisible();
-    expect(screen.getByText(/64% coverage/)).toBeVisible();
-    expect(screen.getByText(/78% of evaluated chart outcomes/)).toBeVisible();
+    expect(screen.queryByText('Draw')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chart-only play suggestions')).not.toBeInTheDocument();
+    expect(screen.queryByText(/not conversion odds against a defense/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/64% coverage/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/78% of evaluated chart outcomes/)).not.toBeInTheDocument();
     expect(screen.queryByText(/PROE/i)).not.toBeInTheDocument();
   });
 
