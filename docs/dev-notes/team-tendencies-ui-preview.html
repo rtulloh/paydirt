@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paydirt · Team Identity & Coach Assist UI Preview</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0d151c;
+  --bg-2:#111d26;
+  --panel:#182530;
+  --panel-2:#1d2d39;
+  --panel-3:#223542;
+  --line:#344755;
+  --line-soft:#273845;
+  --ink:#f4f2eb;
+  --muted:#a9bac7;
+  --dim:#7d92a1;
+  --gold:#f5bc68;
+  --gold-soft:#f5bc681f;
+  --green:#79c99b;
+  --green-soft:#79c99b1c;
+  --blue:#7dbce8;
+  --blue-soft:#7dbce81c;
+  --red:#ef8d85;
+  --red-soft:#ef8d851c;
+  --radius:12px;
+  --shadow:0 18px 50px #0006;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:radial-gradient(1100px 600px at 75% -10%,#1d303c 0%,transparent 58%),var(--bg);
+  color:var(--ink);
+  font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  min-height:100vh;
+}
+button,select,input{font:inherit}
+button,select,input{
+  border:1px solid var(--line);
+  border-radius:8px;
+  padding:9px 13px;
+  background:var(--panel-3);
+  color:var(--ink);
+}
+button{cursor:pointer;transition:border-color .15s ease,background .15s ease,transform .15s ease}
+button:hover{border-color:var(--gold)}
+button:active{transform:translateY(1px)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
+  outline:3px solid var(--gold);
+  outline-offset:3px;
+}
+button:disabled{opacity:.45;cursor:not-allowed}
+h1,h2,h3,h4,p{margin-top:0}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.08;letter-spacing:-1.4px;margin-bottom:12px}
+h2{font-size:21px;letter-spacing:-.35px;margin-bottom:12px}
+h3{font-size:16px;margin-bottom:8px}
+p{color:var(--muted);margin:0 0 16px}
+small{color:var(--muted)}
+.mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.eyebrow{
+  color:var(--gold);
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:1.8px;
+  text-transform:uppercase;
+  margin-bottom:5px;
+}
+.preview-banner{
+  background:linear-gradient(90deg,#29382f,#28343a);
+  color:#d5e5d9;
+  text-align:center;
+  padding:7px 14px;
+  font-size:12px;
+  border-bottom:1px solid #3d4d48;
+}
+.topbar{
+  border-bottom:1px solid var(--line);
+  padding:15px 4%;
+  display:flex;
+  align-items:center;
+  gap:26px;
+  flex-wrap:wrap;
+  background:#0f1921dd;
+  backdrop-filter:blur(12px);
+  position:sticky;
+  top:0;
+  z-index:20;
+}
+.brand{font-size:23px;font-weight:950;letter-spacing:3px;white-space:nowrap}
+.brand span{color:var(--gold)}
+.main-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.main-tabs button{
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  padding:8px 12px;
+}
+.main-tabs button.active{color:var(--gold);background:#263431}
+.preview-tools{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.feature-toggle[aria-pressed="true"]{border-color:var(--green);color:var(--green);background:var(--green-soft)}
+.feature-toggle[aria-pressed="false"]{border-color:var(--red);color:var(--red);background:var(--red-soft)}
+main{max-width:1240px;margin:0 auto;padding:32px 24px 80px}
+.page-intro{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,.65fr);gap:24px;align-items:start;margin-bottom:24px}
+.hero-copy{padding:4px 0}
+.hero-copy p{font-size:16px;max-width:760px;margin-bottom:0}
+.card{
+  background:linear-gradient(180deg,#192631,#17222c);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:20px;
+  box-shadow:0 8px 22px #0002;
+}
+.card.flush{padding:0;overflow:hidden}
+.card.soft{background:var(--panel-2);box-shadow:none}
+.gap-top{margin-top:20px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+.stack{display:grid;gap:14px}
+.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.three-col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  border:1px solid #496352;
+  color:#b9e1c5;
+  background:var(--green-soft);
+  border-radius:999px;
+  padding:3px 9px;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.25px;
+  white-space:nowrap;
+}
+.pill.gold{border-color:#6b5837;color:var(--gold);background:var(--gold-soft)}
+.pill.blue{border-color:#3f5f75;color:var(--blue);background:var(--blue-soft)}
+.pill.red{border-color:#6a403d;color:var(--red);background:var(--red-soft)}
+.pill.neutral{border-color:var(--line);color:var(--muted);background:#22313d}
+.primary{background:var(--gold);color:#17222c;font-weight:800;border-color:var(--gold)}
+.primary:hover{background:#ffd080;border-color:#ffd080}
+.segmented{display:inline-flex;background:#101a22;border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+.segmented button{border:0;background:transparent;padding:7px 13px;border-radius:6px;color:var(--muted);font-size:13px}
+.segmented button.active{background:#2b3c48;color:var(--ink);box-shadow:0 0 0 1px #465a68 inset}
+.segmented button.active.gold{background:var(--gold);color:#17222c;font-weight:750;box-shadow:none}
+.setting-block{padding:15px 0;border-top:1px solid var(--line-soft)}
+.setting-block:first-of-type{border-top:0;padding-top:0}
+.setting-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}
+.setting-head strong{font-size:14px}
+.setting-help{color:var(--muted);font-size:13px;margin:8px 0 0}
+.setup-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:20px;align-items:start}
+.team-select-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+label.field{display:block;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.4px}
+label.field select{display:block;width:100%;margin-top:5px;background:#111c25}
+.callout{
+  border-left:3px solid var(--gold);
+  background:#19252b;
+  padding:13px 15px;
+  border-radius:0 8px 8px 0;
+  color:var(--muted);
+  font-size:13px;
+}
+.callout.green{border-left-color:var(--green)}
+.callout.red{border-left-color:var(--red)}
+.callout strong{color:var(--ink)}
+.team-card{padding:0;overflow:hidden}
+.team-card-head{
+  padding:16px 18px 13px;
+  background:linear-gradient(120deg,#23352f,#1b2b34);
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.team-mark{display:flex;align-items:center;gap:11px;min-width:0}
+.team-abbr{
+  width:47px;height:47px;border-radius:11px;
+  display:grid;place-items:center;
+  background:#101a21;border:1px solid #4a5b67;
+  color:var(--gold);font-weight:900;letter-spacing:.5px;font-size:14px;
+}
+.team-name{font-size:18px;font-weight:800;line-height:1.15}
+.team-sub{color:var(--muted);font-size:12px}
+.identity-pair{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft)}
+.identity-cell{background:#18252f;padding:15px 17px}
+.identity-cell h4{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);margin:0 0 5px}
+.identity-title{font-weight:760;font-size:15px;margin-bottom:8px}
+.metric-row{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12px;color:var(--muted);padding:3px 0}
+.metric-row b{color:var(--ink);font-weight:650}
+.coach-note{font-size:12.5px;color:#c7d5de;margin:9px 0 0;line-height:1.45}
+.base-front{border-top:1px solid var(--line-soft);padding:12px 17px;background:#15212a;font-size:12.5px;color:var(--muted)}
+.base-front strong{color:var(--ink)}
+.game-toolbar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:10px 13px;margin-bottom:13px;
+}
+.game-toolbar .label{font-size:11px;color:var(--dim);letter-spacing:1.2px;text-transform:uppercase;font-weight:800;margin-right:2px}
+.game-shell{
+  background:#101920;
+  border:1px solid #40515e;
+  border-radius:14px;
+  overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.scoreboard{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;gap:14px;
+  padding:13px 18px;
+  background:linear-gradient(180deg,#1e2d38,#17232d);
+  border-bottom:1px solid var(--line);
+}
+.game-meta{font-size:12px;color:var(--muted);line-height:1.45}
+.game-meta strong{color:var(--ink)}
+.score-center{display:flex;align-items:center;gap:16px}
+.score-team{text-align:center;min-width:118px}
+.score-abbr{font-size:11px;letter-spacing:1.2px;color:var(--muted);font-weight:750}
+.score-value{font-size:27px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.score-value .to{font-size:13px;color:var(--muted);font-weight:600;vertical-align:middle;margin-left:3px}
+.score-divider{color:var(--dim);font-size:20px}
+.game-status{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+.coach-chip{
+  border-color:#665435;background:var(--gold-soft);color:var(--gold);font-weight:700;
+  padding:6px 10px;font-size:12px;
+}
+.coach-chip:hover{background:#f5bc6830}
+.coach-brief{
+  margin:14px 16px 0;
+  border:1px solid #4c5e50;
+  border-left:4px solid var(--gold);
+  background:linear-gradient(120deg,#1d2c2d,#18252f 65%);
+  border-radius:10px;
+  overflow:hidden;
+  animation:briefIn .22s ease-out;
+}
+@keyframes briefIn{from{opacity:.55;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.brief-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:11px 15px;border-bottom:1px solid #344844;
+}
+.brief-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.brief-title strong{font-size:14px;letter-spacing:.1px}
+.brief-body{padding:14px 15px}
+.brief-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.brief-scout{background:#142028;border:1px solid var(--line-soft);border-radius:8px;padding:12px 13px}
+.brief-scout .kicker{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1.2px;font-weight:800;margin-bottom:4px}
+.brief-scout .title{font-weight:750;font-size:14px;margin-bottom:4px}
+.brief-scout p{font-size:12.5px;margin:4px 0 0;line-height:1.45}
+.brief-tip{
+  margin-top:12px;padding:10px 12px;border-radius:8px;
+  background:#16252c;border:1px solid #304550;font-size:12.5px;color:#cfdae1;
+}
+.brief-tip strong{color:var(--gold)}
+.suggestions{margin-top:13px;border-top:1px solid #344844;padding-top:12px}
+.suggestions-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.suggestion-row{
+  display:grid;grid-template-columns:38px minmax(130px,1fr) repeat(4,minmax(74px,auto));
+  gap:10px;align-items:center;
+  padding:9px 10px;border-radius:8px;background:#142028;border:1px solid var(--line-soft);
+  margin-top:6px;
+}
+.suggestion-row.lead{border-color:#6e5935;background:#1f2a29}
+.suggestion-rank{font-weight:850;color:var(--gold);font-size:14px;text-align:center}
+.suggestion-name{font-weight:700;font-size:13px}
+.suggestion-name small{display:block;font-weight:500;color:var(--muted);font-size:11px;margin-top:1px}
+.suggestion-stat{font-size:12px;color:var(--muted)}
+.suggestion-stat b{display:block;color:var(--ink);font-size:14px;font-weight:750}
+.suggestion-foot{font-size:11.5px;color:var(--dim);margin-top:9px;line-height:1.45}
+.coach-collapsed{
+  margin:12px 16px 0;padding:9px 12px;border-radius:9px;
+  border:1px solid var(--line);background:#17242d;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  font-size:12.5px;color:var(--muted);
+}
+.coach-collapsed strong{color:var(--ink)}
+.game-grid{
+  display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) minmax(220px,.72fr);
+  gap:12px;padding:14px 16px 16px;
+}
+.game-panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px}
+.game-panel h3{font-size:12px;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);margin:0 0 9px}
+.play-group{margin-top:10px}
+.play-group-title{font-size:10px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;font-weight:800;margin-bottom:5px}
+.play-grid{display:grid;gap:5px}
+.play-grid.runs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.play-grid.passes{grid-template-columns:repeat(5,minmax(0,1fr))}
+.play-grid.special{grid-template-columns:repeat(5,minmax(0,1fr))}
+.play-grid.defense{grid-template-columns:repeat(4,minmax(0,1fr))}
+.play-btn{
+  min-width:0;padding:9px 4px;border-radius:8px;background:#253541;border:1px solid #3a4d5b;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  position:relative;text-align:center;
+}
+.play-btn .key{font-size:17px;font-weight:800;line-height:1}
+.play-btn .name{font-size:10.5px;color:var(--muted);line-height:1.15}
+.play-btn:hover{background:#2e414e}
+.play-btn.default{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset,0 0 16px #f5bc6818}
+.play-btn.default .name{color:#f7d8a8}
+.play-btn.selected{border-color:var(--blue);background:#20384a;box-shadow:0 0 0 1px var(--blue) inset}
+.play-btn.selected.default{box-shadow:0 0 0 1px var(--blue) inset,0 0 0 3px #f5bc6833}
+.default-badge{
+  position:absolute;top:-7px;right:4px;background:var(--gold);color:#17222c;
+  font-size:8px;font-weight:900;letter-spacing:.5px;padding:2px 5px;border-radius:999px;
+}
+.default-line{font-size:12px;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.default-line strong{color:var(--gold)}
+.log-entry{font-size:12.5px;line-height:1.5;color:#d6e0e6;padding:9px 10px;border-radius:8px;background:#142028;border:1px solid var(--line-soft)}
+.log-entry strong{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--green);margin-bottom:2px}
+.log-entry .meta{font-size:11px;color:var(--dim);margin-top:5px}
+.control-btn{width:100%;text-align:left;margin-bottom:6px;font-size:12.5px;padding:8px 10px}
+.modifiers{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+.modifiers button{padding:5px 8px;font-size:11px;background:#20313d}
+.legend{
+  display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);
+  margin:12px 2px 0;
+}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.swatch{width:18px;height:8px;border-radius:2px;border:1px solid var(--line);display:inline-block}
+.swatch.gold{border-color:var(--gold);background:var(--gold-soft)}
+.swatch.blue{border-color:var(--blue);background:var(--blue-soft)}
+.lane-diagram{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:center;margin:18px 0}
+.lane-box{background:#142129;border:1px solid var(--line);border-radius:10px;padding:14px;min-height:112px}
+.lane-box .eyebrow{margin-bottom:4px}
+.lane-box h3{margin-bottom:5px}
+.lane-box p{font-size:12.5px;margin:0}
+.lane-arrow{color:var(--gold);font-size:22px;font-weight:800}
+.metric-card{padding:15px}
+.metric-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.metric-value{font-size:25px;font-weight:850;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+.metric-label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.9px;font-weight:800}
+.bar-track{height:7px;background:#0f1920;border-radius:999px;margin:11px 0 7px;overflow:hidden;border:1px solid #283946}
+.bar-fill{height:100%;background:linear-gradient(90deg,#6da83f,var(--gold));border-radius:999px}
+.bar-baseline{font-size:11px;color:var(--muted)}
+.term-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.term{background:#142129;border:1px solid var(--line-soft);border-radius:9px;padding:13px 14px}
+.term strong{display:block;margin-bottom:4px;font-size:13px}
+.term p{font-size:12.5px;margin:0;line-height:1.48}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;min-width:680px}
+th{text-align:left;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);font-weight:800;background:#142028}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top;font-size:12.5px}
+tr:last-child td{border-bottom:0}
+td strong{color:var(--ink)}
+code{background:#0f1920;border:1px solid var(--line-soft);padding:1px 5px;border-radius:4px;font-size:12px;color:#d4e2eb}
+.checklist{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+.checklist li{padding-left:24px;position:relative;color:var(--muted);font-size:13px}
+.checklist li:before{content:"✓";position:absolute;left:0;top:0;color:var(--green);font-weight:900}
+.checklist li strong{color:var(--ink)}
+.empty-state{padding:36px;text-align:center;border:1px dashed #415461;border-radius:12px;background:#142028}
+.empty-state h2{margin-bottom:6px}
+.empty-state p{max-width:660px;margin:0 auto}
+.drawer-backdrop{position:fixed;inset:0;background:#000c;z-index:60;display:flex;justify-content:flex-end}
+.drawer{
+  width:min(610px,96vw);height:100%;overflow:auto;background:#121d26;border-left:1px solid var(--line);
+  box-shadow:-18px 0 55px #0008;padding:22px 22px 50px;animation:drawerIn .2s ease-out;
+}
+@keyframes drawerIn{from{transform:translateX(22px);opacity:.7}to{transform:none;opacity:1}}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.drawer-section{border-top:1px solid var(--line-soft);padding-top:14px;margin-top:14px}
+#toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:100;
+  background:var(--gold);color:#17222c;font-weight:750;padding:10px 17px;border-radius:8px;
+  box-shadow:0 10px 26px #0007;max-width:90vw;text-align:center;
+}
+[hidden]{display:none!important}
+
+body.mobile-preview #app{
+  max-width:440px;margin:18px auto;border:1px solid #4a5d6b;border-radius:24px;overflow:hidden;
+  box-shadow:0 24px 70px #0009;background:var(--bg);
+}
+body.mobile-preview .topbar{position:static;padding:12px 14px;gap:12px}
+body.mobile-preview .brand{font-size:19px}
+body.mobile-preview .main-tabs{order:3;width:100%}
+body.mobile-preview .main-tabs button{padding:6px 9px;font-size:12.5px}
+body.mobile-preview .preview-tools{margin-left:auto}
+body.mobile-preview .preview-tools button{padding:6px 9px;font-size:11.5px}
+body.mobile-preview main{padding:20px 14px 50px}
+body.mobile-preview .page-intro,
+body.mobile-preview .setup-grid,
+body.mobile-preview .two-col,
+body.mobile-preview .three-col,
+body.mobile-preview .term-grid,
+body.mobile-preview .brief-cols,
+body.mobile-preview .identity-pair{grid-template-columns:1fr}
+body.mobile-preview .scoreboard{grid-template-columns:1fr;text-align:center}
+body.mobile-preview .game-meta{order:2}
+body.mobile-preview .score-center{justify-content:center}
+body.mobile-preview .game-status{justify-content:center}
+body.mobile-preview .game-grid{grid-template-columns:1fr}
+body.mobile-preview .play-grid.passes{grid-template-columns:repeat(4,minmax(0,1fr))}
+body.mobile-preview .play-grid.defense{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.mobile-preview .suggestion-row{grid-template-columns:30px 1fr;gap:7px}
+body.mobile-preview .suggestion-row .suggestion-stat{display:none}
+body.mobile-preview .team-select-grid{grid-template-columns:1fr}
+body.mobile-preview .lane-diagram{grid-template-columns:1fr}
+body.mobile-preview .lane-arrow{transform:rotate(90deg);text-align:center}
+body.mobile-preview .drawer{width:100%}
+body.mobile-preview .toast{position:fixed}
+
+@media(max-width:900px){
+  .page-intro,.setup-grid,.game-grid,.brief-cols{grid-template-columns:1fr}
+  .game-grid{gap:10px}
+  .suggestion-row{grid-template-columns:32px minmax(120px,1fr) repeat(2,minmax(70px,auto))}
+  .suggestion-row .suggestion-stat:nth-of-type(n+4){display:none}
+  .lane-diagram{grid-template-columns:1fr}
+  .lane-arrow{transform:rotate(90deg);text-align:center}
+  .topbar{gap:12px}
+  .preview-tools{margin-left:0}
+}
+@media(max-width:680px){
+  main{padding:24px 14px 60px}
+  .two-col,.three-col,.term-grid,.team-select-grid,.identity-pair{grid-template-columns:1fr}
+  .scoreboard{grid-template-columns:1fr;text-align:center}
+  .game-meta{order:2}.score-center{justify-content:center}.game-status{justify-content:center}
+  .play-grid.passes{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .play-grid.defense{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .suggestion-row{grid-template-columns:30px 1fr;gap:6px}
+  .suggestion-row .suggestion-stat{display:none}
+  .card{padding:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<div class="preview-banner">INTERACTIVE DESIGN PREVIEW · Illustrative 2025 data only · No live games or season files are changed</div>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">PAYDIRT<span>.</span></div>
+    <nav class="main-tabs" aria-label="Preview sections">
+      <button data-view="pregame">Game setup</button>
+      <button data-view="game">In game</button>
+      <button data-view="scouting">Scouting &amp; help</button>
+      <button data-view="plan">Integration plan</button>
+    </nav>
+    <div class="preview-tools">
+      <button id="device-btn" title="Toggle desktop or phone-width layout">Mobile view</button>
+      <button id="feature-btn" class="feature-toggle" aria-pressed="true" title="Simulate charts or builds without team-tendency support">2025 profiles: ON</button>
+    </div>
+  </header>
+  <main id="main"></main>
+</div>
+<div id="drawer-root"></div>
+<div id="toast" role="status" hidden></div>
+<script>
+const TEAMS={
+  cin:{
+    id:'cin',abbr:'CIN',name:'Cincinnati Bengals',short:'Bengals',season:'2025',
+    offense:{identity:'pass_first',label:'Pass-first offense',neutralPass:61.2,firstDownRun:41.6,
+      coach:'Lean into early-down passing and play-action.'},
+    defense:{identity:'coverage_first',label:'Coverage-first defense',baseFront:'4-3',blitz:16.6,pressure:20.9,
+      coach:'Protect against big plays; your front is built to cover first.'},
+    frontNote:'Four-man front, with nickel as the common sub-package.'
+  },
+  bal:{
+    id:'bal',abbr:'BAL',name:'Baltimore Ravens',short:'Ravens',season:'2025',
+    offense:{identity:'run_first',label:'Run-first offense',neutralPass:46.4,firstDownRun:58.5,
+      coach:'Establish the run on early downs and control the clock.'},
+    defense:{identity:'balanced',label:'Balanced defense',baseFront:'3-4',blitz:23.6,pressure:19.0,
+      coach:'Match the situation; no single extreme tendency.'},
+    frontNote:'Four-linebacker front, hybrid looks, and pressure from the second level.'
+  },
+  min:{
+    id:'min',abbr:'MIN',name:'Minnesota Vikings',short:'Vikings',season:'2025',
+    offense:{identity:'balanced',label:'Balanced offense',neutralPass:53.5,firstDownRun:54.4,
+      coach:'Stay balanced and attack the defensive look.'},
+    defense:{identity:'blitz_heavy',label:'Blitz-heavy defense',baseFront:'3-4',blitz:44.3,pressure:28.1,
+      coach:'Use pressure on passing downs; your package is built to blitz.'},
+    frontNote:'Four-linebacker front, hybrid looks, and pressure from the second level.'
+  },
+  lar:{
+    id:'lar',abbr:'LAR',name:'Los Angeles Rams',short:'Rams',season:'2025',
+    offense:{identity:'pass_first',label:'Pass-first offense',neutralPass:59.7,firstDownRun:49.1,
+      coach:'Lean into early-down passing and play-action.'},
+    defense:{identity:'four_man_pressure',label:'Four-man-pressure defense',baseFront:'3-4',blitz:17.7,pressure:26.3,
+      coach:'Pressure with the front; the profile prefers rushing four over extra blitzers.'},
+    frontNote:'Four-linebacker front, hybrid looks, and pressure from the second level.'
+  }
+};
+
+const BASE={neutralPass:53.7,firstDownRun:52.6,blitz:24.4,pressure:22.7};
+
+const OFFENSE_PLAYS={
+  runs:[['1','Ln-Plg'],['2','O-Tkl'],['3','End-Rn'],['4','Draw']],
+  passes:[['5','Screen'],['6','Shrt'],['7','Med'],['8','Long'],['9','TE/SL']],
+  special:[['Q','Sneak'],['K','Kneel'],['P','Punt'],['F','FG']]
+};
+const DEFENSE_PLAYS=[['A','Standard'],['B','Short Yardage'],['C','Spread'],['D','Short Pass'],['E','Long Pass'],['F','Blitz']];
+const PLAY_NAMES={
+  '1':'Line Plunge','2':'Off Tackle','3':'End Run','4':'Draw','5':'Screen','6':'Short Pass',
+  '7':'Medium Pass','8':'Long Pass','9':'TE Short/Long','Q':'QB Sneak','K':'Kneel','P':'Punt','F':'Field Goal',
+  A:'Standard',B:'Short Yardage',C:'Spread',D:'Short Pass',E:'Long Pass',F:'Blitz'
+};
+
+const state={
+  view:'pregame',
+  featureOn:true,
+  mobile:false,
+  homeId:'cin',
+  awayId:'bal',
+  control:'home',
+  difficulty:'easy',
+  assist:'hints',
+  gameMode:'hints',
+  gameSide:'offense',
+  selectedPlay:null,
+  panelVisible:true,
+  briefingId:1,
+  drawerOpen:false,
+  toastTimer:null
+};
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const home=()=>TEAMS[state.homeId];
+const away=()=>TEAMS[state.awayId];
+const human=()=>state.control==='home'?home():away();
+const cpu=()=>state.control==='home'?away():home();
+
+function toast(message){
+  const el=$('#toast');
+  el.textContent=message;el.hidden=false;
+  clearTimeout(state.toastTimer);
+  state.toastTimer=setTimeout(()=>{el.hidden=true},2600);
+}
+
+function metricBar(value,baseline,label){
+  const width=Math.min(100,Math.max(10,(value/65)*100));
+  return `<div class="metric-row"><span>${esc(label)}</span><b class="mono">${value.toFixed(1)}%</b></div>
+    <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${width}%"></div></div>
+    <div class="bar-baseline">2025 league baseline ${baseline.toFixed(1)}%</div>`;
+}
+
+function teamCard(team,role){
+  const o=team.offense,d=team.defense;
+  return `<article class="card team-card">
+    <div class="team-card-head">
+      <div class="team-mark">
+        <div class="team-abbr">${esc(team.abbr)}</div>
+        <div><div class="team-name">${esc(team.name)}</div><div class="team-sub">${esc(team.season)} chart · ${esc(role)}</div></div>
+      </div>
+      <span class="pill gold">Base ${esc(d.baseFront)}</span>
+    </div>
+    <div class="identity-pair">
+      <div class="identity-cell">
+        <h4>Offense identity</h4>
+        <div class="identity-title">${esc(o.label)}</div>
+        <div class="metric-row"><span>Neutral pass rate</span><b class="mono">${o.neutralPass.toFixed(1)}%</b></div>
+        <div class="metric-row"><span>Runs on 1st &amp; 10</span><b class="mono">${o.firstDownRun.toFixed(1)}%</b></div>
+        <p class="coach-note">${esc(o.coach)}</p>
+      </div>
+      <div class="identity-cell">
+        <h4>Defense identity</h4>
+        <div class="identity-title">${esc(d.label)}</div>
+        <div class="metric-row"><span>Blitz rate</span><b class="mono">${d.blitz.toFixed(1)}%</b></div>
+        <div class="metric-row"><span>Pressure rate</span><b class="mono">${d.pressure.toFixed(1)}%</b></div>
+        <p class="coach-note">${esc(d.coach)}</p>
+      </div>
+    </div>
+    <div class="base-front"><strong>Base ${esc(d.baseFront)}</strong> — ${esc(team.frontNote)}</div>
+  </article>`;
+}
+
+function renderPregame(){
+  if(!state.featureOn){
+    return `
+      <div class="page-intro">
+        <div class="hero-copy">
+          <div class="eyebrow">Classic fallback · identity support unavailable</div>
+          <h1>Standard game setup, unchanged.</h1>
+          <p>When the API or chart year has no tendency profile, the UI omits Coach Assist controls and identity cards. Team selection, difficulty, play defaults, and saved-game flows behave exactly as they do today.</p>
+        </div>
+        <div class="card soft">
+          <span class="pill red">2025 profiles: OFF</span>
+          <h2 style="margin-top:12px">Why this state matters</h2>
+          <p style="margin-bottom:0;font-size:13px">This is the safe release path for older charts, older saves, or a community build that ships without the 2025 POC feature. No empty panels, dead controls, or changed defaults.</p>
+        </div>
+      </div>
+      <div class="setup-grid">
+        <section class="card">
+          <div class="row between"><h2>Exhibition setup</h2><span class="pill neutral">Classic</span></div>
+          <div class="team-select-grid">
+            <label class="field">Away team<select aria-label="Classic away team"><option>2025 Baltimore Ravens</option><option>2025 Cincinnati Bengals</option></select></label>
+            <label class="field">Home team<select aria-label="Classic home team"><option>2025 Cincinnati Bengals</option><option>2025 Baltimore Ravens</option></select></label>
+          </div>
+          <div class="setting-block gap-top">
+            <div class="setting-head"><strong>Play as</strong><span class="pill neutral">Home</span></div>
+            <div class="segmented"><button class="active">Home</button><button>Away</button></div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-head"><strong>Difficulty</strong><span class="pill blue">Easy</span></div>
+            <div class="segmented"><button class="active gold">Easy</button><button>Medium</button><button>Hard</button></div>
+            <p class="setting-help">Controls CPU decision quality. No Coach Assist selector is rendered in this fallback state.</p>
+          </div>
+          <button class="primary" data-action="start-classic">Start classic game</button>
+        </section>
+        <aside class="card soft">
+          <div class="eyebrow">Capability check</div>
+          <h2 style="font-size:18px">UI contract</h2>
+          <ul class="checklist">
+            <li>Render identity cards only when an engine-owned profile exists.</li>
+            <li>Show Coach Assist controls only when the game session reports capability.</li>
+            <li>Hide the in-game Coach chip and panel when the field is absent.</li>
+            <li>Keep classic defaults: <strong>7 · Med Pass</strong> and <strong>A · Standard</strong>.</li>
+            <li>Old saves and replays restore with no new required fields.</li>
+          </ul>
+        </aside>
+      </div>`;
+  }
+  const available=Object.values(TEAMS);
+  const assistCopy={
+    off:'No panel, no Coach chip, and no change to classic play defaults.',
+    hints:'Team identity, opponent scouting, observed samples, and situational coaching. No chart odds.',
+    full:'Everything in Hints, plus chart-only play suggestions ordered by identity and recent-call variety.'
+  }[state.assist];
+  const diffCopy={
+    easy:'More forgiving CPU decisions and clock management. Best for learning the team identity.',
+    medium:'Balanced CPU coaching. Hints remain optional and independent.',
+    hard:'Sharper CPU play selection and clock management. Coach Assist can still be used.'
+  }[state.difficulty];
+  return `
+    <div class="page-intro">
+      <div class="hero-copy">
+        <div class="eyebrow">2025 prototype · Exhibition setup</div>
+        <h1>Team personality, separate from difficulty.</h1>
+        <p>Set how strong the CPU plays and how much coaching guidance you receive as two independent choices. The team profile is the identity layer; Easy, Medium, and Hard sit on top of it.</p>
+      </div>
+      <div class="card soft">
+        <div class="row between"><span class="pill gold">2025 profiles available</span><span class="pill neutral">Prototype</span></div>
+        <h2 style="margin-top:12px;font-size:18px">What is being separated</h2>
+        <p style="font-size:13px;margin-bottom:0"><strong style="color:var(--ink)">Team identity</strong> says who a team is. <strong style="color:var(--ink)">Difficulty</strong> says how well the CPU coaches. <strong style="color:var(--ink)">Coach Assist</strong> says how much help you see. Changing one never silently changes the others.</p>
+      </div>
+    </div>
+    <div class="setup-grid">
+      <section class="card">
+        <div class="row between" style="margin-bottom:14px"><h2 style="margin:0">Game setup</h2><span class="pill neutral">Exhibition</span></div>
+        <div class="team-select-grid">
+          <label class="field">Away · CPU
+            <select data-select="awayId" aria-label="Away team">${available.map(t=>`<option value="${t.id}" ${t.id===state.awayId?'selected':''}>${t.season} ${t.name}</option>`).join('')}</select>
+          </label>
+          <label class="field">Home · Player seat
+            <select data-select="homeId" aria-label="Home team">${available.map(t=>`<option value="${t.id}" ${t.id===state.homeId?'selected':''}>${t.season} ${t.name}</option>`).join('')}</select>
+          </label>
+        </div>
+        ${state.homeId===state.awayId?`<div class="callout red" style="margin-top:12px"><strong>Preview note:</strong> choose two different teams to start a game.</div>`:''}
+        <div class="setting-block gap-top">
+          <div class="setting-head"><strong>Play as</strong><span class="pill neutral">${state.control==='home'?'Home':'Away'}</span></div>
+          <div class="segmented" role="group" aria-label="Control side">
+            <button data-option="control" data-value="home" class="${state.control==='home'?'active':''}">Home · ${esc(home().short)}</button>
+            <button data-option="control" data-value="away" class="${state.control==='away'?'active':''}">Away · ${esc(away().short)}</button>
+          </div>
+        </div>
+        <div class="setting-block">
+          <div class="setting-head"><strong>Difficulty</strong><span class="pill blue">${state.difficulty[0].toUpperCase()+state.difficulty.slice(1)}</span></div>
+          <div class="segmented" role="group" aria-label="Difficulty">
+            ${['easy','medium','hard'].map(d=>`<button data-option="difficulty" data-value="${d}" class="${state.difficulty===d?'active':''}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('')}
+          </div>
+          <p class="setting-help"><strong style="color:var(--ink)">CPU strength:</strong> ${esc(diffCopy)}</p>
+        </div>
+        <div class="setting-block">
+          <div class="setting-head"><strong>Coach Assist</strong><span class="pill gold">${state.assist[0].toUpperCase()+state.assist.slice(1)}</span></div>
+          <div class="segmented" role="group" aria-label="Coach Assist">
+            ${['off','hints','full'].map(a=>`<button data-option="assist" data-value="${a}" class="${state.assist===a?'active gold':''}">${a==='off'?'Off':a==='hints'?'Hints':'Full'}</button>`).join('')}
+          </div>
+          <p class="setting-help"><strong style="color:var(--ink)">Human guidance only:</strong> ${esc(assistCopy)}</p>
+        </div>
+        <button class="primary" data-action="start-game" ${state.homeId===state.awayId?'disabled':''} style="margin-top:10px">Start preview game →</button>
+      </section>
+      <aside class="stack">
+        <div class="card soft">
+          <div class="eyebrow">Release compatibility</div>
+          <h2 style="font-size:18px">Works with or without profiles</h2>
+          <p style="font-size:13px">Supports a 2025-only community release: charts without tendency data simply use the classic setup. The control is capability-driven, not hardcoded by global season.</p>
+          <div class="row" style="margin-top:10px">
+            <span class="pill gold">2025 · profiles shown</span>
+            <span class="pill neutral">1983 · classic flow</span>
+          </div>
+        </div>
+        <div class="callout"><strong>No PROE in the UI.</strong> Show the coaching meaning and broad rates, not advanced efficiency math. Definitions stay in the scouting drawer for players who want them.</div>
+      </aside>
+    </div>
+    <div class="row between gap-top" style="margin-bottom:10px">
+      <div><div class="eyebrow">Matchup identity cards</div><h2 style="margin-bottom:2px">${esc(home().short)} vs ${esc(away().short)}</h2></div>
+      <span class="pill neutral">Illustrative 2025 profiles</span>
+    </div>
+    <div class="two-col">
+      ${teamCard(home(),'Home')}
+      ${teamCard(away(),'Away')}
+    </div>`;
+}
+
+function gameScenario(){
+  if(state.gameSide==='offense'){
+    return {
+      humanTeam:human(),oppTeam:cpu(),
+      quarter:'Q2',clock:'13:52',
+      homeScore:human().id===home().id?14:7,
+      awayScore:human().id===home().id?7:14,
+      down:1,distance:10,field:`@ ${human().abbr} 40`,poss:human().abbr,
+      isOffense:true
+    };
+  }
+  return {
+    humanTeam:human(),oppTeam:cpu(),
+    quarter:'Q1',clock:'1:48',
+    homeScore:home().id===human().id?3:3,
+    awayScore:home().id===human().id?3:3,
+    down:1,distance:10,field:`@ ${cpu().abbr} 27`,poss:cpu().abbr,
+    isOffense:false
+  };
+}
+
+function suggestionData(){
+  const own=human();
+  const fav=own.offense.identity==='run_first'?'Run-first ordering':own.offense.identity==='pass_first'?'Pass-first ordering':'Balanced ordering';
+  return {
+    note:`${fav} plus recent-call discount keeps the default varied instead of fixating on one play.`,
+    rows:[
+      {rank:1,key:'6',label:'Short Pass',sub:'Target 5 yd',rate:78,positive:100,avg:9.0,coverage:64,tag:'Declared default'},
+      {rank:2,key:'9',label:'TE Short/Long',sub:'Target 5 yd',rate:86,positive:100,avg:12.8,coverage:55,tag:'Higher raw chart rate'},
+      {rank:3,key:'5',label:'Screen',sub:'Target 5 yd',rate:39,positive:76,avg:4.0,coverage:59,tag:'Variety option'}
+    ]
+  };
+}
+
+function briefHTML(){
+  if(!state.featureOn) return '';
+  if(state.assist==='off'){
+    return `<div class="coach-collapsed">
+      <span><strong>Coach Assist is off.</strong> Classic defaults are active: 7 · Med Pass and A · Standard.</span>
+      <div class="row"><button data-action="turn-on-coach">Turn on Hints</button></div>
+    </div>`;
+  }
+  const s=gameScenario();
+  const own=s.humanTeam,opp=s.oppTeam;
+  const mode=state.assist==='full'?'full':'hints';
+  if(!state.panelVisible){
+    return `<div class="coach-collapsed">
+      <span><strong>Coach panel hidden for this possession.</strong> ${state.gameSide==='offense'?'2:00 warning: quick passes, sideline (+), no-huddle (N), spike (S), or timeout (T; 3 left).':'Observed 1st-down pass: 5/14 (36%).'}</span>
+      <div class="row"><button data-action="open-drawer">Scouting details</button><button data-action="toggle-coach">Reopen Coach</button><button data-action="turn-off-coach">Turn off</button></div>
+    </div>`;
+  }
+  if(s.isOffense){
+    const d=opp.defense;
+    const suggest=suggestionData();
+    const observed=own.id==='cin'?'Observed CPU blitz: 4/11 calls (36%)':'Observed CPU blitz: 2/14 calls (14%)';
+    return `<section class="coach-brief" aria-label="Coach Assist briefing">
+      <div class="brief-head">
+        <div class="brief-title">
+          <span class="eyebrow" style="margin:0">Coach Assist</span>
+          <strong>${esc(own.abbr)} ball · 1st &amp; 10</strong>
+          <span class="pill gold">${mode==='full'?'Full':'Hints'}</span>
+          <span class="pill neutral">Shown once at change of possession</span>
+        </div>
+        <div class="row">
+          <button data-action="open-drawer">Scouting details</button>
+          <button data-action="hide-coach">Hide panel</button>
+          <button data-action="turn-off-coach">Turn off</button>
+        </div>
+      </div>
+      <div class="brief-body">
+        <div class="brief-cols">
+          <div class="brief-scout">
+            <div class="kicker">Your offense</div>
+            <div class="title">${esc(own.offense.label)} · ${own.offense.neutralPass.toFixed(1)}% neutral pass</div>
+            <p>${esc(own.offense.coach)}</p>
+          </div>
+          <div class="brief-scout">
+            <div class="kicker">Opponent defense</div>
+            <div class="title">Base ${esc(d.baseFront)} · ${esc(d.label)}</div>
+            <p>${esc(opp.frontNote)} Blitz ${d.blitz.toFixed(1)}%, pressure ${d.pressure.toFixed(1)}%.</p>
+            <p><strong style="color:var(--ink)">${esc(observed)}</strong></p>
+          </div>
+        </div>
+        <div class="brief-tip"><strong>Clock:</strong> 2:00 warning is approaching. Quick passes, sideline (+), no-huddle (N), spike (S), or timeout (T; 3 left) can stop the clock.</div>
+        ${mode==='full'?`
+        <div class="suggestions">
+          <div class="suggestions-head">
+            <div><strong style="font-size:13px">Chart-only play suggestions</strong><div style="font-size:11.5px;color:var(--dim)">Numeric estimates, not conversion odds against a defense.</div></div>
+            <span class="pill neutral">Excluded: penalties, turnovers, breakaways, symbolic results, missing rows</span>
+          </div>
+          ${suggest.rows.map(r=>`<div class="suggestion-row ${r.rank===1?'lead':''}">
+            <div class="suggestion-rank">${r.rank}</div>
+            <div class="suggestion-name">${esc(r.label)} <small>Key ${esc(r.key)} · ${esc(r.sub)} · ${esc(r.tag)}</small></div>
+            <div class="suggestion-stat"><b class="mono">${r.rate}%</b>target 5 yd</div>
+            <div class="suggestion-stat"><b class="mono">${r.positive}%</b>positive gain</div>
+            <div class="suggestion-stat"><b class="mono">${r.avg.toFixed(1)}</b>avg yd</div>
+            <div class="suggestion-stat"><b class="mono">${r.coverage}%</b>coverage</div>
+          </div>`).join('')}
+          <div class="suggestion-foot">${esc(suggest.note)} The first row is reflected directly in the highlighted default play below; there is no separate “Recommended” line.</div>
+        </div>`:''}
+      </div>
+    </section>`;
+  }
+  const od=opp.offense;
+  return `<section class="coach-brief" aria-label="Coach Assist briefing">
+    <div class="brief-head">
+      <div class="brief-title">
+        <span class="eyebrow" style="margin:0">Coach Assist</span>
+        <strong>${esc(opp.abbr)} ball · 1st &amp; 10</strong>
+        <span class="pill gold">${mode==='full'?'Full':'Hints'}</span>
+        <span class="pill neutral">Defense</span>
+      </div>
+      <div class="row">
+        <button data-action="open-drawer">Scouting details</button>
+        <button data-action="hide-coach">Hide panel</button>
+        <button data-action="turn-off-coach">Turn off</button>
+      </div>
+    </div>
+    <div class="brief-body">
+      <div class="brief-cols">
+        <div class="brief-scout">
+          <div class="kicker">Your defense</div>
+          <div class="title">Base ${esc(own.defense.baseFront)} · ${esc(own.defense.label)}</div>
+          <p>${esc(own.frontNote)}</p>
+          <p>${esc(own.defense.coach)}</p>
+        </div>
+        <div class="brief-scout">
+          <div class="kicker">Opponent offense</div>
+          <div class="title">${esc(od.label)} · ${od.neutralPass.toFixed(1)}% neutral pass</div>
+          <p>${esc(od.coach)} ${od.firstDownRun.toFixed(1)}% runs on 1st &amp; 10.</p>
+          <p><strong style="color:var(--ink)">Observed this situation: 50% pass (4 plays).</strong> Opponent has passed consecutively.</p>
+        </div>
+      </div>
+      <div class="brief-tip"><strong>Situational read:</strong> observed tendency currently leans pass in this exact look; the highlight shifts to <strong>C · Spread</strong>. Like all profiles, this is a tendency, not a single-play guarantee.</div>
+      ${mode==='full'?`<div class="suggestion-foot" style="margin-top:10px">Full mode adds chart-only suggestions on offense in the 2025 POC. Defense shows identity, observed samples, and the situational default without inventing a numeric defensive chart estimate.</div>`:''}
+    </div>
+  </section>`;
+}
+
+function playSelectionHTML(){
+  const s=gameScenario();
+  const coachOn=state.featureOn&&state.assist!=='off';
+  const defaultKey=coachOn?(s.isOffense?'6':'C'):(s.isOffense?'7':'A');
+  const selected=state.selectedPlay;
+  if(s.isOffense){
+    const group=(title,items)=>`<div class="play-group"><div class="play-group-title">${title}</div><div class="play-grid ${title.toLowerCase()==='passes'?'passes':title.toLowerCase()==='runs'?'runs':'special'}">
+      ${items.map(([key,name])=>`<button class="play-btn ${key===defaultKey?'default':''} ${selected===key?'selected':''}" data-play="${key}" aria-label="${name} (${key})">
+        ${key===defaultKey?'<span class="default-badge">Default</span>':''}<span class="key">${key}</span><span class="name">${name}</span>
+      </button>`).join('')}
+    </div></div>`;
+    return `<div class="game-panel">
+      <h3>Your play</h3>
+      ${group('Runs',OFFENSE_PLAYS.runs)}
+      ${group('Passes',OFFENSE_PLAYS.passes)}
+      ${group('Special',OFFENSE_PLAYS.special)}
+      <div class="default-line">
+        ${coachOn?`<strong>Coach default:</strong> ${esc(defaultKey)} · ${esc(PLAY_NAMES[defaultKey])}`:`<strong>Classic default:</strong> ${esc(defaultKey)} · ${esc(PLAY_NAMES[defaultKey])}`}
+        ${selected?` · <span style="color:var(--blue)">Your call: ${esc(selected)} · ${esc(PLAY_NAMES[selected])}</span>`:''}
+      </div>
+    </div>`;
+  }
+  return `<div class="game-panel">
+    <h3>Your defense</h3>
+    <div class="play-grid defense">
+      ${DEFENSE_PLAYS.map(([key,name])=>`<button class="play-btn ${key===defaultKey?'default':''} ${selected===key?'selected':''}" data-play="${key}" aria-label="${name} (${key})">
+        ${key===defaultKey?'<span class="default-badge">Default</span>':''}<span class="key">${key}</span><span class="name">${name}</span>
+      </button>`).join('')}
+    </div>
+    <div class="default-line">
+      ${coachOn?`<strong>Coach default:</strong> ${esc(defaultKey)} · ${esc(PLAY_NAMES[defaultKey])} <span style="color:var(--dim)">(observed pass lean)</span>`:`<strong>Classic default:</strong> A · Standard`}
+      ${selected?` · <span style="color:var(--blue)">Your call: ${esc(selected)} · ${esc(PLAY_NAMES[selected])}</span>`:''}
+    </div>
+  </div>`;
+}
+
+function renderGame(){
+  const s=gameScenario();
+  const hTeam=home(),aTeam=away();
+  const profileAvailable=state.featureOn;
+  const coachOn=profileAvailable&&state.assist!=='off';
+  const panelHidden=coachOn&&!state.panelVisible;
+  const introEyebrow=!profileAvailable?'In-game surfaces · classic fallback':coachOn?'In-game surfaces · one-shot briefing':'In-game surfaces · coach assist off';
+  const introTitle=!profileAvailable?'No added chrome when support is absent.':coachOn?'Guidance when possession changes. Quiet between snaps.':'Coach Assist off. Classic defaults restored.';
+  const introCopy=!profileAvailable
+    ?'The scoreboard, play grid, log, and controls use their existing defaults. The Coach chip and briefing do not mount.'
+    :coachOn
+      ?'The verbose panel is shown once, then collapses to a Coach chip and clock note. The engine default lives directly on the play grid.'
+      :'No briefing or coach default is applied. The chip and scouting drawer can switch guidance back on without changing CPU difficulty.';
+  const playLogLine=s.isOffense
+    ?`SHORT PASS: +3 — Nice grab by Mitchell Tinsley for 3.`
+    :`MEDIUM PASS: +35 — Beautiful throw to Xavier Guillory! 35 yards, first down!`;
+  return `
+    <div class="page-intro" style="margin-bottom:18px">
+      <div class="hero-copy">
+        <div class="eyebrow">${introEyebrow}</div>
+        <h1 style="font-size:34px">${introTitle}</h1>
+        <p style="font-size:15px">${introCopy}</p>
+      </div>
+      <div class="card soft">
+        <span class="pill ${coachOn?'green':profileAvailable?'neutral':'red'}">${profileAvailable?'Coach Assist: '+state.assist.toUpperCase():'Identity support unavailable'}</span>
+        <h2 style="font-size:17px;margin-top:11px">Defaults are part of the prompt</h2>
+        <p style="font-size:13px;margin-bottom:0">No separate “Recommended:” line. The highlighted play button and the default summary below the grid carry the recommendation; the player can still choose any call.</p>
+      </div>
+    </div>
+
+    <div class="game-toolbar" aria-label="Preview controls">
+      ${profileAvailable?`
+        <span class="label">Mode</span>
+        <div class="segmented" role="group" aria-label="Coach assist mode">
+          <button data-option="gameMode" data-value="off" class="${state.assist==='off'?'active':''}">Off</button>
+          <button data-option="gameMode" data-value="hints" class="${state.gameMode==='hints'?'active':''}">Hints</button>
+          <button data-option="gameMode" data-value="full" class="${state.gameMode==='full'?'active gold':''}">Full</button>
+        </div>
+      `:`<span class="pill neutral">Classic game loop</span>`}
+      <span class="label">Side</span>
+      <div class="segmented" role="group" aria-label="Offense or defense">
+        <button data-option="gameSide" data-value="offense" class="${state.gameSide==='offense'?'active':''}">Offense</button>
+        <button data-option="gameSide" data-value="defense" class="${state.gameSide==='defense'?'active':''}">Defense</button>
+      </div>
+      ${coachOn?`<button data-action="new-possession">Simulate new possession</button>`:''}
+      <span style="margin-left:auto;font-size:11.5px;color:var(--dim)">Preview controls only · not part of the game UI</span>
+    </div>
+
+    <div class="game-shell">
+      <div class="scoreboard">
+        <div class="game-meta"><strong>${s.quarter} ${s.clock}</strong><br>${s.down}${s.down===1?'st':s.down===2?'nd':s.down===3?'rd':'th'} &amp; ${s.distance} ${esc(s.field)}<br>${esc(s.poss)} ball</div>
+        <div class="score-center">
+          <div class="score-team"><div class="score-abbr">${esc(hTeam.abbr)} '25</div><div class="score-value">${s.homeScore}<span class="to">(3)</span></div></div>
+          <div class="score-divider">—</div>
+          <div class="score-team"><div class="score-abbr">${esc(aTeam.abbr)} '25</div><div class="score-value">${s.awayScore}<span class="to">(3)</span></div></div>
+        </div>
+        <div class="game-status">
+          <span class="pill blue">${state.difficulty[0].toUpperCase()+state.difficulty.slice(1)}</span>
+          ${profileAvailable?`<button class="coach-chip" data-action="toggle-coach">Coach: ${state.assist==='off'?'Off':state.gameMode==='full'?'Full':'Hints'} ${coachOn?(panelHidden?'▾':'▴'):'▸'}</button>`:''}
+        </div>
+      </div>
+      ${profileAvailable?briefHTML():''}
+      <div class="game-grid">
+        ${playSelectionHTML()}
+        <div class="game-panel">
+          <h3>Play log</h3>
+          <div class="log-entry"><strong>${s.isOffense?'Short pass':'Medium pass'}</strong>${esc(playLogLine)}<div class="meta">2nd &amp; 7 · ${esc(s.poss)} ball</div></div>
+          <button class="control-btn" style="margin-top:10px">Show complete history</button>
+        </div>
+        <div class="game-panel">
+          <h3>Game controls</h3>
+          <button class="control-btn">Call timeout</button>
+          <button class="control-btn" ${profileAvailable?'data-action="open-drawer"':'disabled'}>${profileAvailable?'Scouting details':'Scouting unavailable'}</button>
+          <button class="control-btn">Stats</button>
+          <div class="play-group-title" style="margin-top:10px">Play modifiers</div>
+          <div class="modifiers"><button>+ OOB</button><button>− In</button><button>T Timeout</button><button>S Spike</button><button>N No-huddle</button></div>
+          <div style="font-size:11.5px;color:var(--dim);line-height:1.45">Modifiers stay independent of Coach Assist. Clock tips remain accessible even after the verbose panel is dismissed.</div>
+        </div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="swatch gold"></i>Engine/coach default</span>
+      <span><i class="swatch blue"></i>Player override</span>
+      <span>Recommendation appears in the default state, not as extra copy.</span>
+    </div>
+    ${coachOn?`<div class="three-col gap-top">
+      <div class="card soft"><div class="eyebrow">One-shot</div><h3>Show once per possession</h3><p style="font-size:12.5px;margin:0">An engine-owned briefing ID lets the UI know when to show the verbose panel once. The Coach chip reopens it on demand.</p></div>
+      <div class="card soft"><div class="eyebrow">Clock help</div><h3>Tips do not disappear</h3><p style="font-size:12.5px;margin:0">Late-game clock guidance collapses into a slim note rather than disappearing with the full scouting panel.</p></div>
+      <div class="card soft"><div class="eyebrow">Fallback</div><h3>No support, no clutter</h3><p style="font-size:12.5px;margin:0">Without identity capability, the Coach chip and panel never mount and classic defaults remain unchanged.</p></div>
+    </div>`:''}`;
+}
+
+function renderScouting(){
+  if(!state.featureOn){
+    return `<div class="page-intro"><div class="hero-copy"><div class="eyebrow">Scouting &amp; help · fallback state</div><h1>Classic help stays intact.</h1><p>With identity support disabled, the scouting drawer is not offered and existing help pages retain their current content. This preview state shows how a 2025-only release degrades cleanly.</p></div></div>
+    <div class="empty-state"><h2>No tendency data available</h2><p>The UI does not show empty metric cards or a disabled Coach Assist menu. Flip <strong>2025 profiles</strong> on in the header to inspect the full surfaces.</p></div>`;
+  }
+  const h=home(),a=away();
+  return `
+    <div class="page-intro">
+      <div class="hero-copy">
+        <div class="eyebrow">Scouting drawer · help guide copy</div>
+        <h1>Deep information on demand, not on every snap.</h1>
+        <p>The one-shot briefing stays compact. Players who want definitions, sample denominators, or full profile context can open the scouting drawer or the in-app guide.</p>
+      </div>
+      <div class="card soft"><span class="pill gold">2025 POC</span><h2 style="font-size:18px;margin-top:10px">Descriptive, not predictive</h2><p style="font-size:13px;margin-bottom:0">These profiles describe broad 2025 regular-season behavior. They are not win probabilities, permanent franchise traits, or guaranteed chart odds.</p></div>
+    </div>
+
+    <section class="card">
+      <div class="eyebrow">Mental model</div>
+      <h2>Three layers, kept separate</h2>
+      <div class="lane-diagram">
+        <div class="lane-box"><div class="eyebrow">Layer 1</div><h3>Team identity</h3><p>Who the team is: pass-first or run-first offense, blitz-heavy or coverage-first defense, and base 3-4 or 4-3 front.</p></div>
+        <div class="lane-arrow" aria-hidden="true">→</div>
+        <div class="lane-box"><div class="eyebrow">Layer 2</div><h3>Difficulty</h3><p>How strongly the CPU converts identity and situation into decisions. Easy, Medium, and Hard sit on top of the same team personality.</p></div>
+        <div class="lane-arrow" aria-hidden="true">→</div>
+        <div class="lane-box"><div class="eyebrow">Layer 3</div><h3>Coach Assist</h3><p>What guidance the human sees: Off, Hints, or Full. It never changes CPU strength.</p></div>
+      </div>
+    </section>
+
+    <div class="two-col gap-top">
+      <section class="card">
+        <div class="row between"><div><div class="eyebrow">Profile comparison</div><h2 style="margin-bottom:2px">${esc(h.short)} vs ${esc(a.short)}</h2></div><span class="pill neutral">2025 regular season</span></div>
+        <div class="metric-grid two-col" style="margin-top:14px">
+          <div class="card soft metric-card"><div class="metric-head"><span class="metric-label">${esc(h.abbr)} neutral pass</span><span class="metric-value">${h.offense.neutralPass.toFixed(1)}%</span></div>${metricBar(h.offense.neutralPass,BASE.neutralPass,'Neutral pass rate')}</div>
+          <div class="card soft metric-card"><div class="metric-head"><span class="metric-label">${esc(a.abbr)} neutral pass</span><span class="metric-value">${a.offense.neutralPass.toFixed(1)}%</span></div>${metricBar(a.offense.neutralPass,BASE.neutralPass,'Neutral pass rate')}</div>
+          <div class="card soft metric-card"><div class="metric-head"><span class="metric-label">${esc(h.abbr)} blitz rate</span><span class="metric-value">${h.defense.blitz.toFixed(1)}%</span></div>${metricBar(h.defense.blitz,BASE.blitz,'Defensive blitz rate')}</div>
+          <div class="card soft metric-card"><div class="metric-head"><span class="metric-label">${esc(a.abbr)} blitz rate</span><span class="metric-value">${a.defense.blitz.toFixed(1)}%</span></div>${metricBar(a.defense.blitz,BASE.blitz,'Defensive blitz rate')}</div>
+        </div>
+        <p style="font-size:12.5px;margin:14px 0 0">Base fronts are broad labels: <strong style="color:var(--ink)">${esc(h.abbr)} ${esc(h.defense.baseFront)}</strong> and <strong style="color:var(--ink)">${esc(a.abbr)} ${esc(a.defense.baseFront)}</strong>. Modern nickel and dime usage is not treated as a separate identity.</p>
+      </section>
+      <section class="card">
+        <div class="eyebrow">Observed this game</div>
+        <h2>Always show the denominator</h2>
+        <p>Observed samples change as the game unfolds and reset for each new game. Keep the sample counts visible so small streaks do not look like scouting facts.</p>
+        <div class="stack">
+          <div class="callout green"><strong>Observed 1st-down pass:</strong> 5 of 14 (36%). <br><small>Baseline profile says ${esc(a.short)} tends to run more often.</small></div>
+          <div class="callout"><strong>Observed CPU blitz:</strong> 4 of 11 calls (36%). <br><small>Small sample; profile rate is ${a.defense.blitz.toFixed(1)}%.</small></div>
+          <div class="callout"><strong>Recent sequence:</strong> 3 consecutive passes.</div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card gap-top">
+      <div class="eyebrow">Help center draft</div>
+      <h2>Team Identity &amp; Coach Assist</h2>
+      <div class="three-col">
+        <div class="term"><strong>Off</strong><p>Classic play defaults and no coach panels. Useful for experienced players and clean comparison games.</p></div>
+        <div class="term"><strong>Hints</strong><p>Team identity, opponent scouting, observed samples, clock tips, and a situational default. No numeric chart odds.</p></div>
+        <div class="term"><strong>Full</strong><p>Adds chart-only offensive suggestions with honest estimates, ordered to favor team identity and avoid repeating recent calls.</p></div>
+      </div>
+      <div class="callout gap-top"><strong>When does the panel appear?</strong> Once when possession changes. After that it collapses to a Coach chip; select the chip to reopen it. Late-game clock tips remain available in compact form. Turning Coach Assist off returns the classic defaults.</div>
+    </section>
+
+    <section class="card gap-top">
+      <div class="eyebrow">Definitions</div>
+      <h2>Plain-language glossary</h2>
+      <div class="term-grid">
+        <div class="term"><strong>Blitz rate</strong><p>How often a defense sends extra rushers or a defensive back on a pass rush. A high rate describes an aggressive package, not a promise to blitz every snap.</p></div>
+        <div class="term"><strong>Pressure rate</strong><p>How often the defense produces a hurry, knockdown, or sack on opponent dropbacks. Pressure can come from a four-man rush without an extra blitzer.</p></div>
+        <div class="term"><strong>Base 3-4 / 4-3</strong><p>Broad front-seven construction: three linemen and four linebackers, or four linemen and three linebackers. It describes the team’s base look, not every sub-package snap.</p></div>
+        <div class="term"><strong>Coverage-first vs four-man pressure</strong><p>Coverage-first defenses prefer to protect deep and rally underneath. Four-man-pressure defenses generate pressure with the front while sending fewer extra rushers.</p></div>
+        <div class="term"><strong>Neutral pass rate</strong><p>The share of non-obvious passing situations that are passes. It removes late-game clock-driven calls to describe normal offensive personality.</p></div>
+        <div class="term"><strong>Interpretation guardrail</strong><p>Tendencies shape priors and defaults. Single plays can always break tendency; that is normal football, not a broken recommendation.</p></div>
+      </div>
+    </section>`;
+}
+
+function renderPlan(){
+  return `
+    <div class="page-intro">
+      <div class="hero-copy">
+        <div class="eyebrow">Recommendations · implementation approach</div>
+        <h1>Ship it as an additive, capability-driven layer.</h1>
+        <p>Start with 2025 community feedback while keeping the existing game experience completely intact when profiles or support are absent. The UI should never require new engine fields to render a playable classic game.</p>
+      </div>
+      <div class="card soft"><span class="pill green">Safe rollout</span><h2 style="font-size:18px;margin-top:10px">Release posture</h2><p style="font-size:13px;margin-bottom:0">2025 charts opt into identity data. Older charts, old saves, replays, and older servers work unchanged because the extra UI is additive and optional.</p></div>
+    </div>
+    <section class="card">
+      <div class="eyebrow">Surface map</div>
+      <h2>Where the feature appears</h2>
+      <div class="table-wrap gap-top">
+        <table>
+          <thead><tr><th>Surface</th><th>Changes</th><th>Fallback behavior</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Exhibition setup</strong><br><code>TeamSelectPhase.jsx</code></td><td>Independent Coach Assist selector, identity cards, availability note, no PROE.</td><td>Selector and cards do not render when capability/profile is absent.</td></tr>
+            <tr><td><strong>Season setup</strong><br><code>SeasonDesk.jsx</code></td><td>Same Coach Assist control in the Game Setup dialog; saved with the campaign game.</td><td>Classic dialog fields only; no layout jump or dead controls.</td></tr>
+            <tr><td><strong>Game header</strong><br><code>PlayingPhase.jsx</code></td><td>Compact Coach chip showing level; click reopens scouting.</td><td>Chip does not mount.</td></tr>
+            <tr><td><strong>One-shot briefing</strong><br>new <code>CoachBriefing.jsx</code></td><td>Compact identity/scouting panel at change of possession; Full adds chart-only suggestions.</td><td>Nothing renders when no briefing; verbose text never repeats every snap.</td></tr>
+            <tr><td><strong>Play selection</strong><br><code>OffensePlays.jsx</code>, <code>DefensePlays.jsx</code></td><td>Engine-provided default is highlighted; player override remains obvious.</td><td>Existing defaults remain: 7 Med Pass and A Standard.</td></tr>
+            <tr><td><strong>Scouting drawer</strong><br>new <code>ScoutingDrawer.jsx</code></td><td>Definitions, profile details, observed sample denominators, help copy.</td><td>Control is omitted or disabled with no drawer content.</td></tr>
+            <tr><td><strong>Help guide</strong><br><code>HelpGuide.jsx</code>, <code>docs/playing.md</code></td><td>Add “Team Identity &amp; Coach Assist” section to existing guide.</td><td>Existing help remains valid; section can be included only where feature is described.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="two-col gap-top">
+      <section class="card">
+        <div class="eyebrow">Engine-owned contract</div>
+        <h2>Backend returns copy and defaults, not UI guesses</h2>
+        <p>Keep all game logic and coaching copy in the engine. The frontend should only display strings, sample counts, identifiers, and the engine’s default play.</p>
+        <ul class="checklist">
+          <li><strong>Session:</strong> optional <code>coach_assist: off|hints|full</code> on new-game and campaign start. Missing value restores as <code>off</code>.</li>
+          <li><strong>Capability:</strong> optional <code>coach_assist_available</code> or <code>team_profile</code> metadata. UI checks it before mounting any controls.</li>
+          <li><strong>Briefing:</strong> optional <code>coach_briefing</code> with stable <code>briefing_id</code>, identity summaries, observed lines with denominators, clock tip, and suggestions in Full only.</li>
+          <li><strong>Default:</strong> engine-owned <code>default_play</code> returned with state/play responses. Off uses classic defaults; Hints/Full use coach defaults.</li>
+          <li><strong>One-shot:</strong> frontend remembers last rendered <code>briefing_id</code>; new ID shows once. Coach chip reopens the cached briefing.</li>
+          <li><strong>Safety:</strong> old saves, replays, and missing fields parse with defaults; no response field is required for a playable game.</li>
+        </ul>
+      </section>
+      <section class="card">
+        <div class="eyebrow">Behavioral rules</div>
+        <h2>What keeps the UI calm and honest</h2>
+        <ul class="checklist">
+          <li><strong>Separate settings:</strong> changing Difficulty never changes Coach Assist; changing Coach Assist never changes CPU strength.</li>
+          <li><strong>One-shot verbose panel:</strong> shown once at change of possession, then replaced by a slim chip and persistent clock note.</li>
+          <li><strong>No separate recommendation copy:</strong> the default state on the play grid carries the recommendation.</li>
+          <li><strong>Sample honesty:</strong> observed claims always include numerator and denominator. Full mode always says “chart-only, not conversion odds.”</li>
+          <li><strong>Identity, not fixation:</strong> ordering discounts recent calls so the default does not repeat one play all game.</li>
+          <li><strong>No invented history:</strong> seasons without profile data do not show a placeholder identity or fabricated tendency.</li>
+          <li><strong>2025-only release ready:</strong> capability gating and profile presence decide whether the feature appears per season/chart.</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="card gap-top">
+      <div class="eyebrow">Suggested build order</div>
+      <h2>Small steps with a clean fallback at every stage</h2>
+      <div class="three-col">
+        <div class="term"><strong>1 · Contract + engine adapter</strong><p style="margin-top:6px">Expose optional session setting, capability flag, briefing payload, and default play. Add tests for absent fields and old saved sessions before touching UI.</p></div>
+        <div class="term"><strong>2 · Pregame controls + cards</strong><p style="margin-top:6px">Add independent Difficulty and Coach Assist blocks, identity cards, and capability fallback in Exhibition and Season setup.</p></div>
+        <div class="term"><strong>3 · In-game briefing + defaults</strong><p style="margin-top:6px">Build the one-shot panel, Coach chip, default highlight, persistent clock tip, and scouting drawer.</p></div>
+        <div class="term"><strong>4 · Help and docs</strong><p style="margin-top:6px">Update the existing User Guide and player docs; keep terminology consistent with CLI coach assist.</p></div>
+        <div class="term"><strong>5 · Browser and fallback tests</strong><p style="margin-top:6px">Cover 2025 with profiles, 2025 Coach Off, a season without profiles, missing API fields, and restored campaign/save flows.</p></div>
+        <div class="term"><strong>6 · Community feedback</strong><p style="margin-top:6px">Release 2025 only, watch usability and tendency clarity, then decide whether to add more seasons when source coverage exists.</p></div>
+      </div>
+    </section>`;
+}
+
+function drawerHTML(){
+  if(!state.drawerOpen) return '';
+  const s=gameScenario();
+  const own=s.humanTeam,opp=s.oppTeam;
+  return `<div class="drawer-backdrop" data-action="close-drawer">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Scouting details" data-stop="true">
+      <div class="drawer-head"><div><div class="eyebrow">Scouting details</div><h2 style="margin:0">${esc(own.short)} vs ${esc(opp.short)}</h2></div><button data-action="close-drawer">Close</button></div>
+      <div class="callout"><strong>2025 POC profile.</strong> Broad regular-season tendencies, not permanent traits or chart odds. Observed numbers are from this game only and include their sample size.</div>
+      <div class="drawer-section"><h3>Your team · ${esc(own.name)}</h3>${teamCard(own,'Your side')}</div>
+      <div class="drawer-section"><h3>Opponent · ${esc(opp.name)}</h3>${teamCard(opp,'CPU')}</div>
+      <div class="drawer-section"><h3>Observed this game</h3>
+        <div class="stack">
+          <div class="callout green"><strong>Opponent 1st-down pass:</strong> 5 of 14 (36%)</div>
+          <div class="callout"><strong>Opponent blitz calls:</strong> 4 of 11 (36%)</div>
+          <div class="callout"><strong>Current sequence:</strong> 3 consecutive passes</div>
+        </div>
+      </div>
+      <div class="drawer-section"><h3>Definitions</h3>
+        <div class="term-grid">
+          <div class="term"><strong>Blitz rate</strong><p>Share of opponent dropbacks with extra rushers.</p></div>
+          <div class="term"><strong>Pressure rate</strong><p>Share of dropbacks with a hurry, knockdown, or sack.</p></div>
+          <div class="term"><strong>Base front</strong><p>Broad 3-4 or 4-3 construction, not per-snap package use.</p></div>
+          <div class="term"><strong>Observed sample</strong><p>This-game evidence. Small streaks can be noisy.</p></div>
+        </div>
+      </div>
+    </aside>
+  </div>`;
+}
+
+function render(){
+  const main=$('#main');
+  main.innerHTML={
+    pregame:renderPregame,
+    game:renderGame,
+    scouting:renderScouting,
+    plan:renderPlan
+  }[state.view]();
+  document.querySelectorAll('.main-tabs button').forEach(btn=>{
+    const active=btn.dataset.view===state.view;
+    btn.classList.toggle('active',active);
+    if(active) btn.setAttribute('aria-current','page'); else btn.removeAttribute('aria-current');
+  });
+  const featureBtn=$('#feature-btn');
+  featureBtn.setAttribute('aria-pressed',String(state.featureOn));
+  featureBtn.textContent=state.featureOn?'2025 profiles: ON':'2025 profiles: OFF';
+  $('#device-btn').textContent=state.mobile?'Desktop view':'Mobile view';
+  document.body.classList.toggle('mobile-preview',state.mobile);
+  $('#drawer-root').innerHTML=drawerHTML();
+  if(state.drawerOpen){
+    const closeBtn=document.querySelector('.drawer-head button');
+    closeBtn?.focus();
+  }
+}
+
+document.addEventListener('click',event=>{
+  if(event.target.matches('.drawer-backdrop')){state.drawerOpen=false;render();return;}
+  const btn=event.target.closest('button');
+  if(!btn||btn.disabled)return;
+  if(btn.dataset.view){state.view=btn.dataset.view;state.drawerOpen=false;render();window.scrollTo({top:0,behavior:'auto'});return;}
+  if(btn.dataset.option){
+    const opt=btn.dataset.option,val=btn.dataset.value;
+    if(opt==='control') state.control=val;
+    if(opt==='difficulty') state.difficulty=val;
+    if(opt==='assist'){state.assist=val;state.gameMode=val;state.panelVisible=val!=='off';}
+    if(opt==='gameMode'){state.gameMode=val;state.assist=val;state.panelVisible=val!=='off';state.selectedPlay=null;}
+    if(opt==='gameSide'){state.gameSide=val;state.selectedPlay=null;state.panelVisible=true;}
+    render();return;
+  }
+  if(btn.dataset.play){
+    state.selectedPlay=btn.dataset.play;
+    render();return;
+  }
+  const action=btn.dataset.action;
+  if(action==='start-game'){
+    if(state.homeId===state.awayId){toast('Choose two different teams first.');return;}
+    state.view='game';state.gameMode=state.assist;state.selectedPlay=null;state.panelVisible=state.assist!=='off';state.briefingId++;
+    render();window.scrollTo({top:0,behavior:'auto'});
+    toast('Preview game opened. Coach Assist is independent of difficulty.');
+    return;
+  }
+  if(action==='start-classic'){
+    state.view='game';state.featureOn=false;render();toast('Classic fallback: no coach controls or panel mounted.');return;
+  }
+  if(action==='hide-coach'){state.panelVisible=false;render();return;}
+  if(action==='toggle-coach'){
+    if(!state.featureOn)return;
+    if(state.assist==='off'){state.assist='hints';state.gameMode='hints';state.panelVisible=true;}
+    else state.panelVisible=!state.panelVisible;
+    render();return;
+  }
+  if(action==='turn-off-coach'){
+    state.assist='off';state.gameMode='off';state.panelVisible=false;state.selectedPlay=null;
+    render();toast('Coach Assist off: classic defaults restored.');return;
+  }
+  if(action==='turn-on-coach'){
+    state.assist='hints';state.gameMode='hints';state.panelVisible=true;state.selectedPlay=null;
+    render();toast('Coach Assist on: Hints.');return;
+  }
+  if(action==='new-possession'){
+    state.briefingId++;state.panelVisible=true;state.selectedPlay=null;
+    if(!state.featureOn||state.assist==='off'){toast('Coach Assist is off; no briefing is shown.');return;}
+    render();toast('New engine briefing_id: verbose panel shown once again.');return;
+  }
+  if(action==='open-drawer'){state.drawerOpen=true;render();return;}
+  if(action==='close-drawer'){state.drawerOpen=false;render();return;}
+});
+
+document.addEventListener('change',event=>{
+  const sel=event.target.closest('select[data-select]');
+  if(!sel)return;
+  if(sel.dataset.select==='homeId')state.homeId=sel.value;
+  if(sel.dataset.select==='awayId')state.awayId=sel.value;
+  render();
+});
+
+$('#feature-btn').addEventListener('click',()=>{
+  state.featureOn=!state.featureOn;
+  state.drawerOpen=false;
+  state.selectedPlay=null;
+  state.panelVisible=true;
+  render();
+  toast(state.featureOn?'2025 team profiles enabled for preview.':'Identity support absent: classic UI and defaults remain intact.');
+});
+
+$('#device-btn').addEventListener('click',()=>{
+  state.mobile=!state.mobile;
+  render();
+});
+
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&state.drawerOpen){state.drawerOpen=false;render();}
+});
+
+render();
+</script>
+</body>
+</html>
