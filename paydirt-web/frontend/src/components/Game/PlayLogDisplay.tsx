@@ -1,15 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { derivePlayLogDisplayTeams } from '../../utils/gameFlowLogic';
 
-interface DiceRoll {
-  black?: number;
-  white1?: number;
-  white2?: number;
-  total?: number;
-  red?: number;
-  green?: number;
-}
-
 interface PlayLogEntry {
   quarter?: number;
   timeRemaining?: number;
@@ -26,20 +17,61 @@ interface PlayLogEntry {
   playerTeam?: string;
   offensePlay?: string;
   defensePlay?: string;
-  offenseDice?: DiceRoll;
-  defenseDice?: DiceRoll;
+  offenseCall?: string;
+  defenseCall?: string;
   description?: string;
+  narrative?: string;
+  trace?: string;
   commentary?: string;
   ruleExplanation?: string;
   headline?: string;
   yards?: number;
   newPosition?: number;
   scoreChange?: string;
+  turnover?: boolean;
   humanIsHome?: boolean;
   possession?: 'home' | 'away';
   // 'preplay' marks entries written by the possession-aware format. Older
   // entries can hold post-play possession, so they must not be reinterpreted.
   possessionSemantics?: 'preplay';
+}
+
+// Fixed fallback for saved entries created before the backend stored canonical
+// call labels. New entries always carry offenseCall/defenseCall from the engine.
+const LEGACY_OFFENSE_CALL_NAMES: Record<string, string> = {
+  '1': 'Line Plunge',
+  '2': 'Off Tackle',
+  '3': 'End Run',
+  '4': 'Draw',
+  '5': 'Screen',
+  '6': 'Short Pass',
+  '7': 'Medium Pass',
+  '8': 'Long Pass',
+  '9': 'TE Short/Long',
+  Q: 'QB Sneak',
+  K: 'QB Kneel',
+  P: 'Punt',
+  F: 'Field Goal',
+  S: 'Spike',
+  H: 'Hail Mary',
+  KO: 'Kickoff',
+  XP: 'Extra Point',
+  '2PT': 'Two Point',
+};
+
+const LEGACY_DEFENSE_CALL_NAMES: Record<string, string> = {
+  A: 'Standard (A)',
+  B: 'Short Yardage (B)',
+  C: 'Spread (C)',
+  D: 'Short Pass (D)',
+  E: 'Long Pass (E)',
+  F: 'Blitz (F)',
+  KR: 'Kick Return',
+};
+
+function legacyCallName(code: string | undefined, names: Record<string, string>): string {
+  if (!code) return '';
+  return names[code.trim().toUpperCase()] || code;
 }
 
 function formatFieldPosition(pos: number | undefined, possession: 'home' | 'away' | undefined, homeAbbrev: string, awayAbbrev: string, humanIsHome: boolean | undefined): string {
@@ -122,6 +154,9 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
           const offenseTeam = teams?.offenseTeam ?? play.offenseTeam;
           const defenseTeam = teams?.defenseTeam ?? play.defenseTeam;
           const playerTeam = teams?.playerTeam ?? play.playerTeam;
+          const offenseCall = play.offenseCall || legacyCallName(play.offensePlay, LEGACY_OFFENSE_CALL_NAMES);
+          const defenseCall = play.defenseCall || legacyCallName(play.defensePlay, LEGACY_DEFENSE_CALL_NAMES);
+          const resultText = play.narrative || play.description || play.headline || '';
           return (
           <div
             key={index}
@@ -145,23 +180,34 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
               }
             </div>
             
-            <div className="flex gap-2 text-xs text-gray-300 mb-1">
-              <span className={playerTeam === offenseTeam ? "text-green-400" : "text-red-400"}>
-                OFF: {play.offensePlay}
-              </span>
-              <span className={playerTeam === offenseTeam ? "text-red-400" : "text-green-400"}>
-                DEF: {play.defensePlay}
-              </span>
-            </div>
-            
-            {play.offenseDice && play.defenseDice && (
-              <div className="flex gap-2 text-xs text-gray-500 mb-1">
-                <span>Off: {play.offenseDice.black}+{play.offenseDice.white1}+{play.offenseDice.white2}={play.offenseDice.total}</span>
-                <span>Def: {play.defenseDice.red}+{play.defenseDice.green}={play.defenseDice.total}</span>
+            {(defenseCall || offenseCall) && (
+              <div className="text-xs text-gray-300 mb-1 space-y-0.5">
+                {defenseCall && (
+                  <div className={playerTeam === offenseTeam ? "text-red-400" : "text-green-400"}>
+                    Defense: {defenseCall}
+                  </div>
+                )}
+                {offenseCall && (
+                  <div className={playerTeam === offenseTeam ? "text-green-400" : "text-red-400"}>
+                    Offense runs: {offenseCall}
+                  </div>
+                )}
               </div>
             )}
             
-            <div className="text-sm text-white font-medium">{play.description || play.headline}</div>
+            {resultText && (
+              <div className="text-sm text-white font-medium">
+                <span className="mr-1 text-gray-400">►</span>
+                {offenseCall && <span className="font-semibold">{offenseCall}: </span>}
+                <span>{resultText}</span>
+                {play.turnover && (
+                  <span className="ml-2 text-xs font-bold text-red-400">TURNOVER</span>
+                )}
+              </div>
+            )}
+            {play.trace && (
+              <div className="mt-1 pl-2 font-mono text-xs text-gray-400 break-words">{play.trace}</div>
+            )}
             {play.commentary && (
               <div className="text-xs text-white/80 mt-1">{play.commentary}</div>
             )}
@@ -169,9 +215,9 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
               <div className="text-xs text-amber-200 mt-1">{play.ruleExplanation}</div>
             )}
             
-            {play.yards !== undefined && play.yards !== 0 && play.description && (
+            {play.yards !== undefined && play.yards !== 0 && resultText && (
               <div className={`text-xs ${play.yards > 0 ? 'text-green-400' : 'text-red-400'}`}>
-                {play.description.toLowerCase().includes('punt') ? 
+                {resultText.toLowerCase().includes('punt') ?
                   `Punt: ${Math.abs(play.yards)} yards` : 
                   play.yards > 0 ? `+${play.yards} yards` : `${play.yards} yards`}
               </div>

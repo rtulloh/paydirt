@@ -164,12 +164,18 @@ Game state responses include authoritative `play_history`. The shared HTTP/worke
 operation layer records each acknowledged game action once; unresolved penalty or
 end-zone choices retain their pre-play context until resolution. Checkpoints preserve
 that history, and the frontend replaces its displayed log from it instead of appending
-a second local copy. Execute responses also expose `offense_play` and `defense_play`
-for the actual resolved calls, including CPU calls. Ordinary scrimmage plays may
-also include optional `commentary`, a roster-backed narrative returned separately
-from the engine's authoritative `description`; scoring, penalties, turnovers,
-special teams and complex results keep `description` as their single narrative.
-`play_history` persists the same `commentary` value when present.
+a second local copy. Execute, kickoff, penalty-decision and end-zone decision
+responses expose `offense_play` and `defense_play` plus canonical `offense_call`
+and `defense_call` labels for the actual resolved calls, including CPU calls.
+Each `result` keeps the engine's authoritative `description` and also carries an
+optional `narrative` and compact `trace`: the narrative removes known verbose dice
+suffixes, and the trace keeps total rolls, raw chart cells, priority results and
+extended return or breakaway segments in the shared CLI style. Extra-point and
+two-point responses expose the corresponding narrative, trace and call fields.
+`play_history` persists `offenseCall`, `defenseCall`, `description`, `narrative`,
+`trace` and optional roster-backed `commentary`. The web log presents the canonical
+call labels, narrative and compact trace by default instead of per-die component
+breakdowns.
 
 Browser saved replays are not resumable CLI games or deterministic engine-log replay.
 See [saved games](../docs/saved-games-and-standings.md) and the separately labeled

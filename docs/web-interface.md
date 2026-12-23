@@ -90,6 +90,16 @@ play at home or away; your team always keeps the same play-log color. Entries
 written by 1.10.6 and later record the pre-play possession explicitly. Older
 saved games keep their recorded teams and colors unchanged, so an interception
 or lost fumble from an older save still shows the team that ran the play.
+Play-log entries follow the compact CLI hierarchy: the canonical defensive call
+(for example **Defense: Standard (A)**), the offensive call (**Offense runs:
+TE Short/Long**), the engine result narrative, and the compact resolution trace
+(for example `(O:34→"BLACK" | D:2→"-3" | black)`). The trace keeps total rolls,
+raw chart results, priority results and breakaway, punt, kickoff, interception,
+fumble and return segments without repeating component-level dice breakdowns.
+Scoring, turnovers, commentary, rule explanations and the updated field position
+remain visible, and the live result banner uses the same narrative and trace.
+Older saved entries without the structured labels fall back to a fixed play-key
+name map and retain their recorded description.
 
 ![Kickoff and Scoreboard](images/kickoff-and-scoreboard.png)
 

@@ -92,6 +92,7 @@ PUBLIC_FILES = (
     "paydirt/packaging.py",
     "paydirt/penalty_handler.py",
     "paydirt/play_events.py",
+    "paydirt/play_presentation.py",
     "paydirt/play_resolver.py",
     "paydirt/priority_chart.py",
     "paydirt/season_rules.py",

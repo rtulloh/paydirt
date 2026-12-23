@@ -47,6 +47,13 @@ from paydirt.computer_ai import (
     create_computer_ai,
 )
 from paydirt.game_engine import PaydirtGameEngine
+from paydirt.play_presentation import (
+    clean_play_narrative,
+    defense_call_name,
+    extract_compact_trace,
+    format_compact_trace,
+    offense_call_line,
+)
 from paydirt.play_resolver import DefenseType, PlayType, is_passing_play
 from paydirt.season_rules import load_season_rules
 from paydirt.web_narration import generate_web_narration
@@ -328,6 +335,8 @@ class PlayResult(BaseModel):
     result: str
     yards: int
     description: str
+    narrative: Optional[str] = None
+    trace: Optional[str] = None
     turnover: bool = False
     scoring: bool = False
     touchdown: bool = False
@@ -374,6 +383,10 @@ class PlayResult(BaseModel):
 class ExtraPointResponse(BaseModel):
     success: bool
     description: str
+    offense_call: Optional[str] = None
+    defense_call: Optional[str] = None
+    narrative: Optional[str] = None
+    trace: Optional[str] = None
     new_score_home: int
     new_score_away: int
     game_state: dict[str, Any]
@@ -487,6 +500,8 @@ class ExecutePlayResponse(BaseModel):
     cpu_play: str
     offense_play: Optional[str] = None
     defense_play: Optional[str] = None
+    offense_call: Optional[str] = None
+    defense_call: Optional[str] = None
     dice_roll_offense: int
     dice_roll_defense: int
     dice_details: Optional[dict[str, Any]] = None  # Full dice breakdown
@@ -1159,6 +1174,16 @@ def _offense_play_key(play: PlayType) -> str:
     }[play]
 
 
+_DEFENSE_PLAY_KEYS = {
+    DefenseType.STANDARD: "A",
+    DefenseType.SHORT_YARDAGE: "B",
+    DefenseType.SPREAD: "C",
+    DefenseType.SHORT_PASS: "D",
+    DefenseType.LONG_PASS: "E",
+    DefenseType.BLITZ: "F",
+}
+
+
 def _web_commentary(
     result, offense_chart, defense_chart, *, penalty_occurred: bool,
 ) -> Optional[str]:
@@ -1172,6 +1197,83 @@ def _web_commentary(
             "Supplemental web narration failed", exc_info=True
         )
         return None
+
+
+def _web_presentation(result) -> tuple[Optional[str], Optional[str]]:
+    """Format engine-owned narrative and trace without risking a committed action."""
+    description = getattr(result, "description", "") or ""
+    try:
+        narrative = clean_play_narrative(description)
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Web play narrative formatting failed", exc_info=True
+        )
+        narrative = description
+    try:
+        trace = format_compact_trace(result)
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Web play trace formatting failed", exc_info=True
+        )
+        trace = None
+    return narrative or None, trace or None
+
+
+def _web_description_presentation(description: str) -> tuple[Optional[str], Optional[str]]:
+    """Split a description-only engine result into narrative and compact trace."""
+    try:
+        narrative = clean_play_narrative(description)
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Web play narrative formatting failed", exc_info=True
+        )
+        narrative = description
+    try:
+        trace = extract_compact_trace(description)
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Web play trace formatting failed", exc_info=True
+        )
+        trace = None
+    return narrative or None, trace or None
+
+
+def _web_outcome_calls(outcome) -> tuple[Optional[str], Optional[str]]:
+    """Derive canonical call labels from an engine outcome."""
+    play_type = getattr(outcome, "play_type", None)
+    defense_type = getattr(outcome, "defense_type", None)
+    if play_type == PlayType.KICKOFF:
+        return "Kickoff", "Kick Return"
+    offense_call = None
+    if isinstance(play_type, PlayType):
+        offense_call = offense_call_line(
+            play_type,
+            out_of_bounds=bool(getattr(outcome, "out_of_bounds_designation", False)),
+            in_bounds=bool(getattr(outcome, "in_bounds_designation", False)),
+            no_huddle=bool(getattr(outcome, "no_huddle", False)),
+        )
+    defense_call = (
+        defense_call_name(defense_type) if isinstance(defense_type, DefenseType) else None
+    )
+    return offense_call, defense_call
+
+
+def _web_outcome_play_codes(outcome) -> tuple[Optional[str], Optional[str]]:
+    """Derive the API play keys for the resolved outcome."""
+    play_type = getattr(outcome, "play_type", None)
+    defense_type = getattr(outcome, "defense_type", None)
+    offense_play = None
+    if isinstance(play_type, PlayType):
+        try:
+            offense_play = _offense_play_key(play_type)
+        except KeyError:
+            offense_play = None
+    defense_play = None
+    if isinstance(defense_type, DefenseType):
+        defense_play = _DEFENSE_PLAY_KEYS.get(defense_type)
+    if play_type == PlayType.KICKOFF:
+        defense_play = "KR"
+    return offense_play, defense_play
 
 
 @registry.post("/api/game/cpu-play", response_model=CPUPlayResponse)
@@ -1330,24 +1432,24 @@ async def execute_play(request: PlayRequest):
             and game["ai"].should_call_timeout_on_offense(engine)
         )
 
+    offense_call = offense_call_line(
+        offense_play,
+        out_of_bounds=out_of_bounds,
+        in_bounds=in_bounds,
+        no_huddle=no_huddle,
+        call_timeout=call_timeout,
+        call_spike=call_spike,
+    )
+    defense_call = defense_call_name(defense_play) if defense_play else None
+
     home_score_before = engine.state.home_score
     away_score_before = engine.state.away_score
     quarter_before = engine.state.quarter
     down_before = engine.state.down
     distance_before = engine.state.yards_to_go
 
-    # Map play types to display keys for logging
-    defense_key_map = {
-        DefenseType.STANDARD: "A",
-        DefenseType.SHORT_YARDAGE: "B",
-        DefenseType.SPREAD: "C",
-        DefenseType.SHORT_PASS: "D",
-        DefenseType.LONG_PASS: "E",
-        DefenseType.BLITZ: "F",
-    }
-
     off_key = _offense_play_key(offense_play)
-    def_key = defense_key_map.get(defense_play, "?")
+    def_key = _DEFENSE_PLAY_KEYS.get(defense_play, "?")
 
     # Get team abbreviations
     home_abbrev = game["home_team"].short_name or game["home_team"].id or "HOME"
@@ -1518,6 +1620,7 @@ async def execute_play(request: PlayRequest):
         preplay_defense_chart,
         penalty_occurred=penalty_occurred,
     )
+    narrative, trace = _web_presentation(result)
 
     # Parse dice from description for frontend display
     dice_details = parse_dice_from_description(result.description)
@@ -1548,6 +1651,8 @@ async def execute_play(request: PlayRequest):
         cpu_play="CPU",
         offense_play=off_key,
         defense_play=def_key,
+        offense_call=offense_call,
+        defense_call=defense_call,
         dice_roll_offense=dice_details["offense"]["total"],
         dice_roll_defense=dice_details["defense"]["total"],
         dice_details=dice_details,
@@ -1555,6 +1660,8 @@ async def execute_play(request: PlayRequest):
             result=result.result.value if hasattr(result.result, "value") else str(result.result),
             yards=result.yards_gained,
             description=result.description,
+            narrative=narrative,
+            trace=trace,
             commentary=commentary,
             rule_explanation=result.result.rule_explanation,
             defensive_timeout_used=result.defensive_timeout_used,
@@ -1864,6 +1971,7 @@ async def attempt_extra_point(request: GameIdRequest):
     away_abbrev = game["away_team"].short_name or game["away_team"].id or "AWAY"
 
     success, description = engine.attempt_extra_point()
+    narrative, trace = _web_description_presentation(description)
 
     # Log PAT with result
     scoring_abbrev = home_abbrev if engine.state.is_home_possession else away_abbrev
@@ -1881,6 +1989,10 @@ async def attempt_extra_point(request: GameIdRequest):
     return ExtraPointResponse(
         success=success,
         description=description,
+        offense_call="Extra Point",
+        defense_call="",
+        narrative=narrative,
+        trace=trace,
         new_score_home=engine.state.home_score,
         new_score_away=engine.state.away_score,
         game_state=game_state_to_response(game, is_kickoff=game["is_kickoff"]).dict(),
@@ -1988,10 +2100,15 @@ async def perform_kickoff(request: KickoffRequest):
     return_dice = {"red": rt_value // 10, "green": min(5, rt_value % 10), "total": rt_value}
 
     dice_details = {"offense": kickoff_dice, "defense": return_dice}
+    narrative, trace = _web_presentation(result)
 
     return ExecutePlayResponse(
         player_play="KICKOFF",
         cpu_play="KICKOFF",
+        offense_play="KO",
+        defense_play="KR",
+        offense_call="Kickoff",
+        defense_call="Kick Return",
         dice_roll_offense=kickoff_dice["total"],
         dice_roll_defense=return_dice["total"],
         dice_details=dice_details,
@@ -2001,6 +2118,8 @@ async def perform_kickoff(request: KickoffRequest):
             else str(result.result),
             yards=result.yards_gained,
             description=result.description,
+            narrative=narrative,
+            trace=trace,
             turnover=result.turnover,
             scoring=scoring,
             touchdown=result.touchdown,
@@ -2065,16 +2184,25 @@ async def attempt_two_point(request: TwoPointRequest):
     # Scoring team keeps possession to kick off — DON'T switch possession here.
     game["pending_pat"] = False
     _arm_kickoff(game, engine)
+    offense_call = offense_call_line(offense_play)
+    defense_call = defense_call_name(defense_play)
+    narrative, trace = _web_description_presentation(description)
 
     return ExecutePlayResponse(
         player_play=request.offense_play,
         cpu_play=request.defense_play,
+        offense_play=request.offense_play,
+        defense_play=request.defense_play,
+        offense_call=offense_call,
+        defense_call=defense_call,
         dice_roll_offense=0,
         dice_roll_defense=0,
         result=PlayResult(
             result="two_point_conversion",
             yards=0,
             description=description,
+            narrative=narrative,
+            trace=trace,
             scoring=success or bool(defense_points),
             conversion_success=success,
             defense_points=defense_points,
@@ -2178,6 +2306,15 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
             pending_interception = True
     scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, new_outcome)
 
+    pending_calls = game.get("history_pending_preplay") or {}
+    offense_call, defense_call = _web_outcome_calls(new_outcome)
+    offense_call = pending_calls.get("history_offense_call") or offense_call
+    defense_call = pending_calls.get("history_defense_call") or defense_call
+    offense_play, defense_play = _web_outcome_play_codes(new_outcome)
+    offense_play = pending_calls.get("history_offense_play") or offense_play
+    defense_play = pending_calls.get("history_defense_play") or defense_play
+    narrative, trace = _web_presentation(new_outcome)
+
     penalty_choice_model = None
     if new_outcome.penalty_choice:
         penalty_choice_model = _penalty_choice_model(engine.get_penalty_choice_preview(new_outcome))
@@ -2188,6 +2325,8 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         else str(new_outcome.result),
         yards=new_outcome.yards_gained,
         description=new_outcome.description,
+        narrative=narrative,
+        trace=trace,
         defensive_timeout_used=new_outcome.defensive_timeout_used,
         turnover=new_outcome.turnover,
         scoring=scoring,
@@ -2218,6 +2357,10 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
     return ExecutePlayResponse(
         player_play="PENALTY",
         cpu_play="CPU",
+        offense_play=offense_play,
+        defense_play=defense_play,
+        offense_call=offense_call,
+        defense_call=defense_call,
         dice_roll_offense=0,
         dice_roll_defense=0,
         result=play_result,
@@ -2264,6 +2407,14 @@ async def apply_end_zone_interception_decision(request: EndZoneInterceptionDecis
     new_outcome = engine.apply_end_zone_interception_return_decision(
         outcome, attempt_return
     )
+    pending_calls = game.get("history_pending_preplay") or {}
+    offense_call, defense_call = _web_outcome_calls(new_outcome)
+    offense_call = pending_calls.get("history_offense_call") or offense_call
+    defense_call = pending_calls.get("history_defense_call") or defense_call
+    offense_play, defense_play = _web_outcome_play_codes(new_outcome)
+    offense_play = pending_calls.get("history_offense_play") or offense_play
+    defense_play = pending_calls.get("history_defense_play") or defense_play
+    narrative, trace = _web_presentation(new_outcome)
     scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(
         game, engine, new_outcome
     )
@@ -2271,6 +2422,10 @@ async def apply_end_zone_interception_decision(request: EndZoneInterceptionDecis
     return ExecutePlayResponse(
         player_play="INT RETURN",
         cpu_play="CPU",
+        offense_play=offense_play,
+        defense_play=defense_play,
+        offense_call=offense_call,
+        defense_call=defense_call,
         dice_roll_offense=0,
         dice_roll_defense=0,
         result=PlayResult(
@@ -2279,6 +2434,8 @@ async def apply_end_zone_interception_decision(request: EndZoneInterceptionDecis
             else str(new_outcome.result),
             yards=new_outcome.yards_gained,
             description=new_outcome.description,
+            narrative=narrative,
+            trace=trace,
             defensive_timeout_used=new_outcome.defensive_timeout_used,
             turnover=new_outcome.turnover,
             scoring=scoring,
@@ -2723,7 +2880,9 @@ def _record_web_history(game: dict, before: dict, action: str, response: Any) ->
     if result.get("pending_penalty_decision") or result.get("pending_end_zone_interception_return_decision"):
         game.setdefault("history_pending_preplay", {**before, "history_action": action,
             "history_player_play": body.get("player_play", ""), "history_cpu_play": body.get("cpu_play", ""),
-            "history_offense_play": body.get("offense_play"), "history_defense_play": body.get("defense_play")})
+            "history_offense_play": body.get("offense_play"), "history_defense_play": body.get("defense_play"),
+            "history_offense_call": body.get("offense_call"),
+            "history_defense_call": body.get("defense_call")})
         return
     before = game.pop("history_pending_preplay", before)
     action = before.get("history_action", action)
@@ -2745,6 +2904,8 @@ def _record_web_history(game: dict, before: dict, action: str, response: Any) ->
         offense_play, defense_play = "XP", ""
     elif action == "two-point":
         offense_play, defense_play = "2PT", ""
+    offense_call = before.get("history_offense_call") or body.get("offense_call")
+    defense_call = before.get("history_defense_call") or body.get("defense_call")
     # A snap is recorded at its pre-snap spot and clock. The overtime-start
     # transition belongs to the period it opens; kickoff history keeps its
     # effective engine origin and the other actions keep their pre-action state.
@@ -2761,8 +2922,11 @@ def _record_web_history(game: dict, before: dict, action: str, response: Any) ->
         "homeTeamAbbrev": home_label, "awayTeamAbbrev": away_label,
         "playerTeam": home_label if before["human_is_home"] else away_label,
         "offensePlay": offense_play, "defensePlay": defense_play,
+        "offenseCall": offense_call, "defenseCall": defense_call,
         "offenseDice": dice.get("offense"), "defenseDice": dice.get("defense"),
         "description": result.get("description") or body.get("description") or action.replace("-", " ").capitalize(),
+        "narrative": result.get("narrative") or body.get("narrative"),
+        "trace": result.get("trace") or body.get("trace"),
         "commentary": result.get("commentary"),
         "ruleExplanation": result.get("rule_explanation"), "headline": result.get("headline"),
         "yards": result.get("yards", 0),

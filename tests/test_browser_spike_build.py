@@ -263,3 +263,7 @@ def test_extended_team_stats_module_is_in_public_worker_allowlist():
 
 def test_web_narration_module_is_in_public_worker_allowlist():
     assert "paydirt/web_narration.py" in builder().PUBLIC_FILES
+
+
+def test_play_presentation_module_is_in_public_worker_allowlist():
+    assert "paydirt/play_presentation.py" in builder().PUBLIC_FILES

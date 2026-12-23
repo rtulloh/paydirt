@@ -450,6 +450,8 @@ const PlayingPhase = () => {
           humanIsHome: data.game_state.human_is_home ?? humanIsHome,
           offensePlay: 'KO',
           defensePlay: 'KR',
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           offenseDice: offDice ? {
             black: offDice.black,
             white1: offDice.white1,
@@ -462,6 +464,8 @@ const PlayingPhase = () => {
             total: defDice.total
           } : null,
           description: data.result.description,
+          narrative: data.result.narrative,
+          trace: data.result.trace,
           yards: data.result.yards || 0,
           newPosition: data.game_state.ball_position,
           newFieldPosition: data.game_state.field_position,
@@ -609,7 +613,11 @@ const PlayingPhase = () => {
           humanIsHome,
           offensePlay: 'XP',
           defensePlay: '-',
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           description: data.description,
+          narrative: data.narrative,
+          trace: data.trace,
           headline: data.success ? 'Extra Point GOOD' : 'Extra Point NO GOOD',
           yards: 0,
           scoreChange: data.success ? `SCORE! ${data.new_score_home}-${data.new_score_away}` : null,
@@ -851,9 +859,13 @@ const PlayingPhase = () => {
           playerTeam: logTeams.playerTeam,
           offensePlay: playerOffense ? play : cpuPlayValue,
           defensePlay: playerOffense ? cpuPlayValue : play,
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           offenseDice,
           defenseDice,
           description: data.result.description,
+          narrative: data.result.narrative,
+          trace: data.result.trace,
           commentary: data.result.commentary,
           ruleExplanation: data.result.rule_explanation,
           headline: data.result.headline,
@@ -1026,6 +1038,7 @@ const PlayingPhase = () => {
         const data = await res.json();
         setLocalShowPenaltyChoice(false);
         setLocalPendingPenaltyData(null);
+        setLocalLastResult(data.result);
         updateGameState(data.game_state);
 
         if (data.result?.pending_end_zone_interception_return_decision) {
@@ -1066,9 +1079,15 @@ const PlayingPhase = () => {
           humanIsHome,
           possession: logTeams.possession,
           possessionSemantics: logTeams.possessionSemantics,
-          offensePlay: 'PENALTY',
-          defensePlay: 'CPU',
+          offensePlay: data.offense_play || 'PENALTY',
+          defensePlay: data.defense_play || 'CPU',
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           description: data.result.description || 'Penalty decision',
+          narrative: data.result.narrative,
+          trace: data.result.trace,
+          commentary: data.result.commentary,
+          ruleExplanation: data.result.rule_explanation,
           yards: data.result.yards || 0,
           newPosition: data.game_state.ball_position,
         });
@@ -1135,9 +1154,13 @@ const PlayingPhase = () => {
         homeTeamAbbrev: logTeams.homeTeamAbbrev,
         awayTeamAbbrev: logTeams.awayTeamAbbrev,
         playerTeam: logTeams.playerTeam,
-        offensePlay: 'INT',
-        defensePlay: 'RET',
+        offensePlay: data.offense_play || 'INT',
+        defensePlay: data.defense_play || 'RET',
+        offenseCall: data.offense_call,
+        defenseCall: data.defense_call,
         description: data.result.description,
+        narrative: data.result.narrative,
+        trace: data.result.trace,
         ruleExplanation: data.result.rule_explanation,
         yards: data.result.yards || 0,
         newPosition: data.game_state.ball_position,
@@ -1321,7 +1344,10 @@ const PlayingPhase = () => {
               {localLastResult.is_first_down && (
                 <div className="text-green-400 font-bold text-lg mb-1">FIRST DOWN!</div>
               )}
-              <div className="text-white font-bold text-lg">{localLastResult.headline || localLastResult.description}</div>
+              <div className="text-white font-bold text-lg">{localLastResult.narrative || localLastResult.headline || localLastResult.description}</div>
+              {localLastResult.trace && (
+                <div className="text-gray-300 text-xs font-mono mt-1">{localLastResult.trace}</div>
+              )}
               {localLastResult.commentary && (
                 <div className="text-white/80 text-sm mt-1">{localLastResult.commentary}</div>
               )}

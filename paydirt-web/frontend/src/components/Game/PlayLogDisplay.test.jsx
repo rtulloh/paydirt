@@ -33,6 +33,73 @@ describe('PlayLogDisplay', () => {
     expect(screen.getByText('Walter Payton powers through for a gain of 4.')).toBeInTheDocument()
   })
 
+  it('maps legacy kickoff return labels on the defensive side', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 1, timeRemaining: 900, down: 1, yardsToGo: 10,
+      offenseTeam: 'HOME', defenseTeam: 'AWAY', playerTeam: 'HOME',
+      offensePlay: 'KO', defensePlay: 'KR',
+      description: 'Kickoff returned.',
+    }]} />)
+
+    expect(screen.getByText('Defense: Kick Return')).toBeInTheDocument()
+    expect(screen.getByText('Offense runs: Kickoff')).toBeInTheDocument()
+  })
+
+  it('prefers a legacy description over a shortened headline', () => {
+    render(<PlayLogDisplay plays={[{
+      description: 'Field goal GOOD! (22 yards)',
+      headline: 'Field Goal',
+    }]} />)
+
+    expect(screen.getByText('Field goal GOOD! (22 yards)')).toBeInTheDocument()
+    expect(screen.queryByText('Field Goal')).not.toBeInTheDocument()
+  })
+
+  it('renders canonical calls, narrative and compact trace without component dice breakdowns', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 1, timeRemaining: 900, down: 1, yardsToGo: 10,
+      offenseTeam: 'HOME', defenseTeam: 'AWAY', playerTeam: 'HOME',
+      offensePlay: '9', defensePlay: 'E',
+      offenseCall: 'TE Short/Long', defenseCall: 'Long Pass (E)',
+      offenseDice: { black: 3, white1: 1, white2: 0, total: 34 },
+      defenseDice: { red: 2, green: 0, total: 2 },
+      description: 'Incomplete pass [Off: B3+W1+W0=34, Def: R2+G0=2]',
+      narrative: 'Incomplete pass',
+      trace: '(O:34→"BLACK" | D:2→"-3" | black)',
+    }]} />)
+
+    expect(screen.getByText('Defense: Long Pass (E)')).toBeInTheDocument()
+    expect(screen.getByText('Offense runs: TE Short/Long')).toBeInTheDocument()
+    expect(screen.getByText('Incomplete pass')).toBeInTheDocument()
+    expect(screen.getByText('(O:34→"BLACK" | D:2→"-3" | black)')).toBeInTheDocument()
+    expect(screen.queryByText(/B3\+W1\+W0=34/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\[Off: B3/)).not.toBeInTheDocument()
+  })
+
+  it('preserves extended compact trace segments and result metadata', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 4, timeRemaining: 120, down: 2, yardsToGo: 7,
+      offenseTeam: 'HOME', defenseTeam: 'AWAY', playerTeam: 'HOME',
+      offenseCall: 'Medium Pass', defenseCall: 'Standard (A)',
+      narrative: 'INTERCEPTION! 13 yards downfield',
+      trace: '(O:30→"INT 13" | D:2→"0" | INT | INT@35 | R:11→"8")',
+      description: 'INTERCEPTION! 13 yards downfield [Off: B3+W0+W0=30, Def: R1+G1=2]',
+      commentary: 'The defender jumps the route.',
+      ruleExplanation: 'Interception spot is recorded by the engine.',
+      newPosition: 35, newFieldPosition: 'AWAY 35', turnover: true,
+      scoreChange: 'SCORE! 7-0',
+    }]} />)
+
+    expect(screen.getByText('Defense: Standard (A)')).toBeInTheDocument()
+    expect(screen.getByText('Offense runs: Medium Pass')).toBeInTheDocument()
+    expect(screen.getByText('INTERCEPTION! 13 yards downfield')).toBeInTheDocument()
+    expect(screen.getByText('(O:30→"INT 13" | D:2→"0" | INT | INT@35 | R:11→"8")')).toBeInTheDocument()
+    expect(screen.getByText('The defender jumps the route.')).toBeInTheDocument()
+    expect(screen.getByText('Interception spot is recorded by the engine.')).toBeInTheDocument()
+    expect(screen.getByText('New: AWAY 35')).toBeInTheDocument()
+    expect(screen.getByText('SCORE! 7-0')).toBeInTheDocument()
+  })
+
   it.each([
     [2, 41, 'Q2 0:41'],
     [3, 900, 'Q3 15:00'],
@@ -68,8 +135,8 @@ describe('PlayLogDisplay', () => {
     }]} />)
 
     expect(screen.getByText('AWAY vs HOME')).toBeVisible()
-    expect(screen.getByText('OFF: 6')).toHaveClass('text-green-400')
-    expect(screen.getByText('DEF: A')).toHaveClass('text-red-400')
+    expect(screen.getByText('Offense runs: Short Pass')).toHaveClass('text-green-400')
+    expect(screen.getByText('Defense: Standard (A)')).toHaveClass('text-red-400')
   })
 })
 
@@ -84,8 +151,8 @@ describe('PlayLogDisplay legacy and recorded identity', () => {
     }]} />)
 
     expect(screen.getByText('HOME vs AWAY')).toBeVisible()
-    expect(screen.getByText('OFF: PENALTY')).toHaveClass('text-green-400')
-    expect(screen.getByText('DEF: CPU')).toHaveClass('text-red-400')
+    expect(screen.getByText('Offense runs: PENALTY')).toHaveClass('text-green-400')
+    expect(screen.getByText('Defense: CPU')).toHaveClass('text-red-400')
   })
 
   it('does not reverse turnover labels on legacy entries recording post-play possession', () => {
@@ -100,8 +167,8 @@ describe('PlayLogDisplay legacy and recorded identity', () => {
     }]} />)
 
     expect(screen.getByText('HOME vs AWAY')).toBeVisible()
-    expect(screen.getByText('OFF: 5')).toHaveClass('text-red-400')
-    expect(screen.getByText('DEF: A')).toHaveClass('text-green-400')
+    expect(screen.getByText('Offense runs: Screen')).toHaveClass('text-red-400')
+    expect(screen.getByText('Defense: Standard (A)')).toHaveClass('text-green-400')
   })
 
   it('reinterprets only entries marked as recording pre-play possession', () => {
@@ -115,8 +182,8 @@ describe('PlayLogDisplay legacy and recorded identity', () => {
     }]} />)
 
     expect(screen.getByText('AWAY vs HOME')).toBeVisible()
-    expect(screen.getByText('OFF: 5')).toHaveClass('text-red-400')
-    expect(screen.getByText('DEF: A')).toHaveClass('text-green-400')
+    expect(screen.getByText('Offense runs: Screen')).toHaveClass('text-red-400')
+    expect(screen.getByText('Defense: Standard (A)')).toHaveClass('text-green-400')
   })
 })
 
