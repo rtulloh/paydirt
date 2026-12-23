@@ -312,6 +312,7 @@ export function useGameLogic(
           offenseDice,
           defenseDice,
           description: data.result.description,
+          commentary: data.result.commentary,
           ruleExplanation: data.result.rule_explanation,
           headline: data.result.headline,
           yards: data.result.yards || 0,

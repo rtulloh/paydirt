@@ -96,6 +96,7 @@ PUBLIC_FILES = (
     "paydirt/priority_chart.py",
     "paydirt/season_rules.py",
     "paydirt/utils.py",
+    "paydirt/web_narration.py",
     "paydirt-web/backend/browser_bridge.py",
     "paydirt-web/backend/checkpoints.py",
     "paydirt-web/backend/campaign_operations.py",

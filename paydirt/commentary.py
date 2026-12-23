@@ -69,18 +69,27 @@ def load_roster_from_file(team_dir: str) -> TeamRoster | None:
         try:
             with open(roster_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
+            if not isinstance(data, dict):
+                return None
+
+            def names(key: str) -> list[str]:
+                value = data.get(key, [])
+                if not isinstance(value, list):
+                    return []
+                return [item for item in value if isinstance(item, str)]
+
             return TeamRoster(
-                qb=data.get("qb", []),
-                rb=data.get("rb", []),
-                wr=data.get("wr", []),
-                te=data.get("te", []),
-                ol=data.get("ol", []),
-                dl=data.get("dl", []),
-                lb=data.get("lb", []),
-                db=data.get("db", []),
-                k=data.get("k", []),
-                p=data.get("p", []),
-                kr=data.get("kr", []),
+                qb=names("qb"),
+                rb=names("rb"),
+                wr=names("wr"),
+                te=names("te"),
+                ol=names("ol"),
+                dl=names("dl"),
+                lb=names("lb"),
+                db=names("db"),
+                k=names("k"),
+                p=names("p"),
+                kr=names("kr"),
             )
         except (OSError, json.JSONDecodeError):
             pass
@@ -194,11 +203,27 @@ NO_GAIN_CALLS = [
     "Stuffed at the line of scrimmage!",
 ]
 
+PASS_NO_GAIN_CALLS = [
+    "{qb}'s pass to {receiver} gains nothing.",
+    "No gain on the pass.",
+    "The defense blankets {receiver}. No gain.",
+    "Nothing doing through the air.",
+    "{receiver} is stopped for no gain.",
+]
+
 LOSS_CALLS = [
     "{player} is dropped for a loss of {yards}!",
     "Loss of {yards} on the play!",
     "{player} is hit in the backfield! Loss of {yards}!",
     "The defense blows this one up! {yards} yard loss!",
+]
+
+# Negative pass results are not sacks unless the engine classified them as one.
+PASS_LOSS_CALLS = [
+    "{player} loses {yards} yards on the pass play.",
+    "Loss of {yards} on the pass.",
+    "The passing play loses {yards} yards.",
+    "The offense loses {yards} yards through the air.",
 ]
 
 SACK_CALLS = [
@@ -435,16 +460,33 @@ class Commentary:
         elif result_type == ResultType.BREAKAWAY:
             # Breakaway run - but the B column can still produce negative yardage
             if yards > 0:
-                template = random.choice(BREAKAWAY_CALLS if is_touchdown else BIG_RUN_CALLS)
-                lines.append(template.format(player=ball_carrier, yards=yards))
-                if is_touchdown:
-                    lines.append(random.choice(TOUCHDOWN_CALLS).format(team=self.off_name))
+                if is_pass:
+                    if is_touchdown:
+                        template = random.choice(BREAKAWAY_CALLS)
+                        lines.append(template.format(player=receiver, yards=yards))
+                        lines.append(random.choice(TOUCHDOWN_CALLS).format(team=self.off_name))
+                    else:
+                        template = random.choice(BIG_PASS_CALLS)
+                        lines.append(template.format(
+                            qb=qb, receiver=receiver, yards=yards
+                        ))
+                else:
+                    template = random.choice(BREAKAWAY_CALLS if is_touchdown else BIG_RUN_CALLS)
+                    lines.append(template.format(player=ball_carrier, yards=yards))
+                    if is_touchdown:
+                        lines.append(random.choice(TOUCHDOWN_CALLS).format(team=self.off_name))
             elif yards == 0:
-                template = random.choice(NO_GAIN_CALLS)
-                lines.append(template.format(player=ball_carrier))
+                if is_pass:
+                    template = random.choice(PASS_NO_GAIN_CALLS)
+                    lines.append(template.format(qb=qb, receiver=receiver))
+                else:
+                    template = random.choice(NO_GAIN_CALLS)
+                    lines.append(template.format(player=ball_carrier))
             else:
-                template = random.choice(LOSS_CALLS)
-                lines.append(template.format(player=ball_carrier, yards=abs(yards)))
+                template = random.choice(PASS_LOSS_CALLS if is_pass else LOSS_CALLS)
+                lines.append(template.format(
+                    player=qb if is_pass else ball_carrier, yards=abs(yards)
+                ))
 
         elif result_type == ResultType.YARDS:
             # Normal yardage play
@@ -490,11 +532,15 @@ class Commentary:
                     template = random.choice(SHORT_RUN_GAIN_CALLS)
                     lines.append(template.format(player=ball_carrier, yards=yards))
             elif yards == 0:
-                template = random.choice(NO_GAIN_CALLS)
-                lines.append(template.format(player=ball_carrier if not is_pass else receiver))
+                if is_pass:
+                    template = random.choice(PASS_NO_GAIN_CALLS)
+                    lines.append(template.format(qb=qb, receiver=receiver))
+                else:
+                    template = random.choice(NO_GAIN_CALLS)
+                    lines.append(template.format(player=ball_carrier))
             else:
                 # Loss
-                template = random.choice(LOSS_CALLS)
+                template = random.choice(PASS_LOSS_CALLS if is_pass else LOSS_CALLS)
                 lines.append(template.format(
                     player=ball_carrier if not is_pass else qb, yards=abs(yards)
                 ))

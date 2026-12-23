@@ -81,4 +81,37 @@ describe('PlayingPhase rule explanations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show complete history' }));
     expect(controls).toContainElement(screen.getByRole('button', { name: 'Show latest play' }));
   });
+
+  it('renders API narration in the result banner and persistent play log', async () => {
+    const description = 'Add: 7 + -3 = 4 [Off: B1+W1+W0=11, Def: R1+G1=2]';
+    const commentary = 'Walter Payton powers through for a gain of 4.';
+    const result = { description, commentary, yards: 4 };
+    const historyEntry = {
+      quarter: 1, timeRemaining: 540, down: 1, yardsToGo: 10,
+      offenseTeam: 'BAL', defenseTeam: 'CIN', homeTeamAbbrev: 'BAL', awayTeamAbbrev: 'CIN',
+      playerTeam: 'BAL', offensePlay: '6', defensePlay: 'A', description, commentary,
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => url.endsWith('/cpu-play') ? { cpu_play: 'A' } : {
+        result,
+        game_state: {
+          home_team: { short_name: 'BAL' }, away_team: { short_name: 'CIN' },
+          home_score: 0, away_score: 0, quarter: 1, time_remaining: 540,
+          possession: 'home', player_offense: true, human_is_home: true,
+          down: 1, yards_to_go: 10, ball_position: 44,
+          home_timeouts: 3, away_timeouts: 3, game_over: false,
+          play_history: [historyEntry],
+        },
+      },
+    })));
+
+    render(<PlayingPhase />);
+    fireEvent.click(screen.getByRole('button', { name: 'QB Sneak' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+
+    expect(screen.getAllByText(commentary)).toHaveLength(2);
+    expect(screen.getAllByText(description)).toHaveLength(2);
+    expect(useGameStore.getState().playLog[0].commentary).toBe(commentary);
+  });
 });

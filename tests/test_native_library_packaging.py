@@ -32,3 +32,13 @@ def test_browser_contains_native_registry_without_sqlite_import_side_effect() ->
     modules = {node.module for node in top_imports if isinstance(node, ast.ImportFrom)}
     assert "sqlite3" not in names
     assert "native_library" not in modules
+
+
+def test_native_release_packages_web_narration_module() -> None:
+    """Source-loaded routes need the supplemental narration module bundled."""
+    tree = ast.parse((ROOT / "paydirt.spec").read_text())
+    analysis = next(node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name) and node.func.id == "Analysis")
+    hidden = next(keyword.value for keyword in analysis.keywords if keyword.arg == "hiddenimports")
+    strings = {node.value for node in ast.walk(hidden) if isinstance(node, ast.Constant)}
+    assert "paydirt.web_narration" in strings

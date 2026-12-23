@@ -29,6 +29,7 @@ interface PlayLogEntry {
   offenseDice?: DiceRoll;
   defenseDice?: DiceRoll;
   description?: string;
+  commentary?: string;
   ruleExplanation?: string;
   headline?: string;
   yards?: number;
@@ -161,6 +162,9 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
             )}
             
             <div className="text-sm text-white font-medium">{play.description || play.headline}</div>
+            {play.commentary && (
+              <div className="text-xs text-white/80 mt-1">{play.commentary}</div>
+            )}
             {play.ruleExplanation && (
               <div className="text-xs text-amber-200 mt-1">{play.ruleExplanation}</div>
             )}

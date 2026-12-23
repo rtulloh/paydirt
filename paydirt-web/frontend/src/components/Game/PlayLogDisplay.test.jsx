@@ -23,6 +23,16 @@ describe('PlayLogDisplay', () => {
     expect(screen.getByText(/Test play/i)).toBeInTheDocument()
   })
 
+  it('renders supplemental commentary without replacing the raw description', () => {
+    render(<PlayLogDisplay plays={[{
+      description: 'Add: 7 + -3 = 4 [Off: B1+W1+W0=11, Def: R1+G1=2]',
+      commentary: 'Walter Payton powers through for a gain of 4.',
+    }]} />)
+
+    expect(screen.getByText('Add: 7 + -3 = 4 [Off: B1+W1+W0=11, Def: R1+G1=2]')).toBeInTheDocument()
+    expect(screen.getByText('Walter Payton powers through for a gain of 4.')).toBeInTheDocument()
+  })
+
   it.each([
     [2, 41, 'Q2 0:41'],
     [3, 900, 'Q3 15:00'],

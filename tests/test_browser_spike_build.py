@@ -259,3 +259,7 @@ def test_browser_bundle_includes_offensive_efficiency_module():
 
 def test_extended_team_stats_module_is_in_public_worker_allowlist():
     assert "paydirt/team_stats.py" in builder().PUBLIC_FILES
+
+
+def test_web_narration_module_is_in_public_worker_allowlist():
+    assert "paydirt/web_narration.py" in builder().PUBLIC_FILES

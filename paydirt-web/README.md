@@ -165,7 +165,11 @@ operation layer records each acknowledged game action once; unresolved penalty o
 end-zone choices retain their pre-play context until resolution. Checkpoints preserve
 that history, and the frontend replaces its displayed log from it instead of appending
 a second local copy. Execute responses also expose `offense_play` and `defense_play`
-for the actual resolved calls, including CPU calls.
+for the actual resolved calls, including CPU calls. Ordinary scrimmage plays may
+also include optional `commentary`, a roster-backed narrative returned separately
+from the engine's authoritative `description`; scoring, penalties, turnovers,
+special teams and complex results keep `description` as their single narrative.
+`play_history` persists the same `commentary` value when present.
 
 Browser saved replays are not resumable CLI games or deterministic engine-log replay.
 See [saved games](../docs/saved-games-and-standings.md) and the separately labeled

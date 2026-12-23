@@ -49,6 +49,7 @@ from paydirt.computer_ai import (
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.play_resolver import DefenseType, PlayType, is_passing_play
 from paydirt.season_rules import load_season_rules
+from paydirt.web_narration import generate_web_narration
 
 registry = OperationRegistry()
 
@@ -1158,6 +1159,21 @@ def _offense_play_key(play: PlayType) -> str:
     }[play]
 
 
+def _web_commentary(
+    result, offense_chart, defense_chart, *, penalty_occurred: bool,
+) -> Optional[str]:
+    """Optional narration must never fail a committed play action."""
+    if penalty_occurred:
+        return None
+    try:
+        return generate_web_narration(result, offense_chart, defense_chart)
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Supplemental web narration failed", exc_info=True
+        )
+        return None
+
+
 @registry.post("/api/game/cpu-play", response_model=CPUPlayResponse)
 async def get_cpu_play(request: GameIdRequest):
     if request.game_id not in games:
@@ -1248,6 +1264,13 @@ async def execute_play(request: PlayRequest):
     human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
     is_home_possession = engine.state.is_home_possession
     player_offense = human_is_home == is_home_possession
+    offense_was_home = is_home_possession
+    preplay_offense_chart = (
+        engine.state.home_chart if offense_was_home else engine.state.away_chart
+    )
+    preplay_defense_chart = (
+        engine.state.away_chart if offense_was_home else engine.state.home_chart
+    )
 
     cpu_play = request.cpu_play.upper() if request.cpu_play is not None else None
 
@@ -1341,6 +1364,11 @@ async def execute_play(request: PlayRequest):
         call_defensive_timeout=cpu_defensive_timeout or request.call_defensive_timeout,
         punt_short_drop=punt_short_drop,
         punt_coffin_corner_yards=punt_coffin_corner_yards,
+    )
+    penalty_occurred = (
+        result.penalty_choice is not None
+        or result.pending_penalty_decision
+        or result.penalty_applied
     )
 
     if player_offense and game["ai"].opponent_model is not None:
@@ -1484,6 +1512,12 @@ async def execute_play(request: PlayRequest):
         game,
         is_kickoff=(scoring and not is_pending_pat) if overtime_started else None,
     )
+    commentary = _web_commentary(
+        result,
+        preplay_offense_chart,
+        preplay_defense_chart,
+        penalty_occurred=penalty_occurred,
+    )
 
     # Parse dice from description for frontend display
     dice_details = parse_dice_from_description(result.description)
@@ -1521,6 +1555,7 @@ async def execute_play(request: PlayRequest):
             result=result.result.value if hasattr(result.result, "value") else str(result.result),
             yards=result.yards_gained,
             description=result.description,
+            commentary=commentary,
             rule_explanation=result.result.rule_explanation,
             defensive_timeout_used=result.defensive_timeout_used,
             turnover=result.turnover,
@@ -2728,6 +2763,7 @@ def _record_web_history(game: dict, before: dict, action: str, response: Any) ->
         "offensePlay": offense_play, "defensePlay": defense_play,
         "offenseDice": dice.get("offense"), "defenseDice": dice.get("defense"),
         "description": result.get("description") or body.get("description") or action.replace("-", " ").capitalize(),
+        "commentary": result.get("commentary"),
         "ruleExplanation": result.get("rule_explanation"), "headline": result.get("headline"),
         "yards": result.get("yards", 0),
         "turnover": result.get("turnover", False), "bigPlayFactor": result.get("big_play_factor", 0),
