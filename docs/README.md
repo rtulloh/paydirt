@@ -31,7 +31,7 @@ Published builds include generated 1977, 1983 and 2024 charts plus the fictional
 - [AI audit harness](ai-auditing.md): reproducible game/season play-selection and play-balance testing.
 - [Historical season runner](historical-seasons.md): selected-year actual calendars/results, generated charts and distinct postseason modes.
 - [Unchanged released-chart regression](released-chart-regression.md): immutable published inputs, retained limitations and distinct new-chart qualification.
-- [Generated chart release gate](chart-validation.md): source consistency, weighted tactics, event allocation and current-engine accuracy checks.
+- [Generated chart release gate](chart-validation.md): source consistency, weighted tactics, event allocation, current-engine accuracy checks, and the advisory season-ranking QA receipt.
 - [AGENTS.md](../AGENTS.md): authoritative agent workflow and mandatory pre-push checks.
 
 ## Testing and Design Notes

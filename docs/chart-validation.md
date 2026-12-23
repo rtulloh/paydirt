@@ -401,6 +401,97 @@ Passing the gate would not establish historical tactical accuracy or validate
 missing source annotations. The [audit findings](dev-notes/generated-chart-release-audit.md)
 record current limitations and blockers; do not widen tolerances to hide them.
 
+## Season-ranking QA receipt
+
+`scripts/audit_season_rankings.py` is a standalone, advisory QA tool for
+checking whether generated charts preserve season rankings in eight categories:
+rushing, passing, total and scoring offense and defense. It does not replace or
+relax any release gate above, records no pass/fail thresholds, and is not part
+of the unit-test suite.
+
+Run it from the repository root with a local schema-1 JSON configuration. The
+configuration describes the public chart directory plus local schedule, team
+map, source totals, opponent-adjusted play-by-play inputs and optional
+`generation-manifest.json` input prefixes. Keep private sources and receipts
+under ignored `.ai-audits/`; never commit them. Relative paths resolve from the
+repository root, and an output path inside a configured chart directory is
+rejected.
+
+```json
+{
+  "schema_version": 1,
+  "description": "Local season ranking QA",
+  "seasons": {
+    "1983": {
+      "charts_dir": "seasons/1983",
+      "schedule": "config/season-schedules/1983.json",
+      "team_map": ".ai-audits/ranking-inputs/1983-team-map.json",
+      "manifest_inputs": [
+        {"prefix": "normalized_stats", "path": ".ai-audits/ranking-inputs/stats"}
+      ],
+      "source": {
+        "kind": "normalized_stats",
+        "stats_dir": ".ai-audits/ranking-inputs/stats"
+      },
+      "profile": {
+        "kind": "pfr_pbp",
+        "html_dir": ".ai-audits/ranking-inputs/pbp-html",
+        "through_date": 19831219
+      }
+    }
+  }
+}
+```
+
+`source.kind` can be `normalized_stats` (normalized per-team JSON totals) or
+`nflverse_weekly` (actual weekly source totals). `profile.kind` can be `pfr_pbp`
+(classified HTML play-by-play) or `nflverse_pbp` (nflverse play-by-play with
+optional typed fumble reviews). `load_audit_config` in
+`paydirt/season_ranking_audit.py` defines all optional classification, fumble
+policy and shrinkage keys.
+
+```sh
+python3 scripts/audit_season_rankings.py \
+  --config .ai-audits/season-ranking-audit/ranking-audit-config.json \
+  --repetitions 32 --seed 8306 --workers 8 \
+  --output .ai-audits/season-ranking-audit/ranking-audit-baseline.json
+```
+
+`--seasons` narrows the run. The default is 32 repetitions; a one-repetition
+smoke run is useful while configuring inputs but is not a baseline. The JSON
+receipt records the schema version, audit name, timestamp, Git HEAD, runtime
+`engine_fingerprint`, configuration SHA-256, and `advisory_only: true` with
+`thresholds_encoded: false` at both top and category level.
+
+Each season section records:
+
+- resolved paths and content hashes for the schedule, source, profile and
+  charts, plus a combined `input_digest`;
+- a `manifest` input-hash check against `seasons/<year>/generation-manifest.json`
+  (or the configured manifest), with matched, mismatched, missing and uncovered
+  manifest keys. `all_checked_inputs_match` covers only configured prefixes, so
+  inspect `uncovered_manifest_keys` as well;
+- raw-source and opponent-adjusted-profile metrics for all eight categories,
+  plus profile observations, shrinkage and fit diagnostics;
+- for each category, `raw_source_vs_simulated` and
+  `opponent_adjusted_profile_vs_simulated` Spearman rank correlation, exact
+  top-five and bottom-five overlap (with exceedance p-values), per-repetition
+  rank and membership distributions, aggregate simulated values and ranks, and
+  spread-compression ratios for simulated/source and profile/source SD and
+  range.
+
+The raw-source comparison measures total source-to-chart ranking agreement. The
+opponent-adjusted-profile comparison isolates generated-chart ordering from
+source schedule/opponent effects and play-mix sensitivity. Read both alongside
+the baseline for the same commit and chart fingerprint; small repetition counts
+or changes to source policy are not regressions by themselves. Unexpected
+results are review prompts, not automatic failures. Historical and private
+audits run manually and stay outside unit tests; unit tests use synthetic
+fixtures or the public `seasons/2026` sample only.
+
+See [season-ranking audit #306](dev-notes/season-ranking-audit-306.md) for the
+first four-season baseline and its interpretation.
+
 ## Prove rejection before changing a check
 
 Synthetic regressions require rejection of the repeated-pattern defect even
