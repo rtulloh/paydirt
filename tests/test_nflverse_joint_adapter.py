@@ -14,6 +14,37 @@ MODE = "ordered_ledger_v1"
 POLICY = "source_reported_gain_proxy_v1"
 
 
+def reconciled_stats(
+    name: str, code: str, *, include_rushing_fumbles: bool = False
+) -> dict[str, object]:
+    """Build synthetic normalized stats whose defenses mirror the opponent offense."""
+    alpha_offense = code == "AAA"
+    rushing = {"attempts": 100, "yards": 450 if alpha_offense else 420}
+    if include_rushing_fumbles:
+        rushing.update(fumbles=2, fumbles_lost=1)
+    return {
+        "season": 2026,
+        "team_name": name,
+        "short_name": code,
+        "offense": {
+            "rushing": rushing,
+            "passing": {
+                "attempts": 100,
+                "completions": 65 if alpha_offense else 60,
+                "yards": 750 if alpha_offense else 700,
+            },
+        },
+        "defense": {
+            "rushing": {"attempts": 100, "yards": 420 if alpha_offense else 450},
+            "passing": {
+                "attempts": 100,
+                "completions": 60 if alpha_offense else 65,
+                "yards": 700 if alpha_offense else 750,
+            },
+        },
+    }
+
+
 def compound(kind: str = "own_sack", **changes: object) -> dict[str, object]:
     """Build supported ownership patterns without private source fixtures."""
     row: dict[str, object] = {
@@ -280,11 +311,7 @@ def test_opt_in_command_allocates_shared_column_once_and_binds_evidence(
     template.mkdir()
     (template / "2026.yaml").write_text("season: 2026\ntwo_point_conversion: true\n")
     for code, name in (("AAA", "Alphas"), ("BBB", "Betas")):
-        payload = {"season": 2026, "team_name": name, "short_name": code,
-                   "offense": {"rushing": {"attempts": 100, "yards": 450, "fumbles": 2, "fumbles_lost": 1},
-                               "passing": {"attempts": 100, "completions": 65, "yards": 750}},
-                   "defense": {"rushing": {"attempts": 100, "yards": 430},
-                               "passing": {"attempts": 100, "completions": 62, "yards": 700}}}
+        payload = reconciled_stats(name, code, include_rushing_fumbles=True)
         (stats / f"{name}.json").write_text(json.dumps(payload))
     mapping = tmp_path / "teams.json"
     mapping.write_text(json.dumps({"AAA": "Alphas", "BBB": "Betas"}))
@@ -380,11 +407,7 @@ def range_command(tmp_path: Path) -> tuple[list[str], Path, Path]:
     template.mkdir()
     (template / "2026.yaml").write_text("season: 2026\ntwo_point_conversion: true\n")
     for code, name in (("AAA", "Alphas"), ("BBB", "Betas")):
-        payload = {"season": 2026, "team_name": name, "short_name": code,
-                   "offense": {"rushing": {"attempts": 100, "yards": 450},
-                               "passing": {"attempts": 100, "completions": 65, "yards": 750}},
-                   "defense": {"rushing": {"attempts": 100, "yards": 430},
-                               "passing": {"attempts": 100, "completions": 62, "yards": 700}}}
+        payload = reconciled_stats(name, code)
         (stats / f"{name}.json").write_text(json.dumps(payload))
     mapping = tmp_path / "teams.json"
     mapping.write_text(json.dumps({"AAA": "Alphas", "BBB": "Betas"}))
