@@ -48,6 +48,7 @@ use the [documentation index](../README.md).
 - [Generated defense pattern census](generated-defense-pattern-census.md): all-cell repetition and weighted engine checks across current teams, separate candidates and generated artifacts; interception stripes and fixed depth support remain explicit.
 - [Season rankings audit #303](season-ranking-audit-303.md): 2025 normalized-defense reconciliation, fail-closed source checks, and paired ranking evidence.
 - [Season rankings audit #304](season-ranking-audit-304.md): passing-defense stage diagnostics, attenuation decomposition, and the no-change encoding decision.
+- [Season rankings audit #305](season-ranking-audit-305.md): passing-offense stage trace, exact chart reproduction, and the reference-mix versus calibration explanation for rank outliers.
 
 ## Adding Notes
 
