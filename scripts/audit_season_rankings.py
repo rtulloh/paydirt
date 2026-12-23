@@ -102,10 +102,12 @@ def _manifest_identity_and_check(
         return None, None
     manifest_identity = file_identity(manifest_path)
     manifest_inputs = season_config.get("manifest_inputs", [])
-    if not manifest_inputs:
-        return manifest_identity, None
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-    check = verify_manifest_inputs(manifest, manifest_inputs)
+    check = verify_manifest_inputs(
+        manifest,
+        manifest_inputs,
+        projection_code_root=ROOT,
+    )
     check["manifest_path"] = str(manifest_path)
     check["manifest_sha256"] = manifest_identity["sha256"]
     return manifest_identity, check

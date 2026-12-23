@@ -38,6 +38,7 @@ AUDIT_NAME = "season-ranking-qa-receipt"
 DEFAULT_CLASSIFICATION_SEED = 8306
 DEFAULT_PROFILE_SHRINKAGE = 24.0
 TOP_BOTTOM_WINDOW = 5
+VOLUME_DIAGNOSTIC_CLASS = "volume_pace_inclusive_diagnostic"
 _ATTEMPT_CATEGORIES = frozenset(
     {
         "numeric",
@@ -99,6 +100,7 @@ class CategorySpec:
     direction: str
     definition: str
     profile_source: str
+    primary_category: str | None = None
 
     @property
     def higher_is_better(self) -> bool:
@@ -132,6 +134,65 @@ CATEGORIES: dict[str, CategorySpec] = {
     ),
     "scoring_defense": CategorySpec(
         "points_def_pg", "lower_is_better", "points allowed per game", "scoring"
+    ),
+}
+
+VOLUME_DIAGNOSTICS: dict[str, CategorySpec] = {
+    "rushing_offense_yards_per_game": CategorySpec(
+        "rush_off_ypg",
+        "higher_is_better",
+        "rushing yards per game",
+        "rushing",
+        "rushing_offense",
+    ),
+    "passing_offense_yards_per_game": CategorySpec(
+        "pass_off_ypg",
+        "higher_is_better",
+        "gross passing yards per game",
+        "passing",
+        "passing_offense",
+    ),
+    "total_offense_yards_per_game": CategorySpec(
+        "total_off_ypg",
+        "higher_is_better",
+        "net scrimmage yards per game",
+        "total",
+        "total_offense",
+    ),
+    "rushing_defense_yards_per_game": CategorySpec(
+        "rush_def_ypg",
+        "lower_is_better",
+        "opponent rushing yards per game",
+        "rushing",
+        "rushing_defense",
+    ),
+    "passing_defense_yards_per_game": CategorySpec(
+        "pass_def_ypg",
+        "lower_is_better",
+        "opponent gross passing yards per game",
+        "passing",
+        "passing_defense",
+    ),
+    "total_defense_yards_per_game": CategorySpec(
+        "total_def_ypg",
+        "lower_is_better",
+        "opponent net scrimmage yards per game",
+        "total",
+        "total_defense",
+    ),
+    "scoring_offense_points_per_game": CategorySpec(
+        "points_off_pg",
+        "higher_is_better",
+        "points per game",
+        "scoring",
+        "scoring_offense",
+    ),
+    "scoring_defense_points_per_game": CategorySpec(
+        "points_def_pg",
+        "lower_is_better",
+        "points allowed per game",
+        "scoring",
+        "scoring_defense",
     ),
 }
 
@@ -172,11 +233,17 @@ def _ratio(numerator: float, denominator: float) -> float | None:
 
 
 def metrics_from_totals(totals: TeamTotals | Mapping[str, Any]) -> dict[str, float | None]:
-    """Compute the eight season ranking metrics from team totals."""
+    """Compute primary rate and pace-inclusive volume metrics from team totals."""
     values = asdict(totals) if isinstance(totals, TeamTotals) else totals
     off_plays = int(values["off_rush_att"]) + int(values["off_pass_att"]) + int(values["off_sacks"])
     def_plays = int(values["def_rush_att"]) + int(values["def_pass_att"]) + int(values["def_sacks"])
     games = int(values["games"])
+    off_volume_yards = int(values["off_rush_yds"]) + int(values["off_pass_yds"]) - int(
+        values["off_sack_yds"]
+    )
+    def_volume_yards = int(values["def_rush_yds"]) + int(values["def_pass_yds"]) - int(
+        values["def_sack_yds"]
+    )
     return {
         "rush_off_ypa": _ratio(values["off_rush_yds"], values["off_rush_att"]),
         "pass_off_ypa": _ratio(values["off_pass_yds"], values["off_pass_att"]),
@@ -192,7 +259,52 @@ def metrics_from_totals(totals: TeamTotals | Mapping[str, Any]) -> dict[str, flo
         ),
         "points_off_pg": _ratio(values["points"], games),
         "points_def_pg": _ratio(values["points_allowed"], games),
+        "rush_off_ypg": _ratio(values["off_rush_yds"], games),
+        "pass_off_ypg": _ratio(values["off_pass_yds"], games),
+        "total_off_ypg": _ratio(off_volume_yards, games),
+        "rush_def_ypg": _ratio(values["def_rush_yds"], games),
+        "pass_def_ypg": _ratio(values["def_pass_yds"], games),
+        "total_def_ypg": _ratio(def_volume_yards, games),
     }
+
+
+def _product(left: float | None, right: float | None) -> float | None:
+    return left * right if left is not None and right is not None else None
+
+
+def profile_volume_metrics(
+    profile_values: Mapping[str, Mapping[str, float | None]],
+    source_totals: Mapping[str, TeamTotals | Mapping[str, Any]],
+) -> dict[str, dict[str, float | None]]:
+    """Project opponent-adjusted rate profiles onto source pace for volume diagnostics."""
+    result: dict[str, dict[str, float | None]] = {}
+    for team, totals in source_totals.items():
+        values = asdict(totals) if isinstance(totals, TeamTotals) else totals
+        profile = profile_values[team]
+        games = int(values["games"])
+        off_rush_att = _ratio(int(values["off_rush_att"]), games)
+        pass_off_att = _ratio(int(values["off_pass_att"]), games)
+        off_plays = _ratio(
+            int(values["off_rush_att"]) + int(values["off_pass_att"]) + int(values["off_sacks"]),
+            games,
+        )
+        def_rush_att = _ratio(int(values["def_rush_att"]), games)
+        pass_def_att = _ratio(int(values["def_pass_att"]), games)
+        def_plays = _ratio(
+            int(values["def_rush_att"]) + int(values["def_pass_att"]) + int(values["def_sacks"]),
+            games,
+        )
+        result[team] = {
+            "rush_off_ypg": _product(profile.get("rush_off_ypa"), off_rush_att),
+            "pass_off_ypg": _product(profile.get("pass_off_ypa"), pass_off_att),
+            "total_off_ypg": _product(profile.get("total_off_ypp"), off_plays),
+            "rush_def_ypg": _product(profile.get("rush_def_ypa"), def_rush_att),
+            "pass_def_ypg": _product(profile.get("pass_def_ypa"), pass_def_att),
+            "total_def_ypg": _product(profile.get("total_def_ypp"), def_plays),
+            "points_off_pg": profile.get("points_off_pg"),
+            "points_def_pg": profile.get("points_def_pg"),
+        }
+    return result
 
 
 def rank_map(values: Mapping[str, float], higher_is_better: bool) -> dict[str, int]:
@@ -452,22 +564,19 @@ def _require_metric_values(
     return values
 
 
-def build_category_receipt(
-    category: str,
+def _build_metric_receipt(
+    spec: CategorySpec,
     *,
     source_metrics: Mapping[str, Mapping[str, float | None]],
     profile_metrics: Mapping[str, Mapping[str, float | None]] | None,
     rep_totals: Sequence[Mapping[str, TeamTotals | Mapping[str, Any]]],
 ) -> dict[str, Any]:
-    """Build one category receipt from raw source, profile, and simulated totals."""
-    if category not in CATEGORIES:
-        raise ValueError(f"Unknown ranking category: {category!r}")
+    """Build one advisory metric receipt from source, profile, and simulations."""
     if not rep_totals:
-        raise ValueError("Category receipt requires at least one simulated repetition")
-    spec = CATEGORIES[category]
+        raise ValueError("Metric receipt requires at least one simulated repetition")
     teams = sorted(source_metrics)
     if not teams:
-        raise ValueError("Category receipt requires at least one team")
+        raise ValueError("Metric receipt requires at least one team")
     window = min(TOP_BOTTOM_WINDOW, len(teams))
     source_values = _require_metric_values(source_metrics, teams, spec, "raw source")
     profile_values = (
@@ -652,6 +761,66 @@ def build_category_receipt(
     }
 
 
+def build_category_receipt(
+    category: str,
+    *,
+    source_metrics: Mapping[str, Mapping[str, float | None]],
+    profile_metrics: Mapping[str, Mapping[str, float | None]] | None,
+    rep_totals: Sequence[Mapping[str, TeamTotals | Mapping[str, Any]]],
+) -> dict[str, Any]:
+    """Build one primary ranking category receipt."""
+    if category not in CATEGORIES:
+        raise ValueError(f"Unknown ranking category: {category!r}")
+    return _build_metric_receipt(
+        CATEGORIES[category],
+        source_metrics=source_metrics,
+        profile_metrics=profile_metrics,
+        rep_totals=rep_totals,
+    )
+
+
+def build_volume_diagnostic_receipt(
+    diagnostic: str,
+    *,
+    source_metrics: Mapping[str, Mapping[str, float | None]],
+    profile_metrics: Mapping[str, Mapping[str, float | None]] | None,
+    rep_totals: Sequence[Mapping[str, TeamTotals | Mapping[str, Any]]],
+) -> dict[str, Any]:
+    """Build one pace-inclusive volume diagnostic receipt."""
+    if diagnostic not in VOLUME_DIAGNOSTICS:
+        raise ValueError(f"Unknown volume diagnostic: {diagnostic!r}")
+    spec = VOLUME_DIAGNOSTICS[diagnostic]
+    if spec.primary_category is None:
+        raise ValueError(f"Volume diagnostic is missing a primary category: {diagnostic!r}")
+    primary = CATEGORIES[spec.primary_category]
+    receipt = _build_metric_receipt(
+        spec,
+        source_metrics=source_metrics,
+        profile_metrics=profile_metrics,
+        rep_totals=rep_totals,
+    )
+    receipt.update(
+        {
+            "diagnostic": diagnostic,
+            "diagnostic_class": VOLUME_DIAGNOSTIC_CLASS,
+            "pace_inclusive": True,
+            "primary_ranking": False,
+            "primary_category": spec.primary_category,
+            "primary_metric": primary.metric,
+            "profile_basis": (
+                "opponent-adjusted points-per-game profile"
+                if spec.profile_source == "scoring"
+                else "primary opponent-adjusted rate projected onto source attempts/plays per game"
+            ),
+            "basis": (
+                "Volume/pace-inclusive diagnostic. The primary ranking remains "
+                f"{primary.metric} in {spec.primary_category}."
+            ),
+        }
+    )
+    return receipt
+
+
 @dataclass(frozen=True)
 class SeasonReceiptInput:
     """All inputs needed to build one season's ranking receipt entry."""
@@ -695,6 +864,27 @@ def build_season_receipt(data: SeasonReceiptInput) -> dict[str, Any]:
         )
         for category in CATEGORIES
     }
+    profile_volume = profile_volume_metrics(data.profile_values, data.source_totals)
+    volume_diagnostics = {
+        "diagnostic_class": VOLUME_DIAGNOSTIC_CLASS,
+        "pace_inclusive": True,
+        "primary_ranking": "categories",
+        "profile_basis": (
+            "rushing, passing and total rates are projected onto source attempts/plays per game; "
+            "scoring uses the opponent-adjusted points-per-game profile"
+        ),
+        "advisory_only": True,
+        "thresholds_encoded": False,
+        "metrics": {
+            diagnostic: build_volume_diagnostic_receipt(
+                diagnostic,
+                source_metrics=source_metrics,
+                profile_metrics=profile_volume,
+                rep_totals=data.rep_totals,
+            )
+            for diagnostic in VOLUME_DIAGNOSTICS
+        },
+    }
     team_games = len(data.games) * 2 / len(teams)
     team_games_value: int | float = int(team_games) if team_games.is_integer() else team_games
     return {
@@ -727,6 +917,7 @@ def build_season_receipt(data: SeasonReceiptInput) -> dict[str, Any]:
         },
         "configuration": dict(data.configuration) if data.configuration is not None else None,
         "categories": categories,
+        "volume_diagnostics": volume_diagnostics,
         "advisory_only": True,
         "thresholds_encoded": False,
     }
@@ -781,6 +972,26 @@ def build_receipt(
                 "All metrics are review prompts. Compare against the baseline receipt; do not "
                 "interpret any value as an automatic pass/fail gate."
             ),
+            "primary_ranking": (
+                "categories: pace-neutral rushing/passing YPA and total YPP; scoring uses points/game"
+            ),
+            "volume_diagnostics": {
+                name: {
+                    "metric": spec.metric,
+                    "definition": spec.definition,
+                    "direction": spec.direction,
+                    "diagnostic_class": VOLUME_DIAGNOSTIC_CLASS,
+                    "pace_inclusive": True,
+                    "primary_ranking_remains": "categories",
+                    "primary_category": spec.primary_category,
+                    "primary_metric": (
+                        CATEGORIES[spec.primary_category].metric
+                        if spec.primary_category is not None
+                        else None
+                    ),
+                }
+                for name, spec in VOLUME_DIAGNOSTICS.items()
+            },
             "metrics": {
                 name: {
                     "metric": spec.metric,
@@ -861,9 +1072,92 @@ def combined_digest(value: Any) -> str:
     return digest.hexdigest()
 
 
+def verify_manifest_projection_code(
+    manifest: Mapping[str, Any],
+    root: Path,
+) -> dict[str, Any]:
+    """Compare generation-time projection-code hashes with current worktree source."""
+    declared = manifest.get("input_hashes")
+    if declared is None:
+        declared = {}
+    if not isinstance(declared, Mapping):
+        raise ValueError("Generation manifest input_hashes must be a mapping")
+    resolved_root = Path(root).resolve()
+    keys = sorted(
+        str(key) for key in declared if str(key).startswith("projection_code/")
+    )
+    checked = 0
+    matched = 0
+    mismatches: list[dict[str, str]] = []
+    missing: list[dict[str, Any]] = []
+    ambiguous: list[dict[str, Any]] = []
+    for key in keys:
+        suffix = key.split("/", 1)[1]
+        checked += 1
+        relative = Path(suffix)
+        if relative.is_absolute() or ".." in relative.parts:
+            missing.append(
+                {
+                    "key": key,
+                    "declared_sha256": str(declared[key]),
+                    "reason": "invalid projection_code path",
+                }
+            )
+            continue
+        candidates = [
+            resolved_root / relative,
+            resolved_root / "paydirt" / relative,
+            resolved_root / "scripts" / relative,
+        ]
+        existing = sorted({path.resolve() for path in candidates if path.is_file()})
+        if not existing:
+            missing.append(
+                {
+                    "key": key,
+                    "declared_sha256": str(declared[key]),
+                    "searched": [str(path.relative_to(resolved_root)) for path in candidates],
+                }
+            )
+            continue
+        if len(existing) > 1:
+            ambiguous.append(
+                {
+                    "key": key,
+                    "paths": [str(path.relative_to(resolved_root)) for path in existing],
+                }
+            )
+            continue
+        path = existing[0]
+        actual = sha256_file(path)
+        expected = str(declared[key])
+        if actual == expected:
+            matched += 1
+        else:
+            mismatches.append(
+                {
+                    "key": key,
+                    "path": str(path.relative_to(resolved_root)),
+                    "declared_sha256": expected,
+                    "actual_sha256": actual,
+                }
+            )
+    return {
+        "basis": "current worktree projection_code source versus generation manifest",
+        "declared_keys": len(keys),
+        "checked": checked,
+        "matched": matched,
+        "mismatches": mismatches,
+        "missing": missing,
+        "ambiguous": ambiguous,
+        "all_checked_match": not mismatches and not missing and not ambiguous,
+    }
+
+
 def verify_manifest_inputs(
     manifest: Mapping[str, Any],
     manifest_inputs: Sequence[Mapping[str, Any]],
+    *,
+    projection_code_root: Path | None = None,
 ) -> dict[str, Any]:
     """Compare configured source files with generation-manifest input hashes."""
     declared = manifest.get("input_hashes")
@@ -914,7 +1208,14 @@ def verify_manifest_inputs(
     uncovered = sorted(
         str(key) for key in declared if str(key).split("/", 1)[0] not in configured_prefixes
     )
-    return {
+    projection = (
+        verify_manifest_projection_code(manifest, projection_code_root)
+        if projection_code_root is not None
+        else None
+    )
+    if projection is not None:
+        uncovered = [key for key in uncovered if not key.startswith("projection_code/")]
+    result = {
         "declared_keys": len(declared),
         "checked": checked,
         "matched": matched,
@@ -922,7 +1223,15 @@ def verify_manifest_inputs(
         "missing": missing,
         "uncovered_manifest_keys": uncovered,
         "all_checked_inputs_match": not mismatches and not missing,
+        "all_manifest_checks_match": (
+            not mismatches
+            and not missing
+            and (projection is None or projection["all_checked_match"])
+        ),
     }
+    if projection is not None:
+        result["projection_code"] = projection
+    return result
 
 
 def _require_mapping(value: object, label: str) -> Mapping[str, Any]:

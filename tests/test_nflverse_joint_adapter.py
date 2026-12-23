@@ -464,10 +464,14 @@ def test_ordered_range_policy_is_explicit_and_changes_only_range_application(ran
         argv += ["--fumble-range-policy", selected]
     with patch.object(command, "generate_team_charts", wraps=command.generate_team_charts) as generate:
         assert command.main(argv) == 0
-    model = json.loads((output / "generation-manifest.json").read_text())["ordered_fumble_projection"]
+    manifest = json.loads((output / "generation-manifest.json").read_text())
+    model = manifest["ordered_fumble_projection"]
     expected = selected or "measured_diagnostic_v1"
     assert model["range_policy"] == expected
     assert model["fit_accepted"] is False
+    assert manifest["input_hashes"]["projection_code/nflverse_play_by_play.py"] == hashlib.sha256(
+        Path("paydirt/nflverse_play_by_play.py").read_bytes()
+    ).hexdigest()
     pair = load_team_chart(output / "Alphas").peripheral.fumble_recovered_range
     if expected == "source_primary_v1":
         assert all(call.kwargs["fumble_range_override"] is None for call in generate.call_args_list)

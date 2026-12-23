@@ -404,10 +404,11 @@ record current limitations and blockers; do not widen tolerances to hide them.
 ## Season-ranking QA receipt
 
 `scripts/audit_season_rankings.py` is a standalone, advisory QA tool for
-checking whether generated charts preserve season rankings in eight categories:
-rushing, passing, total and scoring offense and defense. It does not replace or
-relax any release gate above, records no pass/fail thresholds, and is not part
-of the unit-test suite.
+checking whether generated charts preserve season rankings in eight primary
+categories: rushing, passing, total and scoring offense and defense. It also
+emits pace-inclusive yards/game and points/game diagnostics without making them
+primary rankings. It does not replace or relax any release gate above, records
+no pass/fail thresholds, and is not part of the unit-test suite.
 
 Run it from the repository root with a local schema-1 JSON configuration. The
 configuration describes the public chart directory plus local schedule, team
@@ -469,8 +470,13 @@ Each season section records:
   charts, plus a combined `input_digest`;
 - a `manifest` input-hash check against `seasons/<year>/generation-manifest.json`
   (or the configured manifest), with matched, mismatched, missing and uncovered
-  manifest keys. `all_checked_inputs_match` covers only configured prefixes, so
-  inspect `uncovered_manifest_keys` as well;
+  manifest keys. `projection_code/*` entries are checked against current
+  worktree generator sources and reported separately under `projection_code`.
+  `all_checked_inputs_match` covers only configured input prefixes, while
+  `all_manifest_checks_match` also requires projection-code agreement. Older
+  generation snapshots with different generator hashes (for example, the
+  committed 2024 manifest) are reported explicitly rather than hidden; inspect
+  `uncovered_manifest_keys` and `projection_code.mismatches` as well;
 - raw-source and opponent-adjusted-profile metrics for all eight categories,
   plus profile observations, shrinkage and fit diagnostics;
 - for each category, `raw_source_vs_simulated` and
@@ -478,7 +484,15 @@ Each season section records:
   top-five and bottom-five overlap (with exceedance p-values), per-repetition
   rank and membership distributions, aggregate simulated values and ranks, and
   spread-compression ratios for simulated/source and profile/source SD and
-  range.
+  range;
+- a separate `volume_diagnostics` section containing rushing, passing and total
+  yards/game plus scoring points/game. Each entry is labeled
+  `volume_pace_inclusive_diagnostic` with `pace_inclusive: true` and
+  `primary_ranking: false`, and points to the corresponding primary YPA/YPP
+  category. Yardage profile values project the opponent-adjusted rate onto
+  source attempts/plays per game; scoring uses the opponent-adjusted
+  points-per-game profile. These are TV-style volume diagnostics, not ranking
+  gates.
 
 The raw-source comparison measures total source-to-chart ranking agreement. The
 opponent-adjusted-profile comparison isolates generated-chart ordering from
@@ -490,7 +504,9 @@ audits run manually and stay outside unit tests; unit tests use synthetic
 fixtures or the public `seasons/2026` sample only.
 
 See [season-ranking audit #306](dev-notes/season-ranking-audit-306.md) for the
-first four-season baseline and its interpretation.
+first four-season baseline and its interpretation, and
+[season-ranking audit #307](dev-notes/season-ranking-audit-307.md) for manifest
+provenance remediation, volume diagnostics and reproduction evidence.
 
 ## Prove rejection before changing a check
 

@@ -184,6 +184,17 @@ def test_metrics_from_totals_uses_source_rate_formulas() -> None:
     assert metrics["points_off_pg"] == pytest.approx(350 / 17)
     assert metrics["points_def_pg"] == pytest.approx(300 / 17)
 
+
+def test_metrics_from_totals_includes_volume_diagnostics() -> None:
+    metrics = audit.metrics_from_totals(_totals())
+
+    assert metrics["rush_off_ypg"] == pytest.approx(1600 / 17)
+    assert metrics["pass_off_ypg"] == pytest.approx(3500 / 17)
+    assert metrics["total_off_ypg"] == pytest.approx((1600 + 3500 - 200) / 17)
+    assert metrics["rush_def_ypg"] == pytest.approx(1500 / 17)
+    assert metrics["pass_def_ypg"] == pytest.approx(3400 / 17)
+    assert metrics["total_def_ypg"] == pytest.approx((1500 + 3400 - 200) / 17)
+
     empty = audit.metrics_from_totals(_totals(off_rush_att=0, off_pass_att=0, off_sacks=0))
     assert empty["rush_off_ypa"] is None
     assert empty["total_off_ypp"] is None
@@ -424,6 +435,47 @@ def test_verify_manifest_inputs_reports_mismatches_and_missing_files(tmp_path: P
     assert check["all_checked_inputs_match"] is False
 
 
+def test_verify_manifest_inputs_checks_projection_code_against_worktree(tmp_path: Path) -> None:
+    source = tmp_path / "paydirt" / "nflverse_play_by_play.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    manifest = {
+        "input_hashes": {
+            "projection_code/nflverse_play_by_play.py": digest,
+            "projection_code/missing.py": "0" * 64,
+        }
+    }
+
+    control = audit.verify_manifest_inputs(
+        manifest,
+        [],
+        projection_code_root=tmp_path,
+    )
+
+    projection = control["projection_code"]
+    assert projection["checked"] == 2
+    assert projection["matched"] == 1
+    assert [item["key"] for item in projection["missing"]] == [
+        "projection_code/missing.py"
+    ]
+    assert projection["all_checked_match"] is False
+    assert control["uncovered_manifest_keys"] == []
+    assert control["all_manifest_checks_match"] is False
+
+    source.write_text("VALUE = 2\n", encoding="utf-8")
+    stale = audit.verify_manifest_inputs(
+        {"input_hashes": {"projection_code/nflverse_play_by_play.py": digest}},
+        [],
+        projection_code_root=tmp_path,
+    )
+    detail = stale["projection_code"]["mismatches"][0]
+    assert detail["key"] == "projection_code/nflverse_play_by_play.py"
+    assert detail["declared_sha256"] == digest
+    assert detail["actual_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert stale["projection_code"]["all_checked_match"] is False
+
+
 def test_load_audit_config_resolves_defaults_and_rejects_unknown_profile(tmp_path: Path) -> None:
     season_dir = tmp_path / "seasons" / "2026"
     season_dir.mkdir(parents=True)
@@ -601,6 +653,38 @@ def test_build_receipt_contains_provenance_and_advisory_method() -> None:
         assert "per_repetition" in entry["comparisons"]["opponent_adjusted_profile_vs_simulated"]
         assert "spread" in entry
         assert "simulated_per_repetition" in entry["spread"]
+    assert receipt["seasons"]["2026"]["categories"]["rushing_offense"]["metric"] == "rush_off_ypa"
+    assert receipt["seasons"]["2026"]["categories"]["total_offense"]["metric"] == "total_off_ypp"
+    volume = receipt["seasons"]["2026"]["volume_diagnostics"]
+    assert volume["diagnostic_class"] == "volume_pace_inclusive_diagnostic"
+    assert volume["pace_inclusive"] is True
+    assert volume["primary_ranking"] == "categories"
+    assert "source attempts/plays per game" in volume["profile_basis"]
+    assert set(volume["metrics"]) == set(audit.VOLUME_DIAGNOSTICS)
+    assert set(receipt["method"]["volume_diagnostics"]) == set(audit.VOLUME_DIAGNOSTICS)
+    for name, entry in volume["metrics"].items():
+        assert entry["diagnostic_class"] == "volume_pace_inclusive_diagnostic"
+        assert entry["primary_ranking"] is False
+        assert entry["primary_category"] in audit.CATEGORIES
+        assert entry["primary_metric"] in {spec.metric for spec in audit.CATEGORIES.values()}
+        assert "raw_source_vs_simulated" in entry["comparisons"]
+        assert "opponent_adjusted_profile_vs_simulated" in entry["comparisons"]
+        assert "spread" in entry
+        assert {row["team"] for row in entry["teams"]} == set(TEAMS)
+        assert audit.VOLUME_DIAGNOSTICS[name].metric in audit.metrics_from_totals(_totals())
+    rushing_volume = {
+        row["team"]: row
+        for row in volume["metrics"]["rushing_offense_yards_per_game"]["teams"]
+    }
+    assert rushing_volume[TEAMS[0]]["opponent_adjusted_profile"]["value"] == pytest.approx(
+        12 * 100 / 17
+    )
+    assert volume["metrics"]["rushing_offense_yards_per_game"]["profile_basis"] == (
+        "primary opponent-adjusted rate projected onto source attempts/plays per game"
+    )
+    assert volume["metrics"]["scoring_offense_points_per_game"]["profile_basis"] == (
+        "opponent-adjusted points-per-game profile"
+    )
     assert not _all_keys(receipt) & {"passed", "pass", "failed", "fail", "gate", "status"}
 
 

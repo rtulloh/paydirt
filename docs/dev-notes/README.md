@@ -50,6 +50,7 @@ use the [documentation index](../README.md).
 - [Season rankings audit #304](season-ranking-audit-304.md): passing-defense stage diagnostics, attenuation decomposition, and the no-change encoding decision.
 - [Season rankings audit #305](season-ranking-audit-305.md): passing-offense stage trace, exact chart reproduction, and the reference-mix versus calibration explanation for rank outliers.
 - [Season rankings audit #306](season-ranking-audit-306.md): repeatable four-season QA receipt, provenance and spread-compression baseline, and the advisory-only workflow.
+- [Season rankings audit #307](season-ranking-audit-307.md): 2025 provenance reproduction, projection-code manifest checks, pace-inclusive volume diagnostics, and baseline validation.
 
 ## Adding Notes
 
