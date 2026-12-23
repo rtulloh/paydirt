@@ -47,6 +47,7 @@ use the [documentation index](../README.md).
 - [End-zone interception preference](end-zone-interception-policy.md): implemented per-team coaching choice, return-chain replay evidence and separate source qualification holds.
 - [Generated defense pattern census](generated-defense-pattern-census.md): all-cell repetition and weighted engine checks across current teams, separate candidates and generated artifacts; interception stripes and fixed depth support remain explicit.
 - [Season rankings audit #303](season-ranking-audit-303.md): 2025 normalized-defense reconciliation, fail-closed source checks, and paired ranking evidence.
+- [Season rankings audit #304](season-ranking-audit-304.md): passing-defense stage diagnostics, attenuation decomposition, and the no-change encoding decision.
 
 ## Adding Notes
 
