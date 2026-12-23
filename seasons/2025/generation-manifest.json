@@ -59,45 +59,45 @@
     "fumble_review_evidence/2025_14_PHI_LAC.pdf": "a85488cf06341d8bfd07b694ce25b504557cfbf261b3cff41ab6c7664f099fc8",
     "fumble_review_evidence/2025_17_SEA_CAR.pdf": "b050c320eee8e69bbe6f51caaa547ab31e184443300479c2745a351d102f0ba1",
     "fumble_reviews/loss-reviews.json": "f3e5e16cb039b73bc7e087edde7d9235fb1fc6e78d25be6fa80666eceee645c7",
-    "normalized_stats/49ers.json": "577d83941f0839b0465964640a9bcbc6e2381799198e814766642d48872b2520",
-    "normalized_stats/Bears.json": "c4b045fd1651df2212abfd4a8f5377db2df50e75725693e7aa78536d0eb5cdff",
-    "normalized_stats/Bengals.json": "206911096d4ab2a3eacccc9c19dbed171d7b77aa81570cb94e4c53550eedc736",
-    "normalized_stats/Bills.json": "08abebcf6085d60583106f9b67ea790f65569cd8e40d70666bad90845a9ae2fb",
-    "normalized_stats/Broncos.json": "29884e79c4cc664230595321c503f80f5a0fb1a57e043f4450090ac6d6a5c68a",
-    "normalized_stats/Browns.json": "96d0f31aebce4dfd2c8ae8c770a98249d518a61870d6eb1ced6a9e5907dda145",
-    "normalized_stats/Buccaneers.json": "c90c1408c16a756a01da01897751cfc6c71001e22b7e195b2e1f774ec6e4d0d1",
-    "normalized_stats/Cardinals.json": "a3123e64648a0f64a1cc7dd20b0fc528576835c98e2966ea66fb8abf69d32372",
-    "normalized_stats/Chargers.json": "7a880a535b26ce6437118403086681c7e0234b1b0c52ce5f91a36dba96d494dc",
-    "normalized_stats/Chiefs.json": "3b05e9a24b9b6a55bc416e067cca148e474e88ce0ef321f5385d8e7b9dd71e3f",
-    "normalized_stats/Colts.json": "4066ebf5fbbe363287179dbfe452345a193f84fe9fac16fbda925291ad48c613",
-    "normalized_stats/Commanders.json": "f3ca222ea7318611ac22072578a9323c21d5bcad5fd2852e5529c7d27c642763",
-    "normalized_stats/Cowboys.json": "6f39651b248c043480a1f411aacb04ea92b8dc3665e2c79b84dfcd2656c5f5a3",
-    "normalized_stats/Dolphins.json": "cd5f57452bea44e16475b9de3cb65c60d53d28786ad311c8f44d11084e3b57ac",
-    "normalized_stats/Eagles.json": "97976b2c89e88d6e5418a7da0a1cc499a414d23a9a0da803dc7d69b80e7fe02a",
-    "normalized_stats/Falcons.json": "ba3d76aec1f3afdec5a697e39e9a78f8d130e9141de39241b7eaedfb7dbe5117",
-    "normalized_stats/Giants.json": "a2c906b7b581a39d825f2f4589ed9a8158c029632b977f847fdeb3ed3f883656",
-    "normalized_stats/Jaguars.json": "5c957a0a1963d1e0457211be1be071aa093385a092a6d8b3be726e0bd3dbfc51",
-    "normalized_stats/Jets.json": "74ec87ba407d9531e42555de7ddf80a7593f650d5441154c8f82bd120fccf09c",
-    "normalized_stats/Lions.json": "da09965a2885681404bd3ca89e403bf6e8396e4d96772a16bb2ccc9a5ff3e768",
-    "normalized_stats/Packers.json": "85a3bc478373631d0245c00ce02759fe5fb03c603f26c5c33bbfaee7b555b571",
-    "normalized_stats/Panthers.json": "61efd2d9185b42ff7427fab95fee73bc0a2081e4154bb43155c344416bd94194",
-    "normalized_stats/Patriots.json": "fa60b2b2b0440ae644eb70d1f0b562199a3a16e650de509ab5088c23301c8a9a",
-    "normalized_stats/Raiders.json": "b00b1cf6baa46ec488f7877e1a5fc95d7f58755b2e6f2c10ac95a2ba941a28c1",
-    "normalized_stats/Rams.json": "e84c36d35f94a5cba0f8071b4775a07781031693cd84998928d8fbfffb7e44ce",
-    "normalized_stats/Ravens.json": "2f0d30fcfccff39b33d8b519953807c9455028ee07779e1cd1355a680f24c003",
-    "normalized_stats/Saints.json": "6395f5cb571b8832b4fa3785e4e7898f1bf809439d2abb0dca1ead996672c310",
-    "normalized_stats/Seahawks.json": "fd0afb0c53b0aca60114071dbdee245192df40ed0a0f655222c9204ee2198393",
-    "normalized_stats/Steelers.json": "6c6d586a4c5d5b056401401e6ecc3ec0cc8b4b723382088c0ad382a1fb2b47cc",
-    "normalized_stats/Texans.json": "9812055163354a9354d4949fac9298110bc3e1c8045f0ea0e120499df2b49fa5",
-    "normalized_stats/Titans.json": "de48631b868369e19d42e4eb1879905e213a861bdf0c5c069614c8de4f7fbadd",
-    "normalized_stats/Vikings.json": "bce98df3fe0c7e4bc48e5ca60ddd63bb9a78654edea0afe09920d02f68e169b3",
+    "normalized_stats/49ers.json": "90c3372304bb3047132df9e6375f7e158b8358f4ff0cf5f7a663e21ab7adfb9c",
+    "normalized_stats/Bears.json": "c0967c2c5e36ffbc0a6e41573eac3095b1e1f55351d74e491f08ed7d03573be3",
+    "normalized_stats/Bengals.json": "62ceccc011db3e525daf4dca04029ea454ac14ce232c0f00c86483d343a033e2",
+    "normalized_stats/Bills.json": "0ea40020f34462b9f88a43e0ad0708e2ab80115419f0fb26bb1df33a9dc2beb4",
+    "normalized_stats/Broncos.json": "05271ee652cd61fddd4c0930f8b400c1b0fcb01ca9e313d656b8f3a0ff176077",
+    "normalized_stats/Browns.json": "e6077d24b8e7478a5fb6b43bfe4b9cbb0991752007a1affd715ff8ef32c8a336",
+    "normalized_stats/Buccaneers.json": "71ea0726f38ad9ae3fe209aa459c6607b37853f7cf18e75a8c7cf637f0d70bb8",
+    "normalized_stats/Cardinals.json": "cde9a620c22630c5dbee7200bf29e1adb73261f32b50ea3f68e2a068e2876e79",
+    "normalized_stats/Chargers.json": "5a1cc3d186adb02fa7591b73d6d8206b64dd5e672fbeac7a7f6a3613c706b246",
+    "normalized_stats/Chiefs.json": "9021f210c41fb66f57edf5447f8162b7518c10d1fc567716335719657b669eee",
+    "normalized_stats/Colts.json": "b0710aba73aa6749f0d9c0be4e0f0cfa14d8ac9951dc284116c64771e8ebc7e6",
+    "normalized_stats/Commanders.json": "334d92cb8ae9cb93319d7000a4bf713dfa5b3b62b7c0d9aad6cc48b1f2325384",
+    "normalized_stats/Cowboys.json": "7aa21ee8591814c0e553b5dbc483987eedd5822efbba061d2f4f602e7b161703",
+    "normalized_stats/Dolphins.json": "8a5f818c8499bffbc38041935dea7223d468e669b21c7704a5816c719b96e462",
+    "normalized_stats/Eagles.json": "a837f12927e3c3849a6abb685e5edaa469c81523996195b249600dc65187557e",
+    "normalized_stats/Falcons.json": "010befdbf676c2ab6f441d64330281abdc6f917f285f007c3902fc093e5b997e",
+    "normalized_stats/Giants.json": "0e52438ea7238de06f19934176e4ac96cf04b6bcb4ff983398cb19a32f9e88b8",
+    "normalized_stats/Jaguars.json": "bf240346e12894b2d8e4070e3ff066a548515a274cd9b96102b60851e9f266ad",
+    "normalized_stats/Jets.json": "1be1887554c520449387f444c478a1ad1721ccd23a412f5d508274f95e4dbbe1",
+    "normalized_stats/Lions.json": "a3c07ea477ae875dc8da2ce1ea88f70e10df53436312bbd3c34e50f96af10d2b",
+    "normalized_stats/Packers.json": "68a8630b35f78cb855b5d2c82c375f47cdc34324b8414305b8669d37b972b858",
+    "normalized_stats/Panthers.json": "317a83c8f1048019540c8ff50e062ea04a6c8800cb7b576c80e0b75911d22aaa",
+    "normalized_stats/Patriots.json": "a16d5293cc6ca20b46c93a3747fc4641aac360f73f9e7ce33b21e68deb82f78b",
+    "normalized_stats/Raiders.json": "79375d80e7f816d751f5272f36a609da34eb21685a73c536deee4201a8554d7c",
+    "normalized_stats/Rams.json": "1f1a15a395df1c73a0185f65f76562bf0a9b0c10c93ac2b9ed0d8d65fb09eb96",
+    "normalized_stats/Ravens.json": "407165847cc827fd65c0ec5ba70535329b523049c23725be4741c75cb2d65b53",
+    "normalized_stats/Saints.json": "ccc33832596c473499d35e6fc5628ccef600c7a0e647f1091cd3d115f43f3cd2",
+    "normalized_stats/Seahawks.json": "4498ba2425f039449ff90c0a50eccefb473b293a26c9615c7b6b3c3a929d90ab",
+    "normalized_stats/Steelers.json": "5a085caa8d3270db8fa0cd54cbff463f8d20c96cdd0fe43c66391f9bf7c15187",
+    "normalized_stats/Texans.json": "cd7b1a92b0f40d8edb1919390bb47508a2fb495b17d9f97016a4e40d456a5264",
+    "normalized_stats/Titans.json": "d0beecf5e0c653eaf1f1cdc980cee094d46840a04adc11a794ced720b6d3c417",
+    "normalized_stats/Vikings.json": "82cc3aa78652c017940a7937448a8eec4f45c83269495eb3d20bd5cc57823f4f",
     "play_by_play/play_by_play_2025.csv.gz": "c5d8ea60b5b9163a6db133a0a7a868fb4a325cda03a22e9e1cf620a6868ac280",
     "profile/2025-profile-trial-03.json": "a66e140c1fa4744af5226daffe692b258db881ca9ef6f06fb05b03ed360d045c",
     "projection_code/chart_generator.py": "b7860a671560aae6e6977ffd9158feb841a157de062410aa048de81a641efc3d",
     "projection_code/fumble_source.py": "ef709641e539f9e6dfa2efde1987eb6015f6939ddb9206cf5258abd79a993c70",
-    "projection_code/generate_nflverse_charts.py": "4eff77b84d4f1442fff2eff06e0fde60af5b423f715e514f98746efb81f418fc",
+    "projection_code/generate_nflverse_charts.py": "d21a3ed8ffc9057fd5403e0ea7df0990a85aae4908628e7c3fc0035feaa4de38",
     "projection_code/nflverse_fumble_ledger.py": "1a64c46b45c2296a25a8c21a9f533c6608697cca8cae8e2b62ca6b10344cc160",
-    "projection_code/nflverse_play_by_play.py": "044fe07450cad48938f2c7ab78c00b4defab4581d31c83d46f7a98ab6b7c955d",
+    "projection_code/nflverse_play_by_play.py": "952c7376447d25c6e987196c18f27637fbc949e5aa0f63ba2cddb6dd2c567d22",
     "shared_exposures/measured-exposures.json": "ead5b597f64669b0259383685be6933c0ea3fdbb432d1c1d12a49a8c602cd3fd",
     "shared_measurement/measured-exposures-receipt.json": "59e0bde3d766d5fd49e24212ce65a42757395fe50920107888b6e3c018cd5d5b",
     "team_map/2025-nflverse-team-map.json": "d7046d53e0f92c48c0d6d630483af7d0b2c7518d1020cbc717e43b63b6a56364"
@@ -2218,18 +2218,18 @@
           ]
         ],
         "before": {
-          "passing_F": 6,
-          "passing_lost": 6,
+          "passing_F": 5,
+          "passing_lost": 5,
           "rushing_F": 5,
           "rushing_lost": 3
         },
         "before_range_cells": [
           [
             10,
-            20
+            21
           ],
           [
-            21,
+            22,
             39
           ]
         ],
@@ -2890,7 +2890,7 @@
           ]
         ],
         "before": {
-          "passing_F": 4,
+          "passing_F": 3,
           "passing_lost": 2,
           "rushing_F": 4,
           "rushing_lost": 0
@@ -2898,10 +2898,10 @@
         "before_range_cells": [
           [
             10,
-            34
+            33
           ],
           [
-            35,
+            34,
             39
           ]
         ],
@@ -3058,7 +3058,7 @@
           ]
         ],
         "before": {
-          "passing_F": 11,
+          "passing_F": 10,
           "passing_lost": 1,
           "rushing_F": 5,
           "rushing_lost": 2
@@ -3338,18 +3338,18 @@
           ]
         ],
         "before": {
-          "passing_F": 11,
-          "passing_lost": 5,
+          "passing_F": 10,
+          "passing_lost": 4,
           "rushing_F": 9,
           "rushing_lost": 2
         },
         "before_range_cells": [
           [
             10,
-            32
+            33
           ],
           [
-            33,
+            34,
             39
           ]
         ],
@@ -3618,18 +3618,18 @@
           ]
         ],
         "before": {
-          "passing_F": 6,
-          "passing_lost": 4,
+          "passing_F": 5,
+          "passing_lost": 3,
           "rushing_F": 5,
           "rushing_lost": 2
         },
         "before_range_cells": [
           [
             10,
-            26
+            29
           ],
           [
-            27,
+            30,
             39
           ]
         ],
@@ -3898,18 +3898,18 @@
           ]
         ],
         "before": {
-          "passing_F": 12,
-          "passing_lost": 9,
+          "passing_F": 11,
+          "passing_lost": 8,
           "rushing_F": 4,
           "rushing_lost": 2
         },
         "before_range_cells": [
           [
             10,
-            23
+            24
           ],
           [
-            24,
+            25,
             39
           ]
         ],

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .chart_audit import audit_chart_decoder, audit_season
+from .normalized_stats import load_validated_normalized_stats
 
 
 def generation_input_hashes(groups: Mapping[str, list[Path]]) -> dict[str, str]:
@@ -41,44 +42,6 @@ def _read_object(path: Path, errors: list[str]) -> dict[str, Any] | None:
 def _is_count(value: Any) -> bool:
     """Return whether a value is a nonnegative integer count."""
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
-
-
-def _validate_stats(data: dict[str, Any], name: str, season: Any, errors: list[str]) -> None:
-    """Validate normalized identities and counting-stat denominators."""
-    if data.get("team_name") != name or data.get("season") != season:
-        errors.append(f"{name}: normalized source identity/season mismatch")
-    for side in ("offense", "defense", "special_teams"):
-        units = data.get(side, {})
-        if not isinstance(units, dict):
-            errors.append(f"{name}: {side} source must be an object")
-            continue
-        for unit, line in units.items():
-            if not isinstance(line, dict):
-                continue
-            label = f"{name} {side}.{unit}"
-            for field, value in line.items():
-                if field == "yards":
-                    if not isinstance(value, (int, float)) or not math.isfinite(value):
-                        errors.append(f"{label}.{field}: invalid yards")
-                elif not _is_count(value):
-                    errors.append(f"{label}.{field}: invalid nonnegative count")
-            attempts = line.get("attempts")
-            if _is_count(attempts):
-                for field in ("completions", "interceptions", "made", "blocked"):
-                    value = line.get(field)
-                    if _is_count(value) and value > attempts:
-                        errors.append(f"{label}.{field}: exceeds attempts denominator")
-                completed = line.get("completions", 0)
-                intercepted = line.get("interceptions", 0)
-                if (
-                    _is_count(completed)
-                    and _is_count(intercepted)
-                    and completed + intercepted > attempts
-                ):
-                    errors.append(f"{label}: completions plus interceptions exceed attempts")
-            lost, fumbles = line.get("fumbles_lost"), line.get("fumbles")
-            if _is_count(lost) and _is_count(fumbles) and lost > fumbles:
-                errors.append(f"{label}: lost fumbles exceed fumbles")
 
 
 def _source_rates(counts: Mapping[str, Any]) -> dict[str, float]:
@@ -493,10 +456,14 @@ def audit_generated_source(
     else:
         stats_dir = Path(stats_dir)
         before = len(errors)
-        for name in teams:
-            data = _read_object(stats_dir / f"{name}.json", errors)
-            if data is not None:
-                _validate_stats(data, name, manifest.get("season"), errors)
+        loaded_stats, stats_errors = load_validated_normalized_stats(stats_dir, teams)
+        errors.extend(stats_errors)
+        for name, data in loaded_stats.items():
+            if data.get("season") != manifest.get("season"):
+                errors.append(
+                    f"{name}: normalized source season {data.get('season')!r} "
+                    f"differs from manifest {manifest.get('season')!r}"
+                )
         checks["normalized_stats"] = len(errors) == before
     hashes = manifest.get("source_hashes")
     if not hashes and declared_inputs:

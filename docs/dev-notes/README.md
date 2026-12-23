@@ -46,6 +46,7 @@ use the [documentation index](../README.md).
 - [Exact-mass primary allocation](exact-mass-primary-allocation.md): local DATA-041 correction, viewer-color objective, bounded witnesses and pending all-team qualification.
 - [End-zone interception preference](end-zone-interception-policy.md): implemented per-team coaching choice, return-chain replay evidence and separate source qualification holds.
 - [Generated defense pattern census](generated-defense-pattern-census.md): all-cell repetition and weighted engine checks across current teams, separate candidates and generated artifacts; interception stripes and fixed depth support remain explicit.
+- [Season rankings audit #303](season-ranking-audit-303.md): 2025 normalized-defense reconciliation, fail-closed source checks, and paired ranking evidence.
 
 ## Adding Notes
 

@@ -5,25 +5,35 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
 
+_OFFENSE_PROFILES = {
+    "Alphas": {
+        "rushing": {"attempts": 100, "yards": 450},
+        "passing": {"attempts": 100, "completions": 65, "yards": 750},
+    },
+    "Betas": {
+        "rushing": {"attempts": 104, "yards": 470},
+        "passing": {"attempts": 96, "completions": 61, "yards": 720},
+    },
+}
+
+
 def _stats(team_name: str, short_name: str) -> dict[str, object]:
     """Return a compact synthetic season-stat payload."""
+    opponent = "Betas" if team_name == "Alphas" else "Alphas"
+    offense = deepcopy(_OFFENSE_PROFILES[team_name])
+    offense["rushing"].update(fumbles=2, fumbles_lost=1)
     return {
         "season": 2026,
         "team_name": team_name,
         "short_name": short_name,
-        "offense": {
-            "rushing": {"attempts": 100, "yards": 450, "fumbles": 2, "fumbles_lost": 1},
-            "passing": {"attempts": 100, "completions": 65, "yards": 750},
-        },
-        "defense": {
-            "rushing": {"attempts": 100, "yards": 430},
-            "passing": {"attempts": 100, "completions": 62, "yards": 700},
-        },
+        "offense": offense,
+        "defense": deepcopy(_OFFENSE_PROFILES[opponent]),
     }
 
 
@@ -178,6 +188,37 @@ def test_nflverse_chart_command_generates_opponent_adjusted_charts(tmp_path: Pat
     assert manifest["teams"]["Alphas"]["empirical_outcomes"] == 12
     assert manifest["teams"]["Alphas"]["generated_empirical_outcomes"] == 12
     assert manifest["teams"]["Alphas"]["fallback_columns"] == 0
+
+
+def test_generation_rejects_duplicate_normalized_defense_before_output(tmp_path: Path) -> None:
+    from generate_nflverse_charts import main
+
+    stats_dir, template, output = tmp_path / "stats", tmp_path / "template", tmp_path / "output"
+    stats_dir.mkdir()
+    template.mkdir()
+    (template / "2026.yaml").write_text("season: 2026\ntwo_point_conversion: true\n")
+    for team, short in (("Alphas", "AAA"), ("Betas", "BBB")):
+        data = _stats(team, short)
+        if team == "Alphas":
+            data["defense"] = deepcopy(data["offense"])
+            data["defense"]["passing"]["sacks"] = 1
+        (stats_dir / f"{team}.json").write_text(json.dumps(data))
+        (template / team).mkdir()
+    mapping = tmp_path / "teams.json"
+    mapping.write_text(json.dumps({"AAA": "Alphas", "BBB": "Betas"}))
+    rows = [_play(i, "AAA" if i < 13 else "BBB", "BBB" if i < 13 else "AAA")
+            for i in range(1, 25)]
+    pbp = tmp_path / "plays.csv"
+    with pbp.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    with pytest.raises(ValueError, match="Alphas.*duplicates own offense"):
+        main(["--pbp", str(pbp), "--stats-dir", str(stats_dir), "--template-season", str(template),
+              "--team-map", str(mapping), "--output", str(output),
+              "--audit-dir", str(tmp_path / "audit")])
+    assert not (output / "generation-manifest.json").exists()
 
 
 @pytest.mark.parametrize("missing", ["gain", "recovery"])
