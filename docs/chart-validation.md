@@ -362,6 +362,20 @@ regression and the complete readiness decision. Both retain noncertification.
   Known classified-versus-official count discrepancies fail unless a reviewed
   reconciliation explains the exclusions. Saved normalized inputs and complete
   regeneration can also be checked with `scripts/audit_generated_sources.py`.
+  The shared normalized-source validator also requires an exact team inventory,
+  valid identities and denominators, and complete rushing (attempts, yards) and
+  passing (attempts, completions, yards, sacks, sack yards) core lines. It rejects
+  a defense that duplicates its own offense for attempts/yards/completions and
+  requires league offenses and defenses to reconcile for rushing attempts and
+  yards, passing attempts, completions, yards, sacks and sack yards.
+  `generate_nflverse_charts.py` runs this gate before writing output;
+  `scripts/build_nflverse_normalized_stats.py` builds and validates nflverse
+  normalized inputs from opponent weekly rows. Season-ranking audits additionally
+  require the configured season to match the schedule and validate normalized
+  inventories before building totals; weekly sources must reconcile each team's
+  offense and defense row counts and opponents with its scheduled games, require
+  nonempty week values, and compare week/opponent matchups for every scheduled
+  game. The league total must contain two rows per game.
 - **Weighted tactics:** every team's formations are combined with controlled
   offensive inputs through real priority and supplemental resolution, using
   physical dice probability. Declared formation benefits and costs are checked
@@ -393,6 +407,113 @@ AI, situational play, scoring, pace and rare events need additional assessment.
 Passing the gate would not establish historical tactical accuracy or validate
 missing source annotations. The [audit findings](dev-notes/generated-chart-release-audit.md)
 record current limitations and blockers; do not widen tolerances to hide them.
+
+## Season-ranking QA receipt
+
+`scripts/audit_season_rankings.py` is a standalone, advisory QA tool for
+checking whether generated charts preserve season rankings in eight primary
+categories: rushing, passing, total and scoring offense and defense. It also
+emits pace-inclusive yards/game and points/game diagnostics without making them
+primary rankings. It does not replace or relax any release gate above, records
+no pass/fail thresholds, and is not part of the unit-test suite.
+
+Run it from the repository root with a local schema-1 JSON configuration. The
+configuration describes the public chart directory plus local schedule, team
+map, source totals, opponent-adjusted play-by-play inputs and optional
+`generation-manifest.json` input prefixes. Keep private sources and receipts
+under ignored `.ai-audits/`; never commit them. Relative paths resolve from the
+repository root, and an output path inside a configured chart directory is
+rejected.
+
+```json
+{
+  "schema_version": 1,
+  "description": "Local season ranking QA",
+  "seasons": {
+    "1983": {
+      "charts_dir": "seasons/1983",
+      "schedule": "config/season-schedules/1983.json",
+      "team_map": ".ai-audits/ranking-inputs/1983-team-map.json",
+      "manifest_inputs": [
+        {"prefix": "normalized_stats", "path": ".ai-audits/ranking-inputs/stats"}
+      ],
+      "source": {
+        "kind": "normalized_stats",
+        "stats_dir": ".ai-audits/ranking-inputs/stats"
+      },
+      "profile": {
+        "kind": "pfr_pbp",
+        "html_dir": ".ai-audits/ranking-inputs/pbp-html",
+        "through_date": 19831219
+      }
+    }
+  }
+}
+```
+
+`source.kind` can be `normalized_stats` (normalized per-team JSON totals) or
+`nflverse_weekly` (actual weekly source totals). `profile.kind` can be `pfr_pbp`
+(classified HTML play-by-play) or `nflverse_pbp` (nflverse play-by-play with
+optional typed fumble reviews). `load_audit_config` in
+`paydirt/season_ranking_audit.py` defines all optional classification, fumble
+policy and shrinkage keys.
+
+```sh
+python3 scripts/audit_season_rankings.py \
+  --config .ai-audits/season-ranking-audit/ranking-audit-config.json \
+  --repetitions 32 --seed 8306 --workers 8 \
+  --output .ai-audits/season-ranking-audit/ranking-audit-baseline.json
+```
+
+`--seasons` narrows the run. The default is 32 repetitions; a one-repetition
+smoke run is useful while configuring inputs but is not a baseline. The JSON
+receipt records the schema version, audit name, timestamp, Git HEAD, runtime
+`engine_fingerprint`, configuration SHA-256, and `advisory_only: true` with
+`thresholds_encoded: false` at both top and category level.
+
+Each season section records:
+
+- resolved paths and content hashes for the schedule, source, profile and
+  charts, plus a combined `input_digest`;
+- a `manifest` input-hash check against `seasons/<year>/generation-manifest.json`
+  (or the configured manifest), with matched, mismatched, missing and uncovered
+  manifest keys. `projection_code/*` entries are checked against current
+  worktree generator sources and reported separately under `projection_code`.
+  `all_checked_inputs_match` covers only configured input prefixes, while
+  `all_manifest_checks_match` also requires projection-code agreement. Older
+  generation snapshots with different generator hashes (for example, the
+  committed 2024 manifest) are reported explicitly rather than hidden; inspect
+  `uncovered_manifest_keys` and `projection_code.mismatches` as well;
+- raw-source and opponent-adjusted-profile metrics for all eight categories,
+  plus profile observations, shrinkage and fit diagnostics;
+- for each category, `raw_source_vs_simulated` and
+  `opponent_adjusted_profile_vs_simulated` Spearman rank correlation, exact
+  top-five and bottom-five overlap (with exceedance p-values), per-repetition
+  rank and membership distributions, aggregate simulated values and ranks, and
+  spread-compression ratios for simulated/source and profile/source SD and
+  range;
+- a separate `volume_diagnostics` section containing rushing, passing and total
+  yards/game plus scoring points/game. Each entry is labeled
+  `volume_pace_inclusive_diagnostic` with `pace_inclusive: true` and
+  `primary_ranking: false`, and points to the corresponding primary YPA/YPP
+  category. Yardage profile values project the opponent-adjusted rate onto
+  source attempts/plays per game; scoring uses the opponent-adjusted
+  points-per-game profile. These are TV-style volume diagnostics, not ranking
+  gates.
+
+The raw-source comparison measures total source-to-chart ranking agreement. The
+opponent-adjusted-profile comparison isolates generated-chart ordering from
+source schedule/opponent effects and play-mix sensitivity. Read both alongside
+the baseline for the same commit and chart fingerprint; small repetition counts
+or changes to source policy are not regressions by themselves. Unexpected
+results are review prompts, not automatic failures. Historical and private
+audits run manually and stay outside unit tests; unit tests use synthetic
+fixtures or the public `seasons/2026` sample only.
+
+See [season-ranking audit #306](dev-notes/season-ranking-audit-306.md) for the
+first four-season baseline and its interpretation, and
+[season-ranking audit #307](dev-notes/season-ranking-audit-307.md) for manifest
+provenance remediation, volume diagnostics and reproduction evidence.
 
 ## Prove rejection before changing a check
 

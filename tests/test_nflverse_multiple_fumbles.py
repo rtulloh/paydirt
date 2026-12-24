@@ -26,6 +26,36 @@ def source_row(kind: str, **overrides: object) -> dict[str, object]:
     return row
 
 
+def normalized_stats(name: str, code: str) -> dict[str, object]:
+    """Build reconciled synthetic season totals for the two preflight teams."""
+    alpha_offense = code == "AAA"
+    return {
+        "season": 2026,
+        "team_name": name,
+        "short_name": code,
+        "offense": {
+            "rushing": {"attempts": 10, "yards": 50 if alpha_offense else 45},
+            "passing": {
+                "attempts": 10,
+                "completions": 6 if alpha_offense else 5,
+                "yards": 70 if alpha_offense else 65,
+                "sacks": 2 if alpha_offense else 3,
+                "sack_yards": 15 if alpha_offense else 22,
+            },
+        },
+        "defense": {
+            "rushing": {"attempts": 10, "yards": 45 if alpha_offense else 50},
+            "passing": {
+                "attempts": 10,
+                "completions": 5 if alpha_offense else 6,
+                "yards": 65 if alpha_offense else 70,
+                "sacks": 3 if alpha_offense else 2,
+                "sack_yards": 22 if alpha_offense else 15,
+            },
+        },
+    }
+
+
 @pytest.mark.parametrize("kind", ["completion", "sack", "run"])
 @pytest.mark.parametrize("second_team", ["AAA", "BBB"])
 def test_second_source_fumble_requires_event_level_support(kind: str, second_team: str) -> None:
@@ -62,10 +92,14 @@ def test_generation_rejects_compound_fumbles_before_fitting(tmp_path: Path) -> N
         writer.writerow(row)
     mapping = tmp_path / "teams.json"
     mapping.write_text(json.dumps({"AAA": "Alphas", "BBB": "Betas"}))
+    stats = tmp_path / "stats"
+    stats.mkdir()
+    for code, name in (("AAA", "Alphas"), ("BBB", "Betas")):
+        (stats / f"{name}.json").write_text(json.dumps(normalized_stats(name, code)))
     with (patch.object(command, "adjust_empirical_offense",
                        side_effect=AssertionError("unsupported input reached fitting")) as fitting,
           pytest.raises(ValueError, match="Unsupported source fields")):
-        command.main(["--pbp", str(source), "--stats-dir", str(tmp_path / "stats"),
+        command.main(["--pbp", str(source), "--stats-dir", str(stats),
                       "--template-season", str(tmp_path / "template"), "--team-map", str(mapping),
                       "--output", str(tmp_path / "output"), "--audit-dir", str(tmp_path / "audit")])
     fitting.assert_not_called()

@@ -35,7 +35,9 @@ Commons Attribution 4.0 International license (CC BY 4.0). No raw nflverse data,
 private review evidence or original Paydirt team charts are included. The ordered
 fumble projection and shared interception-return allocation remain diagnostics:
 the generation manifest records `fit_accepted: false` and does not verify physical
-initial fumble gains.
+initial fumble gains. Normalized defensive totals are derived from opponent weekly
+rows and validated for league-wide offense/defense reconciliation, including sacks,
+before chart generation.
 
 These unofficial charts are not endorsed by Sports Reference, nflverse, the NFL,
 Avalon Hill, or the original game designers. Team names and other trademarks belong

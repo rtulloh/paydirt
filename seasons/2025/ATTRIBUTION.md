@@ -20,6 +20,10 @@ a measured one-schedule exposure receipt. These are diagnostics: the manifest
 records `fit_accepted: false` and physical initial fumble gains are not
 independently verified.
 
+Normalized defensive totals are derived from opponent weekly rows and validated
+for league-wide offense/defense reconciliation, including sacks, before chart
+generation.
+
 These unofficial charts are not endorsed by nflverse, the NFL, Avalon Hill, or
 the original game designers. Team names and other trademarks belong to their
 respective owners.

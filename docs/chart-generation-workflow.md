@@ -56,6 +56,24 @@ python3 generate_pfr_charts.py \
 
 For nflverse data:
 
+Build normalized team statistics from the same nflverse source bundle before chart
+generation. The exporter derives defensive totals from opponent weekly rows, reconciles
+weekly sums against the official regular-season table, verifies field-goal rows against
+play-by-play, and validates league-wide offense/defense reconciliation:
+
+```sh
+python3 scripts/build_nflverse_normalized_stats.py \
+  --source-dir /path/to/nflverse-source \
+  --season 2025 \
+  --team-map /path/to/nflverse-team-map.json \
+  --output /path/to/normalized-stats
+```
+
+The builder refuses to write beside stale unexpected JSON files, and
+`generate_nflverse_charts.py` fails closed when a normalized inventory has missing or extra
+files, duplicate own-offense defense totals, or unreconciled league totals. Keep the source
+bundle and normalized JSON files in ignored local storage.
+
 ```sh
 python3 generate_nflverse_charts.py \
   --pbp /path/to/play_by_play_2024.csv.gz \
