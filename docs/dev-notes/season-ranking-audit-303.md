@@ -53,10 +53,11 @@ hashes and ordered-projection inputs. After PBP calibration it changed zero char
 The corrected defense files, `generation-manifest.json`, and the generator-format
 `chart-audit.json` were promoted to `seasons/2025`. The public-chart audit passes with
 `release_certified: false`; this is a structural and mechanics check, not a historical
-accuracy claim. The deeper generated-source audit still reports the same pre-existing
-2025 conversion-population gap as `main` (`unknown_flag_rows=1`), so it does not certify
-the full source; normalized statistics, structure, decoder and required-source-field
-checks pass.
+accuracy claim. At the time of the #303 promotion, the deeper generated-source audit
+still reported the pre-existing 2025 conversion-population gap as `main`
+(`unknown_flag_rows=1`); normalized statistics, structure, decoder and
+required-source-field checks passed. That gap is resolved in the follow-up disposition
+below.
 
 ## Paired 2025 ranking audit
 
@@ -85,3 +86,18 @@ passing-offense outliers (#305), makes the ranking audit repeatable (#306), and 
 manifest provenance and volume metrics (#307). The corrected 2025 manifest now records
 the current `nflverse_play_by_play.py` hash rather than the stale committed hash; that
 provenance discrepancy is carried into #307 for explicit resolution.
+
+## Conversion-population disposition
+
+The sole `unknown_flag_rows` entry was `2025_03_DET_BAL`, `play_id=4116`: an explicit
+two-point conversion description on a `no_play` row with offsetting penalties but blank
+structured conversion and penalty flags. The next source row (`play_id=4145`) is the
+replayed attempt. The parser now treats offsetting-penalty `no_play` rows as
+not-applicable for conversion coverage and ignores them from the conversion ledger.
+
+A fresh 2025 regeneration from the manifest-bound inputs produced byte-identical chart
+CSVs and `chart-audit.json`; only `generation-manifest.json` changed
+(`unknown_flag_rows=0`, `excluded_count=135`, `not_applicable_flag_rows=1444`, plus the
+updated exclusion-ledger and parser hashes). The generated-source audit passes with
+conversion population, raw-input hashes, reproduction, decoder, structural and
+required-source-field checks all true.

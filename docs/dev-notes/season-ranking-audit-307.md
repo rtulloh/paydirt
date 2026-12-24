@@ -121,7 +121,7 @@ volume section only as a clearly labeled diagnostic.
   their repairs preserve the #303 fail-closed validation order.
 - The ranking audit and the four-season receipt remain ignored standalone
   artifacts; no historical or private source data enters unit tests.
-- The #303 chart-byte correction still carries its disclosed pre-existing
-  generated-source qualification gap (`unknown_flag_rows=1`). A branch merge
-  decision must evaluate that chart-release caveat separately from the ranking
-  audit's advisory results.
+- The #303 chart-byte correction's disclosed generated-source gap
+  (`unknown_flag_rows=1`) was resolved by ignoring the sole offsetting-penalty
+  `no_play` conversion row and regenerating the 2025 manifest from byte-identical
+  charts; see the #303 note's conversion-population disposition.
