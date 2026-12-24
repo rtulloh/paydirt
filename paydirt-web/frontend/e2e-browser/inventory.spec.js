@@ -2,6 +2,13 @@ import { test, expect } from '../e2e/browser-fixture.js'
 
 // These are browser integration checks against the published bundle, not unit fixtures.
 const counts = { '1977': 28, '1983': 28, '2024': 32, '2025': 32, '2026': 2 }
+const overtimeFormats = {
+  '1977': 'sudden_death',
+  '1983': 'sudden_death',
+  '2024': 'modified_sudden_death',
+  '2025': 'both_possession',
+  '2026': 'both_possession',
+}
 
 test('bundled inventory initializes every public team and renders its loaded charts', async ({ page, context }, testInfo) => {
   const apiRequests = []
@@ -58,7 +65,7 @@ test('bundled inventory initializes every public team and renders its loaded cha
     const rules = await dispatch('GET', '/api/season-rules?season=' + year)
     const modern = Number(year) >= 1994
     expect(rules).toMatchObject({ season: Number(year), two_point_conversion: modern,
-      overtime: { enabled: true, format: modern ? 'modified_sudden_death' : 'sudden_death',
+      overtime: { enabled: true, format: overtimeFormats[year],
         period_length_minutes: modern ? 10 : 15, max_periods_regular: 1, can_end_in_tie_regular: true } })
     // Pair every team once: all engines initialize normally; no coin toss or snap is injected.
     for (let index = 0; index < teams.length; index += 2) {
