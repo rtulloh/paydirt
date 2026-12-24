@@ -61,7 +61,11 @@ describe('Play log penalty entries keep the human identity', () => {
             },
             game_state: gameState,
           } : {
-            result: { description: 'Penalty accepted.', yards: 5 },
+            offense_play: '5',
+            defense_play: 'A',
+            offense_call: 'Screen',
+            defense_call: 'Standard (A)',
+            result: { description: 'Penalty accepted.', yards: 5, narrative: 'Penalty accepted.' },
             game_state: gameState,
           },
       })));
@@ -75,11 +79,13 @@ describe('Play log penalty entries keep the human identity', () => {
       const entry = useGameStore.getState().playLog[0];
       expect(entry).toMatchObject({
         offenseTeam, defenseTeam, playerTeam, humanIsHome, possession,
+        offensePlay: '5', defensePlay: 'A',
+        offenseCall: 'Screen', defenseCall: 'Standard (A)',
       });
       expect(screen.getByText(`${offenseTeam} vs ${defenseTeam}`)).toBeVisible();
       const offIsPlayers = playerTeam === offenseTeam;
-      expect(screen.getByText('OFF: PENALTY')).toHaveClass(offIsPlayers ? 'text-green-400' : 'text-red-400');
-      expect(screen.getByText('DEF: CPU')).toHaveClass(offIsPlayers ? 'text-red-400' : 'text-green-400');
+      expect(screen.getByText('Offense runs: Screen')).toHaveClass(offIsPlayers ? 'text-green-400' : 'text-red-400');
+      expect(screen.getByText('Defense: Standard (A)')).toHaveClass(offIsPlayers ? 'text-red-400' : 'text-green-400');
     },
   );
 });

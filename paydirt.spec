@@ -52,6 +52,8 @@ a = Analysis(
     hiddenimports=all_hiddenimports + [
         'yaml', 'pkg_resources', 'msvcrt', 'winreg', '_winapi', 'nt', 'typing_extensions',
         'paydirt.chart_layout', 'paydirt.campaigns', 'paydirt.campaign_simulation', 'paydirt.auto_game',
+        'paydirt.play_presentation',
+        'paydirt.web_narration',
         'python_multipart',
         'sqlite3', '_sqlite3',
         'wsproto', 'wsproto.extensions', 'wsproto.frame',

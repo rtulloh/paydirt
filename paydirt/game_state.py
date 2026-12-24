@@ -86,7 +86,16 @@ class GameState:
     ot_first_possession_complete: bool = False
     ot_first_possession_scored: bool = False
     ot_first_possession_was_td: bool = False
+    ot_first_possession_team_home: bool | None = None
+    ot_second_possession_started: bool = False
+    ot_second_possession_complete: bool = False
     ot_coin_toss_winner_is_home: bool | None = False  # Who won the OT coin toss
+    ot_initial_coin_toss_winner_is_home: bool | None = None
+    ot_initial_toss_winner_deferred: bool = False
+    # None when the current period's opening possession is resolved; otherwise
+    # "toss" for a new coin toss or "choice" for a later-period choice.
+    ot_decision_type: str | None = None
+    ot_choice_team_home: bool | None = None
     # False while the toss winner is known but the receiving side is not yet chosen.
     ot_coin_toss_resolved: bool = True
     # The team that receives this overtime period's opening kick, once chosen.

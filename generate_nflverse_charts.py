@@ -37,6 +37,7 @@ from paydirt.empirical_adjustment import (
 from paydirt.fumble_source import FUMBLE_GAIN_POLICIES
 from paydirt.gain_recipe import prepare_gain_recipe
 from paydirt.generated_source_audit import generation_input_hashes
+from paydirt.normalized_stats import load_validated_normalized_stats
 from paydirt.nflverse_fumble_ledger import FumbleActorReview, FumbleEventReview, FumbleLossReview
 from paydirt.nflverse_play_by_play import FUMBLE_PROJECTION_MODES, load_nflverse_play_by_play
 from paydirt.pfr_play_by_play import EmpiricalPlay, calibrate_stats_from_pbp
@@ -328,6 +329,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     output = Path(args.output)
     audit_dir = Path(args.audit_dir)
     team_map = _load_team_map(Path(args.team_map))
+    normalized_stats, normalized_errors = load_validated_normalized_stats(
+        stats_dir, set(team_map.values())
+    )
+    if normalized_errors:
+        raise ValueError(
+            "Normalized source statistics failed validation: " + "; ".join(normalized_errors)
+        )
     reviews, review_evidence = _load_fumble_reviews(args.fumble_loss_reviews)
     loss_reviews = tuple(review for review in reviews if isinstance(review, FumbleLossReview))
     actor_reviews = tuple(review for review in reviews if isinstance(review, FumbleActorReview))
@@ -399,15 +407,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     range_inputs = {}
     generated_season: int | None = None
     for abbreviation, team_name in sorted(team_map.items(), key=lambda item: item[1]):
-        stats_path = stats_dir / f"{team_name}.json"
-        if not stats_path.exists():
-            raise FileNotFoundError(f"Missing normalized stats for {team_name}: {stats_path}")
         team_plays = plays_by_team.get(abbreviation, [])
         raw_team_plays = raw_plays_by_team.get(abbreviation, [])
         if not team_plays:
             raise ValueError(f"No empirical outcomes classified for {abbreviation} ({team_name})")
 
-        stats = TeamSeasonStats.from_json(stats_path)
+        stats = TeamSeasonStats.from_dict(normalized_stats[team_name])
         generated_season = stats.season if generated_season is None else generated_season
         if stats.season != generated_season:
             raise ValueError("All input statistics must belong to the same season")

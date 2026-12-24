@@ -28,13 +28,24 @@ export function checkPendingPat(gameState) {
  * Derive kickoff team labels from the post-kickoff game state.
  * After kickoff, possession = receiving team.
  */
-export function deriveKickoffTeams(possessionAfterKickoff, homeTeam, awayTeam) {
-  const receivingTeam = possessionAfterKickoff === 'home'
-    ? (homeTeam?.short_name || 'HOME')
-    : (awayTeam?.short_name || 'AWAY');
-  const kickingTeam = possessionAfterKickoff === 'home'
+export function deriveKickoffTeams(
+  possessionAfterKickoff,
+  homeTeam,
+  awayTeam,
+  kickingPossession = null,
+) {
+  // A normal kickoff hands possession to the receiver, but a successful onside
+  // kick leaves it with the kicker. Callers that know the pre-kick possession
+  // pass it explicitly so the team labels stay correct in both cases.
+  const kickingHome = kickingPossession === null
+    ? possessionAfterKickoff !== 'home'
+    : kickingPossession === 'home';
+  const receivingTeam = kickingHome
     ? (awayTeam?.short_name || 'AWAY')
     : (homeTeam?.short_name || 'HOME');
+  const kickingTeam = kickingHome
+    ? (homeTeam?.short_name || 'HOME')
+    : (awayTeam?.short_name || 'AWAY');
   return { kickingTeam, receivingTeam };
 }
 

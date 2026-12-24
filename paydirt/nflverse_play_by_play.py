@@ -389,18 +389,27 @@ def classify_nflverse_rows(
         flag_text = _text(row, "two_point_attempt").casefold()
         known_conversion_flag = (_number(row, "two_point_attempt") in (0, 1)
                                  or flag_text in {"true", "false", "yes", "no"})
-        explicit_conversion = re.search(
-            r"\btwo[- ]point (?:conversion )?attempt\b", description, re.IGNORECASE,
-        ) is not None
+        offsetting_no_play = (
+            play_type == "no_play" and "offsetting" in description.casefold()
+        )
+        explicit_conversion = (
+            not offsetting_no_play
+            and re.search(
+                r"\btwo[- ]point (?:conversion )?attempt\b", description, re.IGNORECASE,
+            ) is not None
+        )
         scrimmage_context = (
             play_type in {"run", "pass"}
             or any(_flag(row, field) for field in ("pass_attempt", "rush_attempt", "sack"))
             or (play_type == "no_play" and _flag(row, "penalty"))
             or explicit_conversion
         )
-        capability = ("structured_two_point_flags" if known_conversion_flag else
-                      "missing_two_point_flags" if scrimmage_context else
-                      "not_applicable_two_point_flags")
+        if known_conversion_flag:
+            capability = "structured_two_point_flags"
+        elif offsetting_no_play or not scrimmage_context:
+            capability = "not_applicable_two_point_flags"
+        else:
+            capability = "missing_two_point_flags"
         diagnostics[capability] += 1
         structured_conversion = known_conversion_flag and _flag(row, "two_point_attempt")
         voided_conversion = (explicit_conversion and play_type == "no_play"

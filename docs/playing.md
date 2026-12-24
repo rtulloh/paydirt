@@ -187,6 +187,25 @@ rolls for the kick distance and the receiving team then rolls its own dice for t
 compact trace shows both (`KO:` and `RT:`, or `RT:none` when the kick is not returned). Follow the current prompt;
 an onside attempt does not guarantee recovery.
 
+In the 2024-2026 dynamic kickoff, a numerical kick is judged by where it lands relative to the
+receiving team's 20-yard line through the goal line (the landing zone). A kick that lands in the
+landing zone is live and may be returned; a return tackled in the end zone is a safety rather
+than an automatic touchback. A kick that lands directly in the end zone is also live and
+returnable, but if it is downed it is a touchback at the receiving team's 30 in 2024 and 35 in
+2025-2026. In 2026, a kick from the 50-yard line places every touchback at the 20. A kick short
+of the landing zone, or out of bounds, is dead at the receiving team's 40. Pre-2024 seasons keep
+the legacy 20-yard touchback and 40-yard out-of-bounds spots. The engine models these outcomes
+without simulating player alignment.
+
+Onside-kick eligibility also follows the season: in 2024 an onside kick requires the fourth
+quarter while trailing, in 2025 it requires trailing, and in 2026 it is available regardless of
+score. The CLI and web reject or explain an ineligible choice rather than converting it to a
+normal kick. Generic chart `TB` cells use the landing-zone touchback spot (20), while `OB` cells
+use the out-of-bounds spot (40); numerical chart cells determine the actual landing zone. A `TB`
+cell on the kickoff return chart means the kick was downed in the end zone: it uses the
+landing-zone touchback spot (20) after a landing-zone kick and the direct end-zone touchback spot
+after a direct end-zone kick.
+
 Return charts (kickoff, punt, interception, and fumble/blocked-kick returns) follow one
 procedure. `OFF` is a foul by the returning team and `DEF` a foul by the other team: the
 return is rerolled for its result and the penalty is then assessed automatically against the
@@ -299,6 +318,9 @@ future game outcomes.
 ## Game Rules
 
 - Four 15-minute regulation quarters; overtime follows the home team's season rules.
+- In 2025+ overtime both teams get an opportunity to possess the ball; a
+  first-possession touchdown is followed by the Try, kickoff, and the opponent's
+  possession. The 10-minute regular-season period can still end in a tie.
 - Four downs to gain ten yards, or reach the goal line in goal-to-go situations.
 - Failing on fourth down turns over possession. Offsetting penalties replay the same down without
   changing possession; a replayed fourth down is not a turnover on downs. A nullified

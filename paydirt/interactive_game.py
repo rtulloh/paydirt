@@ -27,6 +27,12 @@ from .game_engine import PaydirtGameEngine, PlayOutcome
 from .packaging import get_all_season_paths, get_seasons_path
 from .penalty_handler import apply_half_distance_rule
 from .play_events import EventType
+from .play_presentation import (
+    defense_call_name,
+    format_compact_trace,
+    offense_call_name,
+)
+from .play_presentation import offense_call_line as _offense_call_line
 from .play_resolver import (
     DefenseType,
     PlayType,
@@ -159,48 +165,6 @@ def _default_defense_for_prompt(
     return situational_defense_default(state.down, state.yards_to_go)
 
 
-def _called_modifiers(
-    out_of_bounds: bool, in_bounds: bool, no_huddle: bool,
-    call_timeout: bool, call_spike: bool,
-) -> list[str]:
-    """Name the pace modifiers a coach requested for this snap.
-
-    Compact traces must separate a request from its resolved effect. An ordinary
-    call returns an empty list and prints nothing extra; only requested modifiers
-    are named, so an unmodified call is never confused with a paid designation.
-    """
-    modifiers: list[str] = []
-    if out_of_bounds:
-        modifiers.append("out of bounds (+)")
-    if in_bounds:
-        modifiers.append("in bounds (-)")
-    if no_huddle:
-        modifiers.append("no-huddle")
-    if call_timeout:
-        modifiers.append("timeout (T)")
-    if call_spike:
-        modifiers.append("spike (S)")
-    return modifiers
-
-
-def _offense_call_line(
-    play_type: PlayType, *, out_of_bounds: bool, in_bounds: bool,
-    no_huddle: bool, call_timeout: bool, call_spike: bool,
-) -> str:
-    """Render the offense call with any requested modifiers appended.
-
-    Used by both the human menu echo and the CPU ``Offense runs:`` line so the
-    two display paths cannot drift (TRACE-003 / #209).
-    """
-    name = play_type.value.replace("_", " ").title()
-    modifiers = _called_modifiers(
-        out_of_bounds, in_bounds, no_huddle, call_timeout, call_spike,
-    )
-    if not modifiers:
-        return name
-    return f"{name}[{', '.join(modifiers)}]"
-
-
 def analyze_team_strength(offense: OffenseChart) -> str:
     """
     Analyze a team's offensive chart to determine if they favor running or passing.
@@ -225,20 +189,35 @@ OFFENSE_PLAYS = {
     "6": (PlayType.SHORT_PASS, "Short Pass", "Quick pass, 5-10 yards"),
     "7": (PlayType.MEDIUM_PASS, "Medium Pass", "10-20 yard pass"),
     "8": (PlayType.LONG_PASS, "Long Pass", "Deep pass, 20+ yards"),
-    "9": (PlayType.TE_SHORT_LONG, "TE Short/Long", "Tight end route"),
-    "Q": (PlayType.QB_SNEAK, "QB Sneak", "Sneak for 1 yard - defense cannot respond"),
-    "H": (PlayType.HAIL_MARY, "Hail Mary", "Desperation pass (end of half only)"),
+    "9": (PlayType.TE_SHORT_LONG, offense_call_name(PlayType.TE_SHORT_LONG), "Tight end route"),
+    "Q": (PlayType.QB_SNEAK, offense_call_name(PlayType.QB_SNEAK), "Sneak for 1 yard - defense cannot respond"),
+    "H": (PlayType.HAIL_MARY, offense_call_name(PlayType.HAIL_MARY), "Desperation pass (end of half only)"),
     "P": (PlayType.PUNT, "Punt", "Kick the ball away"),
     "F": (PlayType.FIELD_GOAL, "Field Goal", "Attempt a field goal"),
 }
 
+# Map chart-analysis play names to compact/full offensive prompt keys.
+OFFENSE_CHART_KEYS = {
+    "Line Plunge": "1",
+    "Off Tackle": "2",
+    "End Run": "3",
+    "Draw": "4",
+    "Screen": "5",
+    "Short": "6",
+    "Med": "7",
+    "Long": "8",
+    "T/E S/L": "9",
+}
+
+OFFENSE_DEFAULT_KEYS = frozenset((*OFFENSE_CHART_KEYS.values(), "Q"))
+
 DEFENSE_PLAYS = {
-    "A": (DefenseType.STANDARD, "Standard (A)", "Balanced defense"),
-    "B": (DefenseType.SHORT_YARDAGE, "Short Yardage (B)", "Goal line / short yardage"),
-    "C": (DefenseType.SPREAD, "Spread (C)", "Defend against spread offense"),
-    "D": (DefenseType.SHORT_PASS, "Short Pass (D)", "Defend short passes"),
-    "E": (DefenseType.LONG_PASS, "Long Pass (E)", "Defend deep passes"),
-    "F": (DefenseType.BLITZ, "Blitz (F)", "All-out pass rush"),
+    "A": (DefenseType.STANDARD, defense_call_name(DefenseType.STANDARD), "Balanced defense"),
+    "B": (DefenseType.SHORT_YARDAGE, defense_call_name(DefenseType.SHORT_YARDAGE), "Goal line / short yardage"),
+    "C": (DefenseType.SPREAD, defense_call_name(DefenseType.SPREAD), "Defend against spread offense"),
+    "D": (DefenseType.SHORT_PASS, defense_call_name(DefenseType.SHORT_PASS), "Defend short passes"),
+    "E": (DefenseType.LONG_PASS, defense_call_name(DefenseType.LONG_PASS), "Defend deep passes"),
+    "F": (DefenseType.BLITZ, defense_call_name(DefenseType.BLITZ), "All-out pass rush"),
 }
 
 # Map chart-analysis play names to compact/full offensive prompt keys.
@@ -650,8 +629,13 @@ def display_box_score(game: PaydirtGameEngine, title: str = "BOX SCORE"):
 
 
 def _get_human_offense_play_compact(
-    game: PaydirtGameEngine, state, no_huddle: bool, easy_helper=None,
-    *, recommended_play: str | None = None, _clock_tip_suppressed: bool = False,
+    game: PaydirtGameEngine,
+    state,
+    no_huddle: bool,
+    easy_helper=None,
+    *,
+    recommended_play: str | None = None,
+    _clock_tip_suppressed: bool = False,
 ) -> tuple[PlayType, bool, bool, bool, bool, bool]:
     """Compact offense menu - abbreviated display with '?' for full menu."""
     _shown, chart_recommendation = _show_coach_assist_panel(
@@ -668,7 +652,7 @@ def _get_human_offense_play_compact(
         or recommended_play
     )
 
-    # Calculate default play
+    # Calculate default play, preferring the active chart recommendation.
     if easy_helper is not None and state.down == 4:
         default_play, default_name = _fourth_down_default(game, state)
     elif recommended_play in OFFENSE_DEFAULT_KEYS:
@@ -800,12 +784,22 @@ def _get_human_offense_play_compact(
                 print("  No Huddle ON")
             else:
                 print("  No Huddle OFF")
-            return _get_human_offense_play_compact(game, state, new_no_huddle)
+            return _get_human_offense_play_compact(
+                game,
+                state,
+                new_no_huddle,
+                easy_helper,
+                recommended_play=default_play,
+            )
 
         if choice_clean == "/":
             display_box_score(game, "CURRENT STATS")
             return _get_human_offense_play_compact(
-                game, state, no_huddle, easy_helper, recommended_play=recommended_play
+                game,
+                state,
+                no_huddle,
+                easy_helper,
+                recommended_play=default_play,
             )
 
         if choice_clean == "Z":
@@ -820,7 +814,13 @@ def _get_human_offense_play_compact(
                 )
             else:
                 print("  Invalid. 1-9,Q,H,S,K,P,F,N,T,W,/ or ? for help")
-                return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+                return _get_human_offense_play_compact(
+                    game,
+                    state,
+                    no_huddle,
+                    easy_helper,
+                    recommended_play=default_play,
+                )
 
         if choice_clean == "W":
             # Save game - return special marker to trigger save in main loop
@@ -1349,7 +1349,10 @@ def get_human_offense_play_for_conversion(game: PaydirtGameEngine) -> PlayType:
 
 
 def get_kickoff_choice(
-    game: PaydirtGameEngine, is_human_kicking: bool, ai: ComputerAI = None
+    game: PaydirtGameEngine,
+    is_human_kicking: bool,
+    ai: ComputerAI = None,
+    kicking_home: bool | None = None,
 ) -> bool:
     """
     Get kickoff choice - regular or onside.
@@ -1358,22 +1361,37 @@ def get_kickoff_choice(
         game: The game engine
         is_human_kicking: True if human is the kicking team
         ai: Computer AI for CPU decisions
+        kicking_home: True if the home team is kicking; inferred if omitted
 
     Returns:
         True for onside kick, False for regular kickoff
     """
+    if kicking_home is None:
+        kicking_home = game.state.is_home_possession
     if is_human_kicking:
         # Human chooses
+        reason = game.onside_kick_eligibility_reason(kicking_home)
         print("\n  *** KICKOFF ***")
         print("  " + "-" * 40)
         print("    [K] Regular kickoff - DEFAULT")
-        print("    [O] Onside kick (risky - recover on roll 13-20)")
+        if reason is None:
+            print("    [O] Onside kick (risky - recover on roll 13-20)")
+        else:
+            print(f"    Onside kick unavailable: {reason}.")
 
-        choice = input("\n  Your choice (K or O, Enter for regular): ").strip().upper()
-        return choice == "O"
+        while True:
+            choice = input("\n  Your choice (K or O, Enter for regular): ").strip().upper()
+            if choice in ("", "K"):
+                return False
+            if choice == "O":
+                if reason is None:
+                    return True
+                print(f"  {reason}.")
+                continue
+            print("  Invalid choice. Enter K or O.")
     else:
         # CPU decides - only attempt onside kick in desperation
-        return cpu_should_onside_kick(game, ai)
+        return cpu_should_onside_kick(game, ai, kicking_home=kicking_home)
 
 
 def _coach_assist_clock_context(
@@ -1907,30 +1925,9 @@ def display_play_result(
             # Compact punt display with dice details
             punter_str = f" ({punter})" if punter else ""
             print(f"► PUNT{punter_str}: {outcome.description}")
-            # Show dice roll info if available (both punt and return)
-            if outcome.result:
-                # Format: (O:10→"4" | D:2→"" | offense) style
-                punt_dice = outcome.result.dice_roll
-                punt_result_str = outcome.result.raw_result or ""
-                return_dice = getattr(outcome.result, "punt_return_dice", 0) or 0
-                return_result = getattr(outcome.result, "punt_return_result", "")
-                # Return penalties roll again for return yardage; show that final roll.
-                return_match = re.search(r"returned (\d+) yards", outcome.description)
-                reroll_match = re.search(r"reroll (\d+) → (-?\d+) yards", outcome.description)
-                if reroll_match:
-                    return_dice = int(reroll_match.group(1))
-                    return_result = reroll_match.group(2)
-                elif not return_result:
-                    return_result = return_match.group(1) if return_match else ""
-
-                if return_dice > 0:
-                    print(
-                        f'  (P:{punt_dice}→"{punt_result_str}" | R:{return_dice}→"{return_result}" | return)'
-                    )
-                else:
-                    print(
-                        f"  ({format_dice_roll(punt_dice, result=punt_result_str, style='verbose')})"
-                    )
+            trace = format_compact_trace(outcome)
+            if trace and trace not in outcome.description:
+                print(f"  {trace}")
             return
 
         print("\n" + "=" * 70)
@@ -2066,8 +2063,8 @@ def display_play_result(
     def_roster = get_roster(def_chart.full_name, def_chart.team_dir)
     commentary = Commentary(off_roster, def_roster, off_team, def_team)
 
-    play_name = play_type.value.replace("_", " ").title()
-    def_name = def_type.value.replace("_", " ").title()
+    play_name = offense_call_name(play_type)
+    def_name = defense_call_name(def_type)
 
     # Extract dice info from description (try both outcome.description and outcome.result.description)
     desc_to_search = outcome.description or outcome.result.description or ""
@@ -2117,7 +2114,6 @@ def display_play_result(
                     else:
                         special_marker = " ★ TURNOVER!"
             elif txn.has_event_type(EventType.FUMBLE):
-                recovery_events = txn.get_events_by_type(EventType.FUMBLE_RECOVERY)
                 if outcome.result.fumble_end_zone_touchdown:
                     result_str = "FUMBLE - Recovered in end zone!"
                     special_marker = " ★ TOUCHDOWN!"
@@ -2283,59 +2279,9 @@ def display_play_result(
                             f"  → Fumble at the {fumble_pos_str}, recovered by offense at the spot"
                         )
 
-            # Line 3: Show transaction events as technical details
-            # Build extra info from transaction events using consistent O:/D:/R: syntax
-            extra_info = ""
-            if txn.has_event_type(EventType.INTERCEPTION):
-                int_event = txn.get_events_by_type(EventType.INTERCEPTION)[0]
-                ret_events = txn.get_events_by_type(EventType.INT_RETURN)
-                if ret_events:
-                    ret_event = ret_events[0]
-                    extra_info = (
-                        f' | INT@{int_event.spot} | R:{ret_event.dice_roll}→"{ret_event.yards}"'
-                    )
-            elif txn.has_event_type(EventType.FUMBLE):
-                fumble_event = txn.get_events_by_type(EventType.FUMBLE)[0]
-                recovery_events = txn.get_events_by_type(EventType.FUMBLE_RECOVERY)
-                if recovery_events:
-                    rec_event = recovery_events[0]
-                    rec_result = "kept" if not txn.turnover else "lost"
-                    if (not outcome.result.fumble_end_zone_touchdown
-                            and outcome.result.fumble_return_dice):
-                        ret_events = txn.get_events_by_type(EventType.FUMBLE_RETURN)
-                        ret_yards = outcome.result.fumble_return_yards
-                        ret_dice = outcome.result.fumble_return_dice
-                        extra_info = f' | F@{fumble_event.spot} | R:{rec_event.dice_roll}→"{rec_result}" | Ret:{ret_dice}→{ret_yards}'
-                        if explained_offensive_fumble and ret_events:
-                            extra_info += f' (chart "{ret_events[0].chart_result}")'
-                    else:
-                        extra_info = (
-                            f' | F@{fumble_event.spot} | R:{rec_event.dice_roll}→"{rec_result}"'
-                        )
-
-            def_row = getattr(outcome.result, "defense_dice", "").split("=")[-1] or (
-                def_match.group(3) if def_match else ""
-            )
-
-            # Add breakaway dice if this is a breakaway play
-            breakaway_extra = ""
-            if outcome.result.result_type == ResultType.BREAKAWAY:
-                b_dice = getattr(outcome.result, "breakaway_dice", 0)
-                b_yards = getattr(outcome.result, "breakaway_yards", 0)
-                if b_dice:
-                    breakaway_extra = f" | B:{b_dice}→{b_yards}"
-
-            qt_dice = getattr(outcome.result, "qb_scramble_dice", 0)
-            qt_extra = (
-                f" | QT:{qt_dice}→{outcome.result.qb_scramble_yards}" if qt_dice else ""
-            )
-            offense_roll = getattr(outcome.result, "dice_roll", None)
-            if play_type == PlayType.QB_SNEAK and not getattr(outcome.result, "defense_dice", ""):
-                print(f'  (O:{offense_roll}→"{outcome.result.raw_result}" | {combined.priority.value}{extra_info}{breakaway_extra}{qt_extra})')
-            else:
-                print(
-                    f'  (O:{offense_roll}→"{outcome.result.raw_result}" | D:{def_row}→"{outcome.result.defense_modifier}" | {combined.priority.value}{extra_info}{breakaway_extra}{qt_extra})'
-                )
+            trace = format_compact_trace(outcome)
+            if trace:
+                print(f"  {trace}")
 
             # Announce turnover on downs with expressive commentary and possession change
             if is_turnover_on_downs:
@@ -2475,59 +2421,9 @@ def display_play_result(
         else:
             print(f"► {play_name.upper()}: {result_str}{special_marker}")
 
-        # Line 2: Dice details (condensed) - include turnover return info here
-        def_row = getattr(outcome.result, "defense_dice", "").split("=")[-1] or (
-            def_match.group(3) if def_match else ""
-        )
-        extra_info = ""
-        breakaway_extra = ""
-        qt_extra = ""
-
-        if outcome.result.result_type == ResultType.INTERCEPTION:
-            int_dice = getattr(outcome.result, "int_return_dice", None)
-            int_spot = getattr(outcome.result, "int_spot", None)
-            int_return = getattr(outcome.result, "int_return_yards", 0)
-            if int_dice is not None:
-                extra_info = f' | INT@{int_spot} | R:{int_dice}→"{int_return}"'
-        elif outcome.result.result_type == ResultType.FUMBLE:
-            recovery_roll = getattr(outcome.result, "fumble_recovery_roll", None)
-            fumble_spot = getattr(outcome.result, "fumble_spot", None)
-            fumble_return = getattr(outcome.result, "fumble_return_yards", 0)
-            if recovery_roll is not None:
-                rec_result = "kept" if not outcome.turnover else "lost"
-                if (outcome.result.fumble_return_dice
-                        and not outcome.result.fumble_end_zone_touchdown):
-                    return_dice = outcome.result.fumble_return_dice
-                    extra_info = f' | F@{fumble_spot} | R:{recovery_roll}→"{rec_result}" | Ret:{return_dice}→{fumble_return}'
-                else:
-                    extra_info = f' | F@{fumble_spot} | R:{recovery_roll}→"{rec_result}"'
-
-        # Add breakaway dice if this is a breakaway play
-        if outcome.result.result_type == ResultType.BREAKAWAY:
-            b_dice = getattr(outcome.result, "breakaway_dice", 0)
-            b_yards = getattr(outcome.result, "breakaway_yards", 0)
-            if b_dice:
-                breakaway_extra = f" | B:{b_dice}→{b_yards}"
-
-        # Add QB-time evidence whenever the chart sent the play to the QT column.
-        # A QT fumble keeps its fumble result type, so key off the captured roll.
-        qt_dice = getattr(outcome.result, "qb_scramble_dice", 0)
-        qt_yards = getattr(outcome.result, "qb_scramble_yards", 0)
-        if qt_dice:
-            qt_extra = f" | QT:{qt_dice}→{qt_yards}"
-
-        # Hail Mary, QB sneak, and QB kneel do not consult a defense chart.
-        # Keep the offense/priority evidence visible but omit a blank defense cell
-        # rather than inventing a ``D:?`` roll.
-        if play_type in (PlayType.HAIL_MARY, PlayType.QB_KNEEL) or (
-                play_type == PlayType.QB_SNEAK and not getattr(outcome.result, "defense_dice", "")):
-            print(
-                f'  (O:{outcome.result.dice_roll}→"{outcome.result.raw_result}" | {combined.priority.value}{extra_info}{breakaway_extra}{qt_extra})'
-            )
-        else:
-            print(
-                f'  (O:{outcome.result.dice_roll}→"{outcome.result.raw_result}" | D:{def_row}→"{outcome.result.defense_modifier}" | {combined.priority.value}{extra_info}{breakaway_extra}{qt_extra})'
-            )
+        trace = format_compact_trace(outcome)
+        if trace:
+            print(f"  {trace}")
 
         if outcome.result.rule_explanation and not outcome.result.fumble_end_zone_touchdown:
             print(f"  → {outcome.result.rule_explanation}")
@@ -3245,7 +3141,14 @@ def handle_safety_free_kick(
         else game.state.away_chart.peripheral.short_name
     )
     print(f"\n  {kicking_team} free kick after safety...")
-    outcome = game.safety_free_kick(use_punt=False)
+    onside = get_kickoff_choice(
+        game, kicking_home == human_is_home, cpu_ai, kicking_home
+    )
+    if onside:
+        print(f"  {kicking_team} attempts an ONSIDE KICK!")
+        outcome = game.safety_free_kick(use_punt=False, onside=True)
+    else:
+        outcome = game.safety_free_kick(use_punt=False)
     print(f"  {outcome.description}")
     if outcome.pending_penalty_decision and outcome.penalty_choice:
         # Kickoff penalties use the receiving team as "offense" (engine convention).
@@ -3382,7 +3285,7 @@ def _run_kickoff_after_score(
     kicking_team = (
         game.state.home_chart if kicking_home else game.state.away_chart
     ).peripheral.short_name
-    onside = get_kickoff_choice(game, kicking_home == human_is_home, cpu_ai)
+    onside = get_kickoff_choice(game, kicking_home == human_is_home, cpu_ai, kicking_home)
     if onside:
         print(f"\n  {kicking_team} attempts an ONSIDE KICK!")
         outcome = game.onside_kick(kicking_home=kicking_home)
@@ -3397,6 +3300,69 @@ def _run_kickoff_after_score(
     if not outcome.touchdown and outcome.clock_trace is not None:
         print(f"  {outcome.clock_trace.description}")
     return outcome
+
+
+def _prompt_overtime_receive_choice(team_name: str) -> bool:
+    """Ask the human overtime captain whether to receive or kick off."""
+    print(f"\n  {team_name} owns the overtime decision.")
+    print("    [R] Receive the ball")
+    print("    [K] Kick off")
+    print("  [Enter] = Receive (default)")
+    while True:
+        choice = input(
+            "  Your overtime choice (R or K, Enter for receive): "
+        ).strip().upper()
+        if choice in {"", "R", "RECEIVE"}:
+            return True
+        if choice in {"K", "KICK"}:
+            return False
+        print("  Enter R or K")
+
+
+def _resolve_pending_overtime_decision(
+    game: PaydirtGameEngine,
+    human_is_home: bool,
+    cpu_ai: ComputerAI | None = None,
+) -> PlayOutcome | None:
+    """Resolve a restored later-overtime toss/choice and take its kickoff."""
+    if not game.overtime_decision_pending():
+        return None
+
+    if game.state.ot_decision_type == "choice":
+        choice_team_home = game.state.ot_choice_team_home
+        if choice_team_home == human_is_home:
+            team_name = (
+                game.state.home_chart if human_is_home
+                else game.state.away_chart
+            ).peripheral.short_name
+            description = game.resolve_overtime_coin_toss(
+                winner_receives=_prompt_overtime_receive_choice(team_name)
+            )
+        else:
+            description = game.resolve_overtime_coin_toss(winner_receives=True)
+    elif game.state.ot_decision_type == "toss":
+        winner_is_home = game.state.ot_coin_toss_winner_is_home
+        if winner_is_home is None:
+            winner_is_home = random.random() < 0.5
+        if winner_is_home == human_is_home:
+            team_name = (
+                game.state.home_chart if human_is_home
+                else game.state.away_chart
+            ).peripheral.short_name
+            winner_receives = _prompt_overtime_receive_choice(team_name)
+        else:
+            winner_receives = True
+        description = game.resolve_overtime_coin_toss(
+            coin_toss_winner_is_home=winner_is_home,
+            winner_receives=winner_receives,
+        )
+    else:
+        description = game.resolve_pending_overtime_decision()
+    print(f"\n  {description}")
+    outcome = _run_kickoff_after_score(
+        game, game.overtime_kicking_home(), human_is_home, cpu_ai
+    )
+    return _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai)
 
 
 def _offer_record_to_standings(
@@ -3626,6 +3592,13 @@ def resume_game(
     while not game.state.game_over:
         play_num += 1
 
+        pending_ot_outcome = _resolve_pending_overtime_decision(
+            game, human_is_home, cpu_ai
+        )
+        if pending_ot_outcome is not None:
+            last_quarter = game.state.quarter
+            continue
+
         # Check if quarter changed
         if game.state.quarter != last_quarter:
             if last_quarter == 2 and game.state.quarter == 3:
@@ -3643,7 +3616,9 @@ def resume_game(
                     else away_chart.peripheral.short_name
                 )
                 is_human_kicking = second_half_kicking_home == human_is_home
-                onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+                onside = get_kickoff_choice(
+                    game, is_human_kicking, cpu_ai, second_half_kicking_home
+                )
 
                 if onside:
                     print(f"\n  {kicking_team} attempts an ONSIDE KICK to start the 2nd half!")
@@ -3688,24 +3663,12 @@ def resume_game(
                     print(f"\n  {ot_msg}")
 
                     rules = game.get_overtime_rules()
-                    print(f"  Overtime period: {rules.period_length_minutes:.0f} minutes")
+                    period_length = rules.get_period_length_minutes(game.state.is_playoff)
+                    print(f"  Overtime period: {period_length:.0f} minutes")
 
-                    kicking_home = not game.state.ot_coin_toss_winner_is_home
-                    kicking_team = (
-                        home_chart.peripheral.short_name
-                        if kicking_home
-                        else away_chart.peripheral.short_name
+                    outcome = _run_kickoff_after_score(
+                        game, game.overtime_kicking_home(), human_is_home, cpu_ai
                     )
-                    print(f"\n  {kicking_team} kicks off to start overtime...")
-                    outcome = game.kickoff(kicking_home=kicking_home)
-
-                    if outcome.pending_penalty_decision and outcome.penalty_choice:
-                        is_human_offense = kicking_home != human_is_home
-                        outcome = handle_penalty_decision(
-                            game, outcome, is_human_offense, human_is_home
-                        )
-
-                    print(f"  {outcome.description}")
                     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                     print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
                     last_human_offense = None
@@ -3947,7 +3910,7 @@ def resume_game(
             )
 
             is_human_kicking = kicking_home == human_is_home
-            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai, kicking_home)
 
             if onside:
                 print(f"\n  {kicking_team} attempts an ONSIDE KICK!")
@@ -4418,7 +4381,7 @@ def run_interactive_game(
     )
     # Allow kickoff choice (regular or onside) - even on opening kickoff!
     is_human_kicking = first_half_kicking_home == human_is_home
-    onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+    onside = get_kickoff_choice(game, is_human_kicking, cpu_ai, first_half_kicking_home)
 
     if onside:
         print(f"\n  {kicking_team} attempts an ONSIDE KICK!")
@@ -4449,6 +4412,13 @@ def run_interactive_game(
     while not game.state.game_over:
         play_num += 1
 
+        pending_ot_outcome = _resolve_pending_overtime_decision(
+            game, human_is_home, cpu_ai
+        )
+        if pending_ot_outcome is not None:
+            last_quarter = game.state.quarter
+            continue
+
         # Check if quarter changed (game engine advances quarter automatically in _use_time)
         if game.state.quarter != last_quarter:
             # Quarter changed - handle transitions
@@ -4470,7 +4440,9 @@ def run_interactive_game(
                 )
                 # Allow kickoff choice at halftime too
                 is_human_kicking = second_half_kicking_home == human_is_home
-                onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+                onside = get_kickoff_choice(
+                    game, is_human_kicking, cpu_ai, second_half_kicking_home
+                )
 
                 if onside:
                     print(f"\n  {kicking_team} attempts an ONSIDE KICK to start the 2nd half!")
@@ -4520,29 +4492,21 @@ def run_interactive_game(
                     print(f"\n  {ot_msg}")
 
                     rules = game.get_overtime_rules()
-                    print(f"  Overtime period: {rules.period_length_minutes:.0f} minutes")
+                    period_length = rules.get_period_length_minutes(game.state.is_playoff)
+                    print(f"  Overtime period: {period_length:.0f} minutes")
+                    format_labels = {
+                        "sudden_death": "Sudden Death",
+                        "modified_sudden_death": "Modified Sudden Death",
+                        "both_possession": "Both Possession",
+                    }
                     print(
-                        f"  Format: {'Sudden Death' if rules.format.value == 'sudden_death' else 'Modified Sudden Death'}"
+                        f"  Format: {format_labels[rules.get_format(game.state.is_playoff).value]}"
                     )
 
                     # OT kickoff
-                    kicking_home = not game.state.ot_coin_toss_winner_is_home
-                    kicking_team = (
-                        home_chart.peripheral.short_name
-                        if kicking_home
-                        else away_chart.peripheral.short_name
+                    outcome = _run_kickoff_after_score(
+                        game, game.overtime_kicking_home(), human_is_home, cpu_ai
                     )
-                    print(f"\n  {kicking_team} kicks off to start overtime...")
-                    outcome = game.kickoff(kicking_home=kicking_home)
-
-                    # Handle kickoff penalty decision if applicable
-                    if outcome.pending_penalty_decision and outcome.penalty_choice:
-                        is_human_offense = kicking_home != human_is_home
-                        outcome = handle_penalty_decision(
-                            game, outcome, is_human_offense, human_is_home
-                        )
-
-                    print(f"  {outcome.description}")
                     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                     print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
                     last_human_offense = None
@@ -4835,7 +4799,7 @@ def run_interactive_game(
             )
 
             is_human_kicking = kicking_home == human_is_home
-            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai, kicking_home)
 
             if onside:
                 print(f"\n  {kicking_team} attempts an ONSIDE KICK!")

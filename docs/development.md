@@ -144,6 +144,17 @@ postseason games; selected 2024 validation requires 272 and thirteen. Regular-se
 allowed by source-year rules; tied playoff finals fail. Official NFL tiebreak qualification remains
 unverified. The old rotating calendar is an explicit additional regression only.
 
+## Code Review
+
+For nontrivial changes, request an independent review from a different model
+after local validation and before merging a pull request. See
+[Code Review](code-review.md) for the installed read-only profiles
+(`review-mistral`, `review-kimi` and `review-opus`), when to use each, a reusable
+review prompt, and triage rules. Independent LLM reviews supplement test-first
+changes, local checks, CI and owner review; they do not replace them. Review
+prompts and diffs must exclude private data, credentials and ignored local
+audits.
+
 ## Building Standalone Applications
 
 Use [.github/workflows/release.yml](../.github/workflows/release.yml) as the current build recipe,

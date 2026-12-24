@@ -115,6 +115,16 @@ play at home or away; your team always keeps the same play-log color. Entries
 written by 1.10.6 and later record the pre-play possession explicitly. Older
 saved games keep their recorded teams and colors unchanged, so an interception
 or lost fumble from an older save still shows the team that ran the play.
+Play-log entries follow the compact CLI hierarchy: the canonical defensive call
+(for example **Defense: Standard (A)**), the offensive call (**Offense runs:
+TE Short/Long**), the engine result narrative, and the compact resolution trace
+(for example `(O:34→"BLACK" | D:2→"-3" | black)`). The trace keeps total rolls,
+raw chart results, priority results and breakaway, punt, kickoff, interception,
+fumble and return segments without repeating component-level dice breakdowns.
+Scoring, turnovers, commentary, rule explanations and the updated field position
+remain visible, and the live result banner uses the same narrative and trace.
+Older saved entries without the structured labels fall back to a fixed play-key
+name map and retain their recorded description.
 
 ![Kickoff and Scoreboard](images/kickoff-and-scoreboard.png)
 
@@ -135,9 +145,11 @@ incompletions, out-of-bounds plays and penalties already stop the clock.
 The selection clears after the play is submitted, including when a penalty
 decision is pending. No-huddle, out-of-bounds and spike controls apply on offense.
 Hover over a modifier or the No Huddle button for its effect, cost, and shortcut.
-On fourth down, wait for the CPU's decision. An early formation click waits
-for that decision. If the CPU punts or attempts a field goal, use **EXECUTE PLAY**
-in its decision panel; if it goes for it, choose your defensive formation.
+On fourth down, wait for the opponent's decision. An early formation click waits
+for that decision. The go-for-it banner and decision panel identify the opponent
+team, including the season edition in mixed-season games. If the opponent punts
+or attempts a field goal, use **EXECUTE PLAY** in its decision panel; if it goes
+for it, choose your defensive formation.
 
 ![Defense Formation Selection](images/defense.png)
 
@@ -156,7 +168,9 @@ the first half over (after any outstanding try or penalty decision), and the tea
 kickoff kicks off the second half. If regulation ends tied, an **OVERTIME** announcement appears
 once any outstanding try or penalty decision is resolved. It states the governing rules for the game
 (the home team's season rules, even in a cross-season matchup): the period length, whether sudden
-death or modified sudden death applies, and whether a tied overtime period ends the game as a tie.
+death, modified sudden death, or both-possession rules apply, and whether a tied overtime period
+ends the game as a tie. In 2025+ overtime, a first-possession touchdown does not end the game;
+the Try, kickoff, and the opponent's possession follow.
 Call the overtime coin toss with **HEADS** or **TAILS**. If you win, choose **RECEIVE** or
 **KICK OFF**; if the CPU wins, it elects to receive and **CONTINUE** opens the kickoff. The toss and
 every overtime play are written to the play log, labelled `OT1`, `OT2`, and so on. A game saved at

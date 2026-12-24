@@ -85,9 +85,13 @@ def test_interception_restores_touchdown_team_and_credits_only_defensive_try(hom
         assert (score.points, score.quarter, score.time_remaining) == (2, 2, 20 / 60)
 
 
-@pytest.mark.parametrize("quarter,minutes,overtime", [(2, 2.1, False), (2, 0, False),
-                                                     (3, 15, False), (4, 0, False), (5, 0, True)])
-def test_try_preserves_period_warning_timeout_and_overtime_state(quarter: int, minutes: float, overtime: bool) -> None:
+@pytest.mark.parametrize("quarter,minutes,overtime,expected_game_over", [
+    (2, 2.1, False, False), (2, 0, False, False),
+    (3, 15, False, False), (4, 0, False, False), (5, 0, True, True),
+])
+def test_try_preserves_period_warning_timeout_and_overtime_state(
+    quarter: int, minutes: float, overtime: bool, expected_game_over: bool
+) -> None:
     game = pending_try()
     state = game.state
     state.quarter, state.time_remaining, state.is_overtime = quarter, minutes, overtime
@@ -99,7 +103,7 @@ def test_try_preserves_period_warning_timeout_and_overtime_state(quarter: int, m
         assert game.attempt_two_point(PlayType.LINE_PLUNGE)[0]
     assert ordinary_state(game) == before
     assert (state.home_score, state.away_score) == (8, 8)
-    assert not state.game_over
+    assert state.game_over is expected_game_over
     assert game.last_clock_trace.charged_seconds == 0
     assert state.scoring_plays[-1].quarter == 2
 

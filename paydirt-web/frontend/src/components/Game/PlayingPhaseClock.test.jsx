@@ -87,8 +87,8 @@ describe('Play log starting clock', () => {
       offenseTeam, defenseTeam, playerTeam: humanIsHome ? 'HOME' : 'AWAY',
     });
     expect(screen.getByText(`${offenseTeam} vs ${defenseTeam}`)).toBeVisible();
-    expect(screen.getByText('OFF: 5')).toHaveClass('text-green-400');
-    expect(screen.getByText('DEF: A')).toHaveClass('text-red-400');
+    expect(screen.getByText('Offense runs: Screen')).toHaveClass('text-green-400');
+    expect(screen.getByText('Defense: Standard (A)')).toHaveClass('text-red-400');
   });
 
   it.each([
@@ -122,7 +122,7 @@ describe('Play log starting clock', () => {
       offenseTeam, defenseTeam, playerTeam: humanIsHome ? 'HOME' : 'AWAY',
     });
     expect(screen.getByText(`${offenseTeam} vs ${defenseTeam}`)).toBeVisible();
-    expect(screen.getByText('OFF: 5')).toHaveClass('text-red-400');
-    expect(screen.getByText('DEF: A')).toHaveClass('text-green-400');
+    expect(screen.getByText('Offense runs: Screen')).toHaveClass('text-red-400');
+    expect(screen.getByText('Defense: Standard (A)')).toHaveClass('text-green-400');
   });
 });

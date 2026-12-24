@@ -4,7 +4,7 @@ from pathlib import Path
 
 from paydirt.chart_loader import load_team_chart
 from paydirt.game_engine import PaydirtGameEngine
-from paydirt.season_rules import OvertimeConfig
+from paydirt.season_rules import KickoffConfig, OvertimeConfig
 
 
 def make_sample_game(home_label: str = "HOME", away_label: str = "AWAY") -> PaydirtGameEngine:
@@ -20,6 +20,7 @@ def make_sample_game(home_label: str = "HOME", away_label: str = "AWAY") -> Payd
     away.peripheral.short_name = away_label
     engine = PaydirtGameEngine(home, away)
     engine.season_rules.two_point_conversion = False
+    engine.season_rules.kickoff = KickoffConfig()
     engine.season_rules.overtime = OvertimeConfig(
         enabled=True, format="sudden_death", period_length_minutes=15,
         max_periods_regular=1, max_periods_playoff=0,

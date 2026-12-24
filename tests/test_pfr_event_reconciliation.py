@@ -323,11 +323,23 @@ def test_root_generation_binds_applied_facts_and_evidence_bytes(
         "short_name": "FOX",
         "offense": {
             "rushing": {"attempts": 100, "yards": 400},
-            "passing": {"attempts": 100, "completions": 60, "yards": 700, "sacks": 1},
+            "passing": {
+                "attempts": 100,
+                "completions": 60,
+                "yards": 700,
+                "sacks": 1,
+                "sack_yards": 7,
+            },
         },
         "defense": {
             "rushing": {"attempts": 100, "yards": 400},
-            "passing": {"attempts": 100, "completions": 60, "yards": 700},
+            "passing": {
+                "attempts": 100,
+                "completions": 60,
+                "yards": 700,
+                "sacks": 1,
+                "sack_yards": 7,
+            },
         },
     }
     (stats_dir / "Foxes.json").write_text(json.dumps(stats))

@@ -42,6 +42,8 @@ def seasons_dir(tmp_path: Path) -> Path:
     (tmp_path / "2026").mkdir()
     shutil.copyfile(Path(__file__).parent.parent / "seasons/2026/2026.yaml",
                     tmp_path / "2026/2026.yaml")
+    (tmp_path / "2024").mkdir()
+    (tmp_path / "2024" / "2024.yaml").write_text(scaffold_season_rules(2024))
     return tmp_path
 
 
@@ -76,12 +78,80 @@ class TestLoadSeasonRules:
         assert rules.overtime.format == "sudden_death"
 
     def test_load_2026_rules(self, seasons_dir):
-        """2026 season: 2-point conversion, modified sudden death OT."""
+        """2026 season: 2-point conversion and both-possession OT."""
         rules = load_season_rules(seasons_dir / "2026")
         assert rules.season == 2026
         assert rules.two_point_conversion is True
-        assert rules.overtime.format == "modified_sudden_death"
+        assert rules.overtime.format == "both_possession"
         assert rules.overtime.period_length_minutes == 10
+
+    def test_load_both_possession_overtime_fields(self, temp_season_dir):
+        """Both-possession format and playoff overrides load from YAML."""
+        year = int(temp_season_dir.name)
+        yaml_path = temp_season_dir / f"{year}.yaml"
+        yaml_path.write_text(
+            f"season: {year}\n"
+            "two_point_conversion: true\n"
+            "overtime:\n"
+            "  enabled: true\n"
+            "  format: both_possession\n"
+            "  format_playoff: both_possession\n"
+            "  period_length_minutes: 10\n"
+            "  period_length_minutes_playoff: 15\n"
+            "  max_periods_regular: 1\n"
+            "  max_periods_playoff: 0\n"
+            "  can_end_in_tie_regular: true\n"
+            "  can_end_in_tie_playoff: false\n"
+            "  coin_toss_winner_receives: true\n"
+        )
+
+        rules = load_season_rules(temp_season_dir)
+        ot_rules = season_rules_to_overtime_rules(rules)
+
+        assert rules.overtime.format == "both_possession"
+        assert rules.overtime.format_playoff == "both_possession"
+        assert rules.overtime.period_length_minutes_playoff == 15
+        assert ot_rules.format == OvertimeFormat.BOTH_POSSESSION
+        assert ot_rules.get_format(is_playoff=True) == OvertimeFormat.BOTH_POSSESSION
+        assert ot_rules.get_period_length_minutes(is_playoff=True) == 15
+
+    @pytest.mark.parametrize(
+        ("year", "format_name", "period_length", "playoff_format", "timeouts_regular"),
+        [
+            (2018, "modified_sudden_death", 10, "modified_sudden_death", 3),
+            (2024, "modified_sudden_death", 10, "both_possession", 3),
+            (2025, "both_possession", 10, "both_possession", 2),
+        ],
+    )
+    def test_legacy_yaml_infers_missing_overtime_defaults(
+        self, tmp_path, year, format_name, period_length, playoff_format, timeouts_regular,
+    ):
+        """Existing YAML files gain era defaults when newer OT fields are omitted."""
+        season_dir = tmp_path / str(year)
+        season_dir.mkdir()
+        (season_dir / f"{year}.yaml").write_text(
+            f"season: {year}\n"
+            "two_point_conversion: true\n"
+            "overtime:\n"
+            "  enabled: true\n"
+            f"  format: {format_name}\n"
+            f"  period_length_minutes: {period_length}\n"
+            "  max_periods_regular: 1\n"
+            "  max_periods_playoff: 0\n"
+            "  can_end_in_tie_regular: true\n"
+            "  can_end_in_tie_playoff: false\n"
+            "  coin_toss_winner_receives: true\n"
+        )
+
+        rules = load_season_rules(season_dir)
+        ot_rules = season_rules_to_overtime_rules(rules)
+
+        assert rules.overtime.format_playoff == playoff_format
+        assert rules.overtime.period_length_minutes_playoff == 15
+        assert rules.overtime.timeouts_regular == timeouts_regular
+        assert rules.overtime.timeouts_playoff == 3
+        assert ot_rules.get_format(is_playoff=True).value == playoff_format
+        assert ot_rules.get_period_length_minutes(is_playoff=True) == 15
 
     def test_load_generated_variant_uses_base_year_rules(self, tmp_path):
         """A generated chart set may use a suffixed directory such as 2000-gen."""
@@ -167,11 +237,20 @@ class TestSeasonRulesToOvertimeRules:
         assert ot_rules.can_end_in_tie_regular is True
 
     def test_modified_sudden_death_conversion(self, seasons_dir):
-        """Modern season should convert to MODIFIED_SUDDEN_DEATH format."""
-        rules = load_season_rules(seasons_dir / "2026")
+        """2024 regular season keeps modified sudden death and a 15-minute playoff."""
+        rules = load_season_rules(seasons_dir / "2024")
         ot_rules = season_rules_to_overtime_rules(rules)
         assert ot_rules.format == OvertimeFormat.MODIFIED_SUDDEN_DEATH
         assert ot_rules.period_length_minutes == 10
+        assert ot_rules.get_format(is_playoff=True) == OvertimeFormat.BOTH_POSSESSION
+        assert ot_rules.get_period_length_minutes(is_playoff=True) == 15
+
+    def test_2026_conversion_uses_both_possession(self, seasons_dir):
+        """2025+ seasons convert to both-possession overtime."""
+        rules = load_season_rules(seasons_dir / "2026")
+        ot_rules = season_rules_to_overtime_rules(rules)
+        assert ot_rules.format == OvertimeFormat.BOTH_POSSESSION
+        assert ot_rules.get_period_length_minutes(is_playoff=True) == 15
 
 
 class TestScaffoldSeasonRules:
@@ -199,6 +278,13 @@ class TestScaffoldSeasonRules:
         """Post-2017 seasons should use 10-minute overtime."""
         yaml_str = scaffold_season_rules(2026)
         assert "period_length_minutes: 10" in yaml_str
+
+    def test_post_2025_both_possession_overtime(self):
+        """2025+ scaffolding grants both teams a possession in overtime."""
+        yaml_str = scaffold_season_rules(2025)
+        assert "format: both_possession" in yaml_str
+        assert "format_playoff: both_possession" in yaml_str
+        assert "period_length_minutes_playoff: 15" in yaml_str
 
     def test_scaffold_creates_valid_yaml(self, temp_season_dir):
         """Scaffolded YAML should be loadable."""

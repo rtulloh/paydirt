@@ -82,4 +82,71 @@ describe('PlayingPhase rule explanations', () => {
     expect(controls).toContainElement(screen.getByRole('button', { name: 'Show latest play' }));
   });
 
+  it('renders API narration in the result banner and persistent play log', async () => {
+    const description = 'Add: 7 + -3 = 4 [Off: B1+W1+W0=11, Def: R1+G1=2]';
+    const commentary = 'Walter Payton powers through for a gain of 4.';
+    const result = { description, commentary, yards: 4 };
+    const historyEntry = {
+      quarter: 1, timeRemaining: 540, down: 1, yardsToGo: 10,
+      offenseTeam: 'BAL', defenseTeam: 'CIN', homeTeamAbbrev: 'BAL', awayTeamAbbrev: 'CIN',
+      playerTeam: 'BAL', offensePlay: '6', defensePlay: 'A', description, commentary,
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => url.endsWith('/cpu-play') ? { cpu_play: 'A' } : {
+        result,
+        game_state: {
+          home_team: { short_name: 'BAL' }, away_team: { short_name: 'CIN' },
+          home_score: 0, away_score: 0, quarter: 1, time_remaining: 540,
+          possession: 'home', player_offense: true, human_is_home: true,
+          down: 1, yards_to_go: 10, ball_position: 44,
+          home_timeouts: 3, away_timeouts: 3, game_over: false,
+          play_history: [historyEntry],
+        },
+      },
+    })));
+
+    render(<PlayingPhase />);
+    fireEvent.click(screen.getByRole('button', { name: 'QB Sneak' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+
+    expect(screen.getAllByText(commentary)).toHaveLength(2);
+    expect(screen.getAllByText(description)).toHaveLength(2);
+    expect(useGameStore.getState().playLog[0].commentary).toBe(commentary);
+  });
+
+  it('keeps the live banner and play log aligned on narrative and compact trace', async () => {
+    const description = 'Incomplete pass [Off: B3+W1+W0=34, Def: R2+G0=2]';
+    const narrative = 'Incomplete pass';
+    const trace = '(O:34→"BLACK" | D:2→"-3" | black)';
+    const commentary = 'The throw is off target. Incomplete.';
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => url.endsWith('/cpu-play') ? { cpu_play: 'E' } : {
+        offense_call: 'TE Short/Long',
+        defense_call: 'Long Pass (E)',
+        result: { description, narrative, trace, commentary, yards: 0 },
+        game_state: {
+          home_team: { short_name: 'BAL' }, away_team: { short_name: 'CIN' },
+          home_score: 0, away_score: 0, quarter: 1, time_remaining: 540,
+          possession: 'home', player_offense: true, human_is_home: true,
+          down: 2, yards_to_go: 10, ball_position: 40,
+          home_timeouts: 3, away_timeouts: 3, game_over: false,
+        },
+      },
+    })));
+
+    render(<PlayingPhase />);
+    fireEvent.click(screen.getByRole('button', { name: 'QB Sneak' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+
+    expect(screen.getAllByText(narrative)).toHaveLength(2);
+    expect(screen.getAllByText(trace)).toHaveLength(2);
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+    expect(screen.getByText('Defense: Long Pass (E)')).toBeInTheDocument();
+    expect(screen.getByText('Offense runs: TE Short/Long')).toBeInTheDocument();
+    expect(useGameStore.getState().playLog[0]).toMatchObject({
+      offenseCall: 'TE Short/Long', defenseCall: 'Long Pass (E)', narrative, trace,
+    });
+  });
 });

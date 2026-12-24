@@ -302,6 +302,17 @@ def run_auto_game(
     while not game.state.game_over:
         state = game.state
 
+        if game.overtime_decision_pending():
+            description = game.resolve_pending_overtime_decision()
+            print(f"\n  {description}")
+            quarter_before = state.quarter
+            kicking_home = game.overtime_kicking_home()
+            outcome = game.kickoff(kicking_home=kicking_home)
+            _complete_auto_outcome(
+                game, outcome, not kicking_home, quarter_before, home_ai, away_ai
+            )
+            continue
+
         # The engine consumes untimed downs when the play starts, and may award
         # a replacement down after another accepted defensive penalty.
         if state.time_remaining <= 0 and game.has_untimed_down():
@@ -312,7 +323,7 @@ def run_auto_game(
             print(f"\n  {game.start_overtime()}")
             last_quarter = state.quarter
             quarter_before = state.quarter
-            kicking_home = not state.ot_coin_toss_winner_is_home
+            kicking_home = game.overtime_kicking_home()
             outcome = game.kickoff(kicking_home=kicking_home)
             _complete_auto_outcome(game, outcome, not kicking_home, quarter_before, home_ai, away_ai)
             continue

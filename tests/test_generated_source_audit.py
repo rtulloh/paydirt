@@ -8,11 +8,48 @@ import importlib.util
 import json
 import shutil
 from contextlib import nullcontext
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
 from paydirt.chart_audit import audit_season
+
+_FIXTURE_OFFENSE = {
+    "Ironclads": {
+        "rushing": {"attempts": 50, "yards": 200},
+        "passing": {
+            "attempts": 100,
+            "completions": 60,
+            "yards": 700,
+            "interceptions": 2,
+            "sacks": 0,
+            "sack_yards": 0,
+        },
+    },
+    "Thunderhawks": {
+        "rushing": {"attempts": 55, "yards": 230},
+        "passing": {
+            "attempts": 110,
+            "completions": 66,
+            "yards": 770,
+            "interceptions": 1,
+            "sacks": 0,
+            "sack_yards": 0,
+        },
+    },
+}
+
+
+def _fixture_stats(name: str) -> dict:
+    other = "Thunderhawks" if name == "Ironclads" else "Ironclads"
+    return {
+        "season": 2026,
+        "team_name": name,
+        "offense": deepcopy(_FIXTURE_OFFENSE[name]),
+        "defense": deepcopy(_FIXTURE_OFFENSE[other]),
+        "special_teams": {"field_goal": {"attempts": 2, "made": 1}},
+    }
 
 
 @pytest.fixture
@@ -24,33 +61,7 @@ def generated_source(tmp_path: Path) -> tuple[Path, Path]:
     stats.mkdir()
     names = ("Ironclads", "Thunderhawks")
     for name in names:
-        (stats / f"{name}.json").write_text(
-            json.dumps(
-                {
-                    "season": 2026,
-                    "team_name": name,
-                    "offense": {
-                        "passing": {
-                            "attempts": 100,
-                            "completions": 60,
-                            "yards": 700,
-                            "interceptions": 2,
-                            "sacks": 0,
-                        },
-                        "rushing": {"attempts": 50, "yards": 200},
-                    },
-                    "defense": {
-                        "passing": {
-                            "attempts": 100,
-                            "completions": 60,
-                            "yards": 700,
-                            "interceptions": 2,
-                        }
-                    },
-                    "special_teams": {"field_goal": {"attempts": 2, "made": 1}},
-                }
-            )
-        )
+        (stats / f"{name}.json").write_text(json.dumps(_fixture_stats(name)))
     profile = {
         "pass_completion_adjustment": 0.0,
         "pass_interception_adjustment": 0.0,
@@ -78,7 +89,11 @@ def generated_source(tmp_path: Path) -> tuple[Path, Path]:
                 "opponent_adjusted_outcomes": 5,
                 "fallback_columns": 1,
                 "field_goal_attempts": 2,
-                "source_event_counts": {"interceptions": 2, "sacks": 0, "field_goal_attempts": 2},
+                "source_event_counts": {
+                    "interceptions": _fixture_stats(name)["offense"]["passing"]["interceptions"],
+                    "sacks": _fixture_stats(name)["offense"]["passing"]["sacks"],
+                    "field_goal_attempts": 2,
+                },
                 "fumbles": 1,
             }
             for name in names
@@ -218,6 +233,57 @@ def test_invalid_normalized_stats_fail(generated_source: tuple[Path, Path], muta
     assert any("Ironclads" in error for error in report["errors"])
 
 
+def test_normalized_defense_cannot_duplicate_own_offense(generated_source: tuple[Path, Path]) -> None:
+    season, stats = generated_source
+    path = stats / "Ironclads.json"
+    data = json.loads(path.read_text())
+    data["defense"] = deepcopy(data["offense"])
+    data["defense"]["passing"]["sacks"] = 1
+    data["defense"]["passing"]["sack_yards"] = 4
+    path.write_text(json.dumps(data))
+    report = _audit(season, stats_dir=stats)
+    assert not report["passed"]
+    assert any(
+        "Ironclads" in error and "duplicates own offense" in error
+        for error in report["errors"]
+    )
+
+
+@pytest.mark.parametrize(
+    "unit,field,label",
+    [
+        ("rushing", "yards", "rushing yards"),
+        ("passing", "sacks", "sacks"),
+    ],
+)
+def test_normalized_league_totals_must_reconcile(
+    generated_source: tuple[Path, Path], unit: str, field: str, label: str
+) -> None:
+    season, stats = generated_source
+    path = stats / "Thunderhawks.json"
+    data = json.loads(path.read_text())
+    data["defense"][unit][field] += 1
+    path.write_text(json.dumps(data))
+    report = _audit(season, stats_dir=stats)
+    assert not report["passed"]
+    assert any(
+        "league" in error and label in error and "offense" in error and "defense" in error
+        for error in report["errors"]
+    )
+
+
+def test_normalized_inventory_must_have_no_extra_files(
+    generated_source: tuple[Path, Path],
+) -> None:
+    season, stats = generated_source
+    extra = _fixture_stats("Ironclads")
+    extra["team_name"] = "Extra"
+    (stats / "Extra.json").write_text(json.dumps(extra))
+    report = _audit(season, stats_dir=stats)
+    assert not report["passed"]
+    assert any("unexpected file Extra.json" in error for error in report["errors"])
+
+
 def test_recorded_source_hash_mismatch_fails(generated_source: tuple[Path, Path]) -> None:
     season, stats = generated_source
     _change_manifest(
@@ -255,26 +321,42 @@ def test_structurally_invalid_chart_fails(generated_source: tuple[Path, Path]) -
     assert not _audit(season)["passed"]
 
 
+def _contract_counts(name: str) -> dict:
+    data = _fixture_stats(name)
+    passing = data["offense"]["passing"]
+    rushing = data["offense"]["rushing"]
+    field_goal = data["special_teams"]["field_goal"]
+    return {
+        "pass_attempts": passing["attempts"],
+        "completions": passing["completions"],
+        "interceptions": passing["interceptions"],
+        "sacks": passing["sacks"],
+        "passing_yards": passing["yards"],
+        "rushing_attempts": rushing["attempts"],
+        "rushing_yards": rushing["yards"],
+        "field_goal_attempts": field_goal["attempts"],
+        "field_goals_made": field_goal["made"],
+    }
+
+
+def _contract_rates(counts: dict) -> dict:
+    return {
+        "completion_rate": counts["completions"] / counts["pass_attempts"],
+        "interception_rate": counts["interceptions"] / counts["pass_attempts"],
+        "sack_rate": counts["sacks"] / (counts["pass_attempts"] + counts["sacks"]),
+        "yards_per_pass_attempt": counts["passing_yards"] / counts["pass_attempts"],
+        "rushing_yards_per_attempt": counts["rushing_yards"] / counts["rushing_attempts"],
+    }
+
+
 def _contract(season: Path) -> dict:
     manifest = json.loads((season / "generation-manifest.json").read_text())
-    counts = {
-        "pass_attempts": 100,
-        "completions": 60,
-        "interceptions": 2,
-        "sacks": 0,
-        "passing_yards": 700,
-        "rushing_attempts": 50,
-        "rushing_yards": 200,
-        "field_goal_attempts": 2,
-        "field_goals_made": 1,
+    team_counts = {name: _contract_counts(name) for name in manifest["teams"]}
+    league_counts = {
+        key: sum(counts[key] for counts in team_counts.values())
+        for key in next(iter(team_counts.values()))
     }
-    rates = {
-        "completion_rate": 0.6,
-        "interception_rate": 0.02,
-        "sack_rate": 0.0,
-        "yards_per_pass_attempt": 7.0,
-        "rushing_yards_per_attempt": 4.0,
-    }
+    league_rates = _contract_rates(league_counts)
     return {
         "schema_version": 1,
         "season": 2026,
@@ -284,14 +366,14 @@ def _contract(season: Path) -> dict:
         "input_hashes": dict(manifest["input_hashes"]),
         "schedule": [{"away": "Ironclads", "home": "Thunderhawks"}],
         "teams": {
-            name: {"games": 1, "counts": dict(counts), "rates": dict(rates)}
+            name: {"games": 1, "counts": dict(team_counts[name]), "rates": _contract_rates(team_counts[name])}
             for name in manifest["teams"]
         },
         "league": {
-            "counts": {key: value * 2 for key, value in counts.items()},
-            "rates": dict(rates),
+            "counts": league_counts,
+            "rates": league_rates,
         },
-        "targets": {key: {"value": value, "tolerance": 0.1} for key, value in rates.items()},
+        "targets": {key: {"value": value, "tolerance": 0.1} for key, value in league_rates.items()},
         "chart_hashes": {
             str(path.relative_to(season)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in season.glob("*/*.csv")

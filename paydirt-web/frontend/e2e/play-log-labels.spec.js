@@ -47,10 +47,13 @@ for (const playerOffense of [true, false]) {
         offenseTeam, defenseTeam, playerTeam: humanTeam, possession,
         possessionSemantics: 'preplay',
       })
+      expect(log[0].offenseCall).toBeTruthy()
+      expect(log[0].defenseCall).toBeTruthy()
+      expect(log[0].narrative).toBeTruthy()
       await expect(page.getByText(`${offenseTeam} vs ${defenseTeam}`, { exact: true })).toBeVisible()
-      await expect(page.getByText(`OFF: ${log[0].offensePlay}`, { exact: true }))
+      await expect(page.getByText(`Offense runs: ${log[0].offenseCall}`, { exact: true }))
         .toHaveClass(playerOffense ? 'text-green-400' : 'text-red-400')
-      await expect(page.getByText(`DEF: ${log[0].defensePlay}`, { exact: true }))
+      await expect(page.getByText(`Defense: ${log[0].defenseCall}`, { exact: true }))
         .toHaveClass(playerOffense ? 'text-red-400' : 'text-green-400')
       expect(await page.evaluate(() => localStorage.getItem('paydirt_save'))).toBe(JSON.stringify(legacySave))
     } finally {

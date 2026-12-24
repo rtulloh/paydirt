@@ -30,6 +30,25 @@ const GREEN_DIE = [0, 0, 0, 0, 1, 2];
 const DICE_ROLL_DURATION_MS = 900;
 const randomFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+function fourthDownOpponentLabel(homeTeam, awayTeam, humanIsHome) {
+  if (humanIsHome !== true && humanIsHome !== false) return null;
+  const opponent = humanIsHome ? awayTeam : homeTeam;
+  if (!opponent) return null;
+  const name = typeof opponent.name === 'string' ? opponent.name.trim() : '';
+  const shortName = typeof opponent.short_name === 'string' ? opponent.short_name.trim() : '';
+  const id = typeof opponent.id === 'string' ? opponent.id.trim() : '';
+  const teamName = name || shortName || id;
+  if (!teamName) return null;
+  const homeSeason = homeTeam?.season != null ? String(homeTeam.season).trim() : '';
+  const awaySeason = awayTeam?.season != null ? String(awayTeam.season).trim() : '';
+  const opponentSeason = opponent.season != null ? String(opponent.season).trim() : '';
+  const mixedSeason = homeSeason && awaySeason && homeSeason !== awaySeason;
+  if (mixedSeason && name && opponentSeason) {
+    return `${opponentSeason} ${name}`;
+  }
+  return teamName;
+}
+
 const PlayingPhase = () => {
   const store = useGameStore();
   const {
@@ -76,8 +95,13 @@ const PlayingPhase = () => {
     showPenaltyChoice,
     pendingPenaltyData,
     isKickoff,
+    kickoffOnsideEligible,
+    kickoffOnsideReason,
     halftimePending,
     overtimePending,
+    otCoinTossPending,
+    otDecisionType,
+    otChoiceTeam,
     otRules,
     setIsKickoff,
     pendingPat,
@@ -121,6 +145,7 @@ const PlayingPhase = () => {
   const [showOvertime, setShowOvertime] = useState(false);
   // The overtime coin toss lives on the announcement card until possession is set.
   const [otToss, setOtToss] = useState(null);
+  const otCardDismissedRef = useRef(false);
   const [coachPanelOpen, setCoachPanelOpen] = useState(false);
   const [acknowledgedBriefingId, setAcknowledgedBriefingId] = useState(null);
   const [showScouting, setShowScouting] = useState(false);
@@ -128,11 +153,11 @@ const PlayingPhase = () => {
   const coachBusyRef = useRef(false);
   const halftimeShownRef = useRef(false);
   const halftimeAcknowledgedRef = useRef(false);
-  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || showOvertime || isKickoff;
+  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || otCoinTossPending || showOvertime || isKickoff;
   const briefingId = coachBriefing?.briefing_id ?? null;
   const coachingOn = coachAvailable === true && coachAssist !== 'off';
   const coachBlocked = gameOver || isKickoff || pendingPat || halftimePending || showHalftime
-    || overtimePending || showOvertime || localShowPatChoice || localShowPenaltyChoice
+    || overtimePending || otCoinTossPending || showOvertime || localShowPatChoice || localShowPenaltyChoice
     || localShowEndZoneChoice || showCpuDecision || pendingCpuFourthDown;
   const briefingAvailable = Boolean(coachingOn && coachBriefing && !coachBlocked);
   const briefingFresh = briefingId != null && briefingId !== acknowledgedBriefingId;
@@ -141,7 +166,8 @@ const PlayingPhase = () => {
   // A click callback may predate the render that displays the halftime overlay.
   const blocksNormalPlay = () => {
     const current = useGameStore.getState();
-    return normalPlayBlocked || current.halftimePending || current.overtimePending || current.isKickoff;
+    return normalPlayBlocked || current.halftimePending || current.overtimePending
+      || current.otCoinTossPending || current.isKickoff;
   };
   const cpuPatInFlightRef = useRef(false);
   const [saveRecovery, setSaveRecovery] = useState(0);
@@ -194,21 +220,27 @@ const PlayingPhase = () => {
     }
   }, [halftimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice, localExecuting]);
   // Overtime is announced once the engine opens it and stays up through the
-  // coin toss; only CONTINUE or a won-toss choice closes it.
+  // toss, later-period choice, and result until the player continues or chooses.
+  const overtimeDecisionPending = overtimePending || otCoinTossPending;
   useEffect(() => {
-    if (!overtimePending) {
+    if (!overtimeDecisionPending && !otToss) {
+      otCardDismissedRef.current = false;
       setShowOvertime(false);
       setOtToss(null);
       return;
     }
-    if (!pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice) {
+    if (!otCardDismissedRef.current && !pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice) {
       setShowOvertime(true);
     }
-  }, [overtimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice]);
+  }, [overtimeDecisionPending, otToss, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice]);
+
+  useEffect(() => {
+    otCardDismissedRef.current = false;
+    setOtToss(null);
+  }, [otPeriod]);
 
   const resolveOvertimeToss = async (body) => {
     if (!gameId || localExecuting) return;
-    const isChoice = body.choice != null;
     setLocalExecuting(true);
     setActionError(null);
     try {
@@ -219,24 +251,31 @@ const PlayingPhase = () => {
       });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
-      // The choice response omits the toss fields; keep the visible result.
-      setOtToss(prev => ({
-        coinResult: data.coin_result ?? prev?.coinResult ?? null,
-        playerWonToss: data.player_won_toss ?? prev?.playerWonToss ?? false,
-        choiceRequired: data.choice_required,
-      }));
       updateGameState(data.game_state);
       if (data.choice_required) {
         // Stay on the card for the winner's receive/kick choice.
+        otCardDismissedRef.current = false;
+        setOtToss({
+          coinResult: data.coin_result ?? null,
+          playerWonToss: data.player_won_toss === true,
+          choiceRequired: true,
+        });
         return;
       }
-      if (isChoice || data.player_won_toss) {
-        // The winner chose, or the player won and the card is closing on the
-        // response; possession is set and the kickoff is armed.
-        setShowOvertime(false);
+      if (data.coin_result) {
+        // A lost toss keeps its result visible until CONTINUE opens the kickoff.
+        otCardDismissedRef.current = false;
+        setOtToss({
+          coinResult: data.coin_result,
+          playerWonToss: data.player_won_toss === true,
+          choiceRequired: false,
+        });
+        return;
       }
-      // A lost toss keeps the card up so the player sees the result and
-      // CONTINUE opens the kickoff.
+      // A later-period choice has no coin result; close on the resolved state.
+      otCardDismissedRef.current = true;
+      setOtToss(null);
+      setShowOvertime(false);
     } catch (err) {
       setActionError(err.message || 'The overtime coin toss failed. Please try again.');
     } finally {
@@ -252,6 +291,17 @@ const PlayingPhase = () => {
 
   const handleOvertimeChoice = (choice) => {
     void resolveOvertimeToss({ choice });
+  };
+
+  const handleOvertimeContinue = () => {
+    const humanSide = humanIsHome ? 'home' : 'away';
+    if (!otToss && otDecisionType === 'choice' && otChoiceTeam && otChoiceTeam !== humanSide) {
+      void resolveOvertimeToss({});
+      return;
+    }
+    otCardDismissedRef.current = true;
+    setOtToss(null);
+    setShowOvertime(false);
   };
   // Sync pendingPat from store to local state to show PAT panel
   // Only show if player scored (CPU auto-handles their own PAT)
@@ -289,7 +339,7 @@ const PlayingPhase = () => {
   useEffect(() => {
     // FLOW-026: the engine waits for the end-zone return choice and would reject
     // a new snap, so no coaching query or kick panel may start while it is open.
-    if (localShowEndZoneChoice || localShowPenaltyChoice || sessionPersistence.getFailure()) return;
+    if (localShowEndZoneChoice || localShowPenaltyChoice || overtimeDecisionPending || showOvertime || sessionPersistence.getFailure()) return;
     if (!gameId || localExecuting || isKickoff || gameOver || pendingPat || halftimePending || showHalftime) return;
     if (playerOffense) return;  // Player is on offense, no special handling needed
     if (down !== 4) return;  // Not 4th down
@@ -334,7 +384,8 @@ const PlayingPhase = () => {
   }, [gameId, localExecuting, isKickoff, gameOver, pendingPat, halftimePending, showHalftime,
       localShowEndZoneChoice, localShowPenaltyChoice, playerOffense, down, quarter, timeRemaining, ballPosition, yardsToGo,
       homeScore, awayScore, homeTimeouts, awayTimeouts, cpuGoingForIt, cpuDecisionRetry,
-      pendingCpuFourthDown, clearPendingCpuFourthDown, setPendingCpuFourthDown, saveRecovery]);
+      pendingCpuFourthDown, overtimeDecisionPending, showOvertime,
+      clearPendingCpuFourthDown, setPendingCpuFourthDown, saveRecovery]);
 
   // Clear cpuGoingForIt when down changes away from 4th, possession changes, kickoff, halftime, or game over
   useEffect(() => {
@@ -345,11 +396,12 @@ const PlayingPhase = () => {
 
   // Clear CPU fourth down states during kickoff/halftime/game over
   useEffect(() => {
-    if (isKickoff || showHalftime || gameOver) {
+    if (isKickoff || showHalftime || gameOver || overtimeDecisionPending || showOvertime) {
       clearCpuFourthDownDecision();
       clearPendingCpuFourthDown();
     }
-  }, [isKickoff, showHalftime, gameOver, clearCpuFourthDownDecision, clearPendingCpuFourthDown]);
+  }, [isKickoff, showHalftime, gameOver, overtimeDecisionPending, showOvertime,
+      clearCpuFourthDownDecision, clearPendingCpuFourthDown]);
 
   // Flash scoreboard when home team scores
   useEffect(() => {
@@ -379,7 +431,7 @@ const PlayingPhase = () => {
     prevScoresRef.current = { homeScore, awayScore };
   }, [homeScore, awayScore]);
 
-  const handleKickoff = async () => {
+  const handleKickoff = async (onside = false) => {
     if (!gameId || localExecuting || localShowEndZoneChoice || localShowPenaltyChoice ||
         showHalftime || (halftimePending && !halftimeAcknowledgedRef.current)) return;
     setLocalExecuting(true);
@@ -421,7 +473,7 @@ const PlayingPhase = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           game_id: gameId,
-          kickoff_spot: 35,
+          onside,
         })
       });
       
@@ -461,7 +513,7 @@ const PlayingPhase = () => {
         // Log the kickoff
         // Uses shared deriveKickoffTeams — if this function is removed, tests will fail
         const { kickingTeam, receivingTeam } = deriveKickoffTeams(
-          data.game_state.possession, homeTeam, awayTeam
+          data.game_state.possession, homeTeam, awayTeam, possession
         );
         const logTeams = derivePlayLogTeams({
           possession: data.game_state.possession,
@@ -475,9 +527,9 @@ const PlayingPhase = () => {
           timeRemaining: data.game_state.time_remaining,
           down: 1,
           yardsToGo: 10,
-          ballPosition: 35,
-          lineOfScrimmage: 35,
-          fieldPosition: '35 yard line', // Kickoff spot
+          ballPosition,
+          lineOfScrimmage: ballPosition,
+          fieldPosition,
           offenseTeam: kickingTeam,
           defenseTeam: receivingTeam,
           homeTeamAbbrev: logTeams.homeTeamAbbrev,
@@ -486,6 +538,8 @@ const PlayingPhase = () => {
           humanIsHome: data.game_state.human_is_home ?? humanIsHome,
           offensePlay: 'KO',
           defensePlay: 'KR',
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           offenseDice: offDice ? {
             black: offDice.black,
             white1: offDice.white1,
@@ -498,6 +552,8 @@ const PlayingPhase = () => {
             total: defDice.total
           } : null,
           description: data.result.description,
+          narrative: data.result.narrative,
+          trace: data.result.trace,
           yards: data.result.yards || 0,
           newPosition: data.game_state.ball_position,
           newFieldPosition: data.game_state.field_position,
@@ -645,7 +701,11 @@ const PlayingPhase = () => {
           humanIsHome,
           offensePlay: 'XP',
           defensePlay: '-',
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           description: data.description,
+          narrative: data.narrative,
+          trace: data.trace,
           headline: data.success ? 'Extra Point GOOD' : 'Extra Point NO GOOD',
           yards: 0,
           scoreChange: data.success ? `SCORE! ${data.new_score_home}-${data.new_score_away}` : null,
@@ -887,9 +947,14 @@ const PlayingPhase = () => {
           playerTeam: logTeams.playerTeam,
           offensePlay: playerOffense ? play : cpuPlayValue,
           defensePlay: playerOffense ? cpuPlayValue : play,
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           offenseDice,
           defenseDice,
           description: data.result.description,
+          narrative: data.result.narrative,
+          trace: data.result.trace,
+          commentary: data.result.commentary,
           ruleExplanation: data.result.rule_explanation,
           headline: data.result.headline,
           yards: data.result.yards || 0,
@@ -1061,6 +1126,7 @@ const PlayingPhase = () => {
         const data = await res.json();
         setLocalShowPenaltyChoice(false);
         setLocalPendingPenaltyData(null);
+        setLocalLastResult(data.result);
         updateGameState(data.game_state);
 
         if (data.result?.pending_end_zone_interception_return_decision) {
@@ -1101,9 +1167,15 @@ const PlayingPhase = () => {
           humanIsHome,
           possession: logTeams.possession,
           possessionSemantics: logTeams.possessionSemantics,
-          offensePlay: 'PENALTY',
-          defensePlay: 'CPU',
+          offensePlay: data.offense_play || 'PENALTY',
+          defensePlay: data.defense_play || 'CPU',
+          offenseCall: data.offense_call,
+          defenseCall: data.defense_call,
           description: data.result.description || 'Penalty decision',
+          narrative: data.result.narrative,
+          trace: data.result.trace,
+          commentary: data.result.commentary,
+          ruleExplanation: data.result.rule_explanation,
           yards: data.result.yards || 0,
           newPosition: data.game_state.ball_position,
         });
@@ -1170,9 +1242,13 @@ const PlayingPhase = () => {
         homeTeamAbbrev: logTeams.homeTeamAbbrev,
         awayTeamAbbrev: logTeams.awayTeamAbbrev,
         playerTeam: logTeams.playerTeam,
-        offensePlay: 'INT',
-        defensePlay: 'RET',
+        offensePlay: data.offense_play || 'INT',
+        defensePlay: data.defense_play || 'RET',
+        offenseCall: data.offense_call,
+        defenseCall: data.defense_call,
         description: data.result.description,
+        narrative: data.result.narrative,
+        trace: data.result.trace,
         ruleExplanation: data.result.rule_explanation,
         yards: data.result.yards || 0,
         newPosition: data.game_state.ball_position,
@@ -1234,7 +1310,6 @@ const PlayingPhase = () => {
       setLocalExecuting(false);
     }
   };
-
   const changeCoachAssist = async (mode) => {
     if (!gameId || coachBusyRef.current) return;
     if (mode !== 'off' && !coachAvailable) return;
@@ -1258,6 +1333,8 @@ const PlayingPhase = () => {
       setCoachBusy(false);
     }
   };
+
+  const fourthDownOpponent = fourthDownOpponentLabel(homeTeam, awayTeam, humanIsHome);
   return (
     <div className="flex flex-col h-screen overflow-y-auto bg-gray-900">
       {(homeTeam?.season || awayTeam?.season) && <div className="text-gray-300 text-xs px-4 pt-2" role="note">
@@ -1359,10 +1436,13 @@ const PlayingPhase = () => {
             humanIsHome={humanIsHome}
             rules={otRules}
             rulesSeason={store.rulesSeason || store.currentSeason}
+            period={otPeriod}
+            decisionType={otDecisionType}
+            choiceTeam={otChoiceTeam}
             toss={otToss}
             onCall={handleOvertimeCall}
             onChoice={handleOvertimeChoice}
-            onContinue={() => setShowOvertime(false)}
+            onContinue={handleOvertimeContinue}
           />
         )}
 
@@ -1377,11 +1457,22 @@ const PlayingPhase = () => {
               }
             </div>
             <button
-              onClick={handleKickoff}
+              onClick={() => handleKickoff(false)}
               className="px-10 py-4 bg-white text-blue-700 rounded-lg font-bold text-xl hover:bg-blue-100 transition-all shadow-md"
             >
               KICK OFF
             </button>
+            {playerOffense && kickoffOnsideEligible && (
+              <button
+                onClick={() => handleKickoff(true)}
+                className="ml-3 px-8 py-4 bg-red-600 text-white rounded-lg font-bold text-xl hover:bg-red-700 transition-all shadow-md"
+              >
+                ONSIDE KICK
+              </button>
+            )}
+            {playerOffense && !kickoffOnsideEligible && kickoffOnsideReason && (
+              <div className="text-sm text-blue-100 mt-3">{kickoffOnsideReason}</div>
+            )}
           </div>
         )}
 
@@ -1415,7 +1506,10 @@ const PlayingPhase = () => {
               {localLastResult.is_first_down && (
                 <div className="text-green-400 font-bold text-lg mb-1">FIRST DOWN!</div>
               )}
-              <div className="text-white font-bold text-lg">{localLastResult.headline || localLastResult.description}</div>
+              <div className="text-white font-bold text-lg">{localLastResult.narrative || localLastResult.headline || localLastResult.description}</div>
+              {localLastResult.trace && (
+                <div className="text-gray-300 text-xs font-mono mt-1">{localLastResult.trace}</div>
+              )}
               {localLastResult.commentary && (
                 <div className="text-white/80 text-sm mt-1">{localLastResult.commentary}</div>
               )}
@@ -1427,10 +1521,12 @@ const PlayingPhase = () => {
         )}
 
         {/* CPU Decision Panel */}
-        {showCpuDecision && cpuFourthDownDecision && !localShowEndZoneChoice && (
+        {showCpuDecision && cpuFourthDownDecision && !localShowEndZoneChoice
+          && !overtimeDecisionPending && !showOvertime && (
           <div className="px-4 pb-2">
             <CpuDecisionPanel 
               decision={cpuFourthDownDecision} 
+              opponentName={fourthDownOpponent}
               onExecute={handleCpuDecisionExecute} 
               onCancel={() => {
                 clearCpuFourthDownDecision();
@@ -1440,10 +1536,12 @@ const PlayingPhase = () => {
           </div>
         )}
 
-        {pendingCpuFourthDown && !showCpuDecision && !localShowEndZoneChoice && (
+        {pendingCpuFourthDown && !showCpuDecision && !localShowEndZoneChoice
+          && !overtimeDecisionPending && !showOvertime && (
           <div className="px-4 pb-2">
             <CpuDecisionPanel 
               decision={pendingCpuFourthDown} 
+              opponentName={fourthDownOpponent}
               onExecute={handleCpuFourthDownExecute} 
               onCancel={() => {
                 clearPendingCpuFourthDown();
@@ -1550,7 +1648,9 @@ const PlayingPhase = () => {
             <div>
               {cpuGoingForIt && (
                 <div className="mb-2 px-4 py-2 bg-yellow-600 rounded text-white font-bold text-center animate-pulse">
-                  CPU IS GOING FOR IT!
+                  {fourthDownOpponent
+                    ? `${fourthDownOpponent} are going for it on 4th down`
+                    : 'CPU IS GOING FOR IT!'}
                 </div>
               )}
               <DefensePlays

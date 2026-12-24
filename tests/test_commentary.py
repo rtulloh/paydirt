@@ -7,7 +7,13 @@ import tempfile
 
 import pytest
 
-from paydirt.commentary import Commentary, TeamRoster, get_roster, load_roster_from_file
+from paydirt.commentary import (
+    _NARRATION_RANDOM,
+    Commentary,
+    TeamRoster,
+    get_roster,
+    load_roster_from_file,
+)
 from paydirt.play_resolver import PlayType, ResultType
 
 
@@ -120,6 +126,33 @@ class TestRosterLoading:
             assert roster.wr == []  # Default empty list
             assert roster.dl == []
 
+    def test_load_roster_null_json_returns_none(self):
+        """A valid JSON null must not crash roster loading."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roster_path = os.path.join(tmpdir, "roster.json")
+            with open(roster_path, "w") as f:
+                f.write("null")
+
+            assert load_roster_from_file(tmpdir) is None
+
+    def test_load_roster_sanitizes_non_list_fields(self):
+        """Non-list roster fields should degrade to empty lists."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roster_data = {
+                "qb": "Joe Montana",
+                "rb": None,
+                "wr": ["Jerry Rice", 5],
+            }
+            roster_path = os.path.join(tmpdir, "roster.json")
+            with open(roster_path, "w") as f:
+                json.dump(roster_data, f)
+
+            roster = load_roster_from_file(tmpdir)
+            assert roster is not None
+            assert roster.qb == []
+            assert roster.rb == []
+            assert roster.wr == ["Jerry Rice"]
+
 
 class TestGetRoster:
     """Tests for the get_roster function."""
@@ -199,6 +232,53 @@ class TestCommentary:
         assert comment is not None
         # Should mention one of the defenders
         assert any(name in comment for name in ["Fred Dean", "Keena Turner"])
+
+    def test_passing_play_loss_does_not_use_sack_language(self, commentary):
+        """A negative pass result classified as yards must not sound like a sack."""
+        _NARRATION_RANDOM.seed(8306)
+        for _ in range(40):
+            comment = commentary.generate(
+                PlayType.MEDIUM_PASS, ResultType.YARDS, yards=-4
+            )
+            assert comment
+            lowered = comment.lower()
+            for phrase in ("sack", "dropped", "backfield", "blows this one up"):
+                assert phrase not in lowered, f"Pass loss said '{phrase}': {comment}"
+
+    def test_passing_breakaway_uses_receiver_not_runner(self, commentary):
+        """A passing breakaway must use quarterback/receiver narration."""
+        _NARRATION_RANDOM.seed(8306)
+        for _ in range(30):
+            comment = commentary.generate(
+                PlayType.MEDIUM_PASS, ResultType.BREAKAWAY, yards=25
+            )
+            assert comment
+            assert "Roger Craig" not in comment
+            assert "Joe Montana" in comment or "Jerry Rice" in comment
+
+    def test_passing_breakaway_touchdown_uses_receiver(self, commentary):
+        """A passing breakaway score must credit the receiver, not the runner."""
+        _NARRATION_RANDOM.seed(8306)
+        for _ in range(10):
+            comment = commentary.generate(
+                PlayType.LONG_PASS, ResultType.BREAKAWAY,
+                yards=40, is_touchdown=True,
+            )
+            assert comment
+            assert "Roger Craig" not in comment
+            assert "Jerry Rice" in comment
+            assert "TOUCHDOWN" in comment or "SCORE" in comment
+
+    def test_zero_gain_passing_breakaway_uses_pass_language(self, commentary):
+        """A zero-yard passing breakaway must not sound like a stuffed run."""
+        _NARRATION_RANDOM.seed(8306)
+        for _ in range(20):
+            comment = commentary.generate(
+                PlayType.SHORT_PASS, ResultType.BREAKAWAY, yards=0
+            )
+            assert comment
+            assert "Roger Craig" not in comment
+            assert "stuffed at the line" not in comment.lower()
     
     def test_interception_commentary(self, commentary):
         """Interception commentary should mention defender."""

@@ -213,6 +213,8 @@ after each change of possession, once on the first human snap of a game or
 resume, and at the start of the second half or overtime, then turns off until
 the next change of possession. The verbose panel is one-shot, but the
 recommendation defaults continue on every call while coach assist is active.
+In compact mode, toggling no-huddle also keeps both the helper and the chart
+recommendation as the prompt default.
 Use `Z` at offense or defense play selection to
 show it again for the current call whenever a helper is present, regardless of
 difficulty. Use `?` for the full compact-mode menu and `/` for statistics.

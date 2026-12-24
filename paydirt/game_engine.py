@@ -25,7 +25,7 @@ from .game_state import (
 from .interception_policy import should_attempt_end_zone_return
 from .kicking_stats import empty_field_goal_stats, record_field_goal
 from .offense_stats import OFFENSIVE_ATTEMPT_FIELDS, record_offensive_attempt
-from .overtime_rules import OvertimeFormat, OvertimeRules
+from .overtime_rules import OvertimeFormat, OvertimeRules, get_overtime_rules
 from .packaging import get_seasons_path
 from .penalty_handler import resolve_pass_interference, resolve_penalty
 from .play_events import (
@@ -57,7 +57,12 @@ from .play_resolver import (
     roll_chart_dice,
     roll_white_dice,
 )
-from .season_rules import SeasonRules, load_season_rules, season_rules_to_overtime_rules
+from .season_rules import (
+    SeasonRules,
+    default_kickoff_config,
+    load_season_rules,
+    season_rules_to_overtime_rules,
+)
 from .team_stats import add as add_team_stat
 from .team_stats import capture_team_play, empty_extended_team_stats, record_return
 from .utils import (
@@ -261,19 +266,23 @@ class PaydirtGameEngine:
                 # Mock charts - use safe defaults
                 year = 2026
             two_point = year >= 1994
-            ot_format = (
-                OvertimeFormat.MODIFIED_SUDDEN_DEATH
-                if year >= 2010
-                else OvertimeFormat.SUDDEN_DEATH
-            )
-            period_length = 10.0 if year >= 2017 else 15.0
+            era_overtime = get_overtime_rules(year)
             self.season_rules = SeasonRules(
                 season=year,
                 two_point_conversion=two_point,
+                kickoff=default_kickoff_config(year),
                 overtime=OvertimeConfig(
                     enabled=True,
-                    format=ot_format.value,
-                    period_length_minutes=period_length,
+                    format=era_overtime.format.value,
+                    format_playoff=(
+                        era_overtime.format_playoff.value
+                        if era_overtime.format_playoff is not None
+                        else None
+                    ),
+                    period_length_minutes=era_overtime.period_length_minutes,
+                    period_length_minutes_playoff=era_overtime.period_length_minutes_playoff,
+                    timeouts_regular=era_overtime.timeouts_regular,
+                    timeouts_playoff=era_overtime.timeouts_playoff,
                     max_periods_regular=1,
                     max_periods_playoff=0,
                     can_end_in_tie_regular=True,
@@ -381,6 +390,14 @@ class PaydirtGameEngine:
         if self.has_pending_end_zone_interception:
             raise ValueError(
                 "An end-zone interception return decision is pending; "
+                "resolve it before the next action"
+            )
+
+    def _reject_pending_overtime_decision(self) -> None:
+        """Refuse a game action while an overtime toss or choice is unresolved."""
+        if self.overtime_decision_pending():
+            raise ValueError(
+                "An overtime decision is pending; "
                 "resolve it before the next action"
             )
 
@@ -636,18 +653,107 @@ class PaydirtGameEngine:
                 "final_position": landing_spot,
             }
 
+    def _kickoff_touchback_spot(self, kickoff_spot: int, *, direct_end_zone: bool) -> int:
+        """Return the season's touchback spot for a kick from this yard line."""
+        config = self.season_rules.kickoff
+        if config.touchback_from_50_spot is not None and kickoff_spot == 50:
+            return config.touchback_from_50_spot
+        if direct_end_zone:
+            return config.direct_end_zone_touchback_spot
+        return config.landing_zone_touchback_spot
+
+    def _kickoff_kind(self, ko_result: str, kickoff_spot: int, ko_yards: int) -> str:
+        """Classify a kickoff result for the current season's kickoff rules."""
+        upper = ko_result.upper()
+        if "OB" in upper or "OUT" in upper:
+            return "out_of_bounds"
+        if "TB" in upper:
+            return "touchback"
+        if not self.season_rules.kickoff.dynamic and ko_yards >= 75:
+            return "touchback"
+
+        landing_spot = 100 - (kickoff_spot + ko_yards)
+        if landing_spot <= -10:
+            return "end_line"
+        if landing_spot <= 0:
+            return "direct_end_zone"
+        landing_zone_start = self.season_rules.kickoff.landing_zone_start
+        if self.season_rules.kickoff.dynamic and landing_spot > landing_zone_start:
+            return "short"
+        return "landing_zone"
+
+    def _kickoff_resolution(
+        self, ko_result: str, kickoff_spot: int, ko_yards: int
+    ) -> tuple[str, int, int | None]:
+        """Return (kind, dead-ball spot, landing spot) for a kickoff."""
+        kind = self._kickoff_kind(ko_result, kickoff_spot, ko_yards)
+        config = self.season_rules.kickoff
+        if kind == "out_of_bounds":
+            return kind, config.out_of_bounds_spot, None
+        if kind == "touchback":
+            return kind, self._kickoff_touchback_spot(kickoff_spot, direct_end_zone=False), None
+        if kind == "end_line":
+            return kind, self._kickoff_touchback_spot(kickoff_spot, direct_end_zone=True), None
+
+        landing_spot = 100 - (kickoff_spot + ko_yards)
+        if kind == "short":
+            return kind, config.short_of_landing_zone_spot, landing_spot
+        if kind == "direct_end_zone":
+            touchback_spot = self._kickoff_touchback_spot(
+                kickoff_spot, direct_end_zone=True
+            )
+            return kind, touchback_spot, landing_spot
+        return kind, landing_spot, landing_spot
+
+    def can_attempt_onside_kick(self, kicking_home: bool | None = None) -> bool:
+        """Return whether the kicking team may legally declare an onside kick."""
+        if kicking_home is None:
+            kicking_home = self.state.is_home_possession
+        eligibility = self.season_rules.kickoff.onside_eligibility
+        if eligibility in {"legacy", "any"}:
+            return True
+        if eligibility == "q4_trailing" and self.state.quarter != 4:
+            return False
+        if eligibility in {"q4_trailing", "trailing"}:
+            kicking_score = (
+                self.state.home_score if kicking_home else self.state.away_score
+            )
+            opponent_score = (
+                self.state.away_score if kicking_home else self.state.home_score
+            )
+            return kicking_score < opponent_score
+        return True
+
+    def onside_kick_eligibility_reason(self, kicking_home: bool | None = None) -> str | None:
+        """Return why an onside kick is unavailable, or None when it is eligible."""
+        if self.can_attempt_onside_kick(kicking_home):
+            return None
+        eligibility = self.season_rules.kickoff.onside_eligibility
+        if eligibility == "q4_trailing":
+            return (
+                "Onside kick is only eligible in the fourth quarter while trailing "
+                "in this season"
+            )
+        if eligibility == "trailing":
+            return "Onside kick is only eligible while trailing in this season"
+        return "Onside kick is not eligible in this situation"
+
     @capture_team_play
-    def kickoff(self, kicking_home: bool = True, kickoff_spot: int = 35) -> PlayOutcome:
+    def kickoff(self, kicking_home: bool = True, kickoff_spot: int | None = None) -> PlayOutcome:
         """
         Perform a kickoff.
 
         Args:
             kicking_home: True if home team is kicking
-            kickoff_spot: Yard line to kick from (default 35, use 20 for safety free kick)
+            kickoff_spot: Yard line to kick from (default season kickoff spot;
+                use 20 for a safety free kick)
         """
         self._reject_pending_end_zone_snap()
+        self._reject_pending_overtime_decision()
         self._record_play_start()
         self._record_opening_kicker(kicking_home)
+        if kickoff_spot is None:
+            kickoff_spot = self.season_rules.kickoff.kickoff_spot
         kicking_chart = self.state.home_chart if kicking_home else self.state.away_chart
         receiving_chart = self.state.away_chart if kicking_home else self.state.home_chart
 
@@ -665,12 +771,6 @@ class PaydirtGameEngine:
         return_roll = 0
         ret_result = ""
         ret_parsed = parse_result_string("")
-
-        def returnable(result: str, yards: int) -> bool:
-            upper = result.upper()
-            if "OB" in upper or "OUT" in upper or "TB" in upper or yards >= 75:
-                return False
-            return 100 - (kickoff_spot + yards) > -10
 
         def roll_return() -> None:
             nonlocal return_roll, ret_result, ret_parsed
@@ -746,6 +846,10 @@ class PaydirtGameEngine:
                         # Out of bounds on re-roll - use that result
                         ko_yards = 0  # Will be handled as OB below
                         ko_result = reroll_result
+                    elif "TB" in reroll_result.upper():
+                        # A touchback marker is terminal; do not consume another roll.
+                        ko_yards = 0
+                        ko_result = reroll_result
                     else:
                         try:
                             ko_yards = int(reroll_result)
@@ -754,7 +858,9 @@ class PaydirtGameEngine:
 
                 if ko_yards is None:
                     ko_yards = 65  # Fallback
-                if returnable(ko_result, ko_yards):
+                if self._kickoff_kind(ko_result, kickoff_spot, ko_yards) in (
+                    "direct_end_zone", "landing_zone"
+                ):
                     roll_return()
 
                 # Check for double foul BEFORE offering penalty choice
@@ -888,36 +994,32 @@ class PaydirtGameEngine:
         except ValueError:
             ko_yards = 65
 
-        is_touchback = False
-        landing_spot = None
+        kickoff_kind, return_position, landing_spot = self._kickoff_resolution(
+            ko_result, kickoff_spot, ko_yards
+        )
+        is_touchback = kickoff_kind in {"touchback", "end_line"}
         chain = None
-        if "OB" in ko_result or "OUT" in ko_result.upper():
-            # Out of bounds - ball at 40
-            return_position = 40
-        elif "TB" in ko_result.upper() or ko_yards >= 75:
-            # Touchback
-            return_position = 20  # Touchback at 20
-            is_touchback = True
-        else:
+        if kickoff_kind in {"direct_end_zone", "landing_zone"}:
             # Where the ball lands from the receiver's perspective. Per VI-12-F,
             # <= 0 is in the end zone (0 is the goal line) and a return may be
             # attempted unless the ball is at or beyond the end line (<= -10).
-            landing_spot = 100 - (kickoff_spot + ko_yards)
-            return_position = 20
-            if landing_spot <= -10:
-                is_touchback = True
-            else:
-                roll_return()
-                chain = self._resolve_return_chain(
-                    not kicking_home, landing_spot,
-                    receiving_chart.special_teams.kickoff_return, "RT",
-                    first=(return_roll, ret_result),
-                    end_rule=lambda yards: self._kickoff_return_spot(landing_spot, yards),
-                )
-                if chain.offsetting:
-                    # Offsetting fouls nullify the kick: ten seconds, then re-kick.
-                    self._use_time(10, defensive_penalty=True)
-                    return self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
+            roll_return()
+            touchback_spot = self._kickoff_touchback_spot(
+                kickoff_spot, direct_end_zone=kickoff_kind == "direct_end_zone"
+            )
+            chain = self._resolve_return_chain(
+                not kicking_home, landing_spot,
+                receiving_chart.special_teams.kickoff_return, "RT",
+                first=(return_roll, ret_result),
+                end_rule=lambda yards: self._kickoff_return_spot(
+                    landing_spot, yards, touchback_spot=touchback_spot,
+                    downed=ret_result.strip().upper() == "TB",
+                ),
+            )
+            if chain.offsetting:
+                # Offsetting fouls nullify the kick: ten seconds, then re-kick.
+                self._use_time(10, defensive_penalty=True)
+                return self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
 
         ctx = {
             "kicking_home": kicking_home,
@@ -925,6 +1027,7 @@ class PaydirtGameEngine:
             "dice_roll": dice_roll,
             "ko_result": ko_result,
             "ko_yards": ko_yards,
+            "kickoff_kind": kickoff_kind,
             "landing_spot": landing_spot,
             "is_touchback": is_touchback,
             "return_position": return_position,
@@ -1084,8 +1187,14 @@ class PaydirtGameEngine:
                 if spot <= 0:
                     # Kick/interception momentum may make this a touchback rather
                     # than a safety; only the original return has that end rule.
-                    chain.touchback = end_rule is not None and end_rule(yards)[1]
-                    chain.spot = 20 if chain.touchback else 0
+                    if end_rule is not None:
+                        end_spot, chain.touchback = end_rule(yards)
+                    else:
+                        end_spot, chain.touchback = None, False
+                    chain.spot = (
+                        end_spot if chain.touchback and end_spot is not None
+                        else 20 if chain.touchback else 0
+                    )
                     chain.notes.append("TOUCHBACK" if chain.touchback else "SAFETY")
                 elif spot >= 100:
                     chain.spot = 100
@@ -1203,7 +1312,13 @@ class PaydirtGameEngine:
                 chain.notes.append(f"{kind} on the return taken by {returner_name}; the recovery is declined")
                 break
 
-    def _apply_return_chain(self, chain: ReturnChain, accept_choice: bool | None = None) -> bool:
+    def _apply_return_chain(
+        self,
+        chain: ReturnChain,
+        accept_choice: bool | None = None,
+        *,
+        return_touchdown: bool = False,
+    ) -> bool:
         """Apply a resolved chain: possession, spot, statistics and any touchdown."""
         choice = chain.choice if accept_choice else None
         if choice:
@@ -1215,6 +1330,7 @@ class PaydirtGameEngine:
             possession_home, spot = chain.possession_home, chain.spot
             penalties, fumbles_lost = chain.penalties, chain.fumbles_lost
         self.state.is_home_possession = possession_home
+        self._record_overtime_return_possessions(possession_home, fumbles_lost)
         self.state.ball_position = clamp_ball_position(spot)
         self.state.down = 1
         self.state.yards_to_go = 10
@@ -1230,7 +1346,8 @@ class PaydirtGameEngine:
         if touchdown:
             scorer = self.state.home_chart if possession_home else self.state.away_chart
             self._score_touchdown(
-                narrative=f"{scorer.peripheral.short_name} returns it for a TOUCHDOWN!"
+                narrative=f"{scorer.peripheral.short_name} returns it for a TOUCHDOWN!",
+                return_touchdown=return_touchdown,
             )
         elif spot <= 0:
             self._score_safety()
@@ -1238,6 +1355,7 @@ class PaydirtGameEngine:
 
     def _blocked_kick_return(
         self, start: int, first: tuple, kick_name: str, recovery_roll: int, who: str,
+        *, return_touchdown: bool = False,
     ) -> tuple[ReturnChain, bool, int, str]:
         """Resolve a blocked-kick or fumbled-snap return from an already rolled chart cell.
 
@@ -1252,7 +1370,9 @@ class PaydirtGameEngine:
         )
         if chain.offsetting:
             return chain, False, 0, ""
-        touchdown = self._apply_return_chain(chain, accept_choice=False)
+        touchdown = self._apply_return_chain(
+            chain, accept_choice=False, return_touchdown=return_touchdown,
+        )
         kept = self.state.is_home_possession == possessor_home
         return_yards = (chain.spot - start) if kept else 0
         if touchdown:
@@ -1283,17 +1403,31 @@ class PaydirtGameEngine:
             f"replay the down ({' | '.join(chain.trace)})"
         )
 
-    @staticmethod
-    def _kickoff_return_spot(landing_spot: int, ret_yards: int) -> tuple[int, bool]:
+    def _kickoff_return_spot(
+        self,
+        landing_spot: int,
+        ret_yards: int,
+        *,
+        touchback_spot: int | None = None,
+        downed: bool = False,
+    ) -> tuple[int, bool]:
         """Field position after a return from landing_spot (<= 0 is yards deep in the end zone).
+
+        A ``TB`` return cell represents a kick downed in the end zone. The
+        supplied touchback_spot preserves the distinction between a landing-zone
+        kick and a direct end-zone kick.
 
         Returns (position, is_touchback); 100 is a return touchdown.
         """
+        if downed:
+            return (touchback_spot if touchback_spot is not None else 20), True
         if landing_spot <= 0:
             yards_deep = -landing_spot
             if ret_yards > yards_deep:
                 return min(100, ret_yards - yards_deep), False
-            return 20, True
+            return (touchback_spot if touchback_spot is not None else 20), True
+        if self.season_rules.kickoff.dynamic:
+            return max(0, min(100, landing_spot + ret_yards)), False
         return max(1, min(100, landing_spot + ret_yards)), False
 
     @staticmethod
@@ -1310,12 +1444,14 @@ class PaydirtGameEngine:
         kicker = (self.state.home_chart if kicking_home else self.state.away_chart).peripheral.short_name
         receiver = (self.state.away_chart if kicking_home else self.state.home_chart).peripheral.short_name
         distance = pending["ko_yards"]
-        landing = 100 - (pending["kickoff_spot"] + distance)
-        if "OB" in pending["ko_result"].upper() or "OUT" in pending["ko_result"].upper():
-            spot, touchback = 40, False
-        elif distance >= 75 or landing <= -10:
-            spot, touchback = 20, True
+        kickoff_spot = pending["kickoff_spot"]
+        kind, spot, landing = self._kickoff_resolution(
+            pending["ko_result"], kickoff_spot, distance
+        )
+        if kind in {"out_of_bounds", "short", "touchback", "end_line"}:
+            touchback = kind in {"touchback", "end_line"}
         else:
+            assert landing is not None
             cell = pending["ret_result"]
             result = parse_result_string(cell)
             if result.result_type in (ResultType.PENALTY_OFFENSE, ResultType.PENALTY_DEFENSE):
@@ -1323,11 +1459,24 @@ class PaydirtGameEngine:
             if result.result_type == ResultType.FUMBLE:
                 return f"Kickoff {distance} yards; FUMBLE on the return. Recovery resolved if play retained."
             yards = 100 - landing if result.touchdown else result.yards
-            spot, touchback = self._kickoff_return_spot(landing, yards)
+            spot, touchback = self._kickoff_return_spot(
+                landing,
+                yards,
+                touchback_spot=self._kickoff_touchback_spot(
+                    kickoff_spot, direct_end_zone=kind == "direct_end_zone"
+                ),
+                downed=cell.strip().upper() == "TB",
+            )
+        if spot <= 0:
+            return f"{receiver} is tackled in its own end zone for a SAFETY"
         if spot >= 100:
             return f"{receiver} returns the kickoff for a TOUCHDOWN"
         field = format_field_position_with_team(spot, receiver, kicker)
-        prefix = "Touchback. " if touchback else ""
+        prefix = (
+            "Touchback. " if touchback
+            else "Short of the landing zone. " if kind == "short"
+            else ""
+        )
         return f"{prefix}{receiver} ball, 1st and 10 at {field}"
 
     def _complete_kickoff_return(
@@ -1357,6 +1506,10 @@ class PaydirtGameEngine:
             is_touchback = is_touchback or chain.touchback
             return_trace = " | ".join(chain.trace)
         safety = chain is not None and chain.spot <= 0 and not (accept_choice and chain.choice)
+        self._mark_overtime_kickoff_opportunity(
+            kicking_home,
+            recovered_by_kicker=(self.state.is_home_possession == kicking_home),
+        )
         if touchdown and ctx.get("declined_kick_penalty"):
             # A declined kick-chart penalty carries over to the next kickoff.
             yards, is_offense = ctx["declined_kick_penalty"]
@@ -1366,8 +1519,15 @@ class PaydirtGameEngine:
         kick_type = "Safety free kick" if kickoff_spot == 20 else "Kickoff"
         kick_text = f"{kick_type} {ko_yards} yards"
         spot_text = self.state.field_position_str()
-        if "OB" in ko_result or "OUT" in ko_result.upper():
-            description = f"{kick_type} out of bounds! Ball at the 40."
+        kickoff_kind = ctx.get("kickoff_kind", "")
+        if kickoff_kind == "out_of_bounds":
+            description = (
+                f"{kick_type} out of bounds! Ball at the {ctx['return_position']}."
+            )
+        elif kickoff_kind == "short":
+            description = (
+                f"{kick_text} short of the landing zone. Ball at the {ctx['return_position']}."
+            )
         elif is_touchback:
             description = f"{kick_text} into the end zone. Touchback."
         elif accept_choice and chain is not None and chain.choice:
@@ -1500,7 +1660,9 @@ class PaydirtGameEngine:
             pending_penalty_decision=True,
         )
 
-    def onside_kick(self, kicking_home: bool = True) -> PlayOutcome:
+    def onside_kick(
+        self, kicking_home: bool = True, kickoff_spot: int | None = None
+    ) -> PlayOutcome:
         """
         Attempt an onside kickoff per official rules.
 
@@ -1511,49 +1673,67 @@ class PaydirtGameEngine:
 
         Args:
             kicking_home: True if home team is kicking
+            kickoff_spot: Yard line to kick from (default season kickoff spot)
 
         Returns:
             PlayOutcome with recovery result
         """
+        ineligibility = self.onside_kick_eligibility_reason(kicking_home)
+        if ineligibility:
+            raise ValueError(ineligibility)
         self._reject_pending_end_zone_snap()
+        self._reject_pending_overtime_decision()
         self._record_play_start()
         self._pending_post_score_action = None
         self._record_opening_kicker(kicking_home)
+        if kickoff_spot is None:
+            kickoff_spot = self.season_rules.kickoff.kickoff_spot
         # Roll offensive dice
         dice_roll, _dice_desc = roll_chart_dice()
 
         # Kicking team recovers on 13-20
         kicking_team_recovers = 13 <= dice_roll <= 20
 
-        # Ball travels 12 yards from the 35 yard line
-        # From kicking team's perspective: 35 + 12 = 47 yard line
-        # From receiving team's perspective: 100 - 47 = 53 yard line
-        ball_position_from_kicker = 47  # Kicking team's 47
+        # The ball travels 12 yards from the kickoff spot. From the receiving
+        # team's perspective the spot is mirrored (100 - kicker position).
+        ball_position_from_kicker = kickoff_spot + 12
+        kicker = (
+            self.state.home_chart if kicking_home else self.state.away_chart
+        ).peripheral.short_name
+        receiver = (
+            self.state.away_chart if kicking_home else self.state.home_chart
+        ).peripheral.short_name
 
         if kicking_team_recovers:
-            # Kicking team gets the ball at their 47
+            # Kicking team gets the ball at the recovered spot.
             self.state.is_home_possession = kicking_home
             self.state.ball_position = ball_position_from_kicker
             description = (
-                f'ONSIDE KICK RECOVERED by kicking team! (ON:{dice_roll}→"REC") Ball at own 47'
+                f'ONSIDE KICK RECOVERED by kicking team! (ON:{dice_roll}→"REC") '
+                f'Ball at own {ball_position_from_kicker}'
             )
         else:
-            # Receiving team gets the ball at their 53 (kicking team's 47)
+            # Receiving team gets the mirrored spot.
             self.state.is_home_possession = not kicking_home
-            self.state.ball_position = 100 - ball_position_from_kicker  # = 53 from receiver's view
-            receiver = (self.state.home_chart if not kicking_home else self.state.away_chart).peripheral.short_name
-            kicker = (self.state.home_chart if kicking_home else self.state.away_chart).peripheral.short_name
+            self.state.ball_position = 100 - ball_position_from_kicker
             receiving_spot = format_field_position_with_team(self.state.ball_position, receiver, kicker)
             description = f'Onside kick FAILED! Receiving team recovers. (ON:{dice_roll}→"FAIL") Ball at {receiving_spot}'
 
         self.state.down = 1
         self.state.yards_to_go = 10
+        self._mark_overtime_kickoff_opportunity(
+            kicking_home,
+            recovered_by_kicker=kicking_team_recovers,
+        )
 
+        result = parse_result_string("")
+        result.dice_roll = dice_roll
         outcome = PlayOutcome(
             play_type=PlayType.KICKOFF,
             defense_type=DefenseType.STANDARD,
-            result=parse_result_string(""),
+            result=result,
             yards_gained=12,
+            turnover=kicking_team_recovers,
             touchdown=False,
             field_position_after=self.state.field_position_str(),
             description=description,
@@ -1647,7 +1827,7 @@ class PaydirtGameEngine:
             touchdown = True
             self._record_turnover(interception=True)
             self.state.switch_possession()
-            self._score_touchdown()
+            self._score_touchdown(return_touchdown=True)
             self.state.ball_position = 97
             result.scoring_team = def_team
             result.description = "Interception in end zone - TOUCHDOWN for defense"
@@ -1695,7 +1875,7 @@ class PaydirtGameEngine:
             if return_td or final_position >= 100:
                 touchdown = True
                 result.scoring_team = def_team
-                self._score_touchdown()
+                self._score_touchdown(return_touchdown=True)
                 self.state.ball_position = 97
                 if txn:
                     txn.add_event(create_touchdown_event(acting_team=def_team))
@@ -1747,7 +1927,9 @@ class PaydirtGameEngine:
             return (False, False, False)
 
         self._record_turnover(interception=True)
-        touchdown = self._apply_return_chain(chain, accept_choice=False)
+        touchdown = self._apply_return_chain(
+            chain, accept_choice=False, return_touchdown=True,
+        )
         safety = chain.spot <= 0
         turnover = self.state.is_home_possession != offense_home
         # Report the chart's return, never the net spot delta. An enforced
@@ -1944,7 +2126,8 @@ class PaydirtGameEngine:
                 self.state.switch_possession()
                 result.scoring_team = def_team
                 self._score_touchdown(
-                    narrative=f"{def_team} recovers the fumble in the end zone. TOUCHDOWN!"
+                    narrative=f"{def_team} recovers the fumble in the end zone. TOUCHDOWN!",
+                    return_touchdown=True,
                 )
                 self.state.ball_position = 97
                 result.fumble_end_zone_touchdown = True
@@ -1986,7 +2169,9 @@ class PaydirtGameEngine:
                         )
                         result.rule_explanation = result.description
                         return (False, False, False, False)
-                    touchdown = self._apply_return_chain(chain, accept_choice=False)
+                    touchdown = self._apply_return_chain(
+                        chain, accept_choice=False,
+                    )
                     safety = chain.spot <= 0
                     new_position = chain.spot
                     if touchdown:
@@ -2117,7 +2302,9 @@ class PaydirtGameEngine:
                         result.rule_explanation = result.description
                         return (False, False, False, False)
                     self._record_turnover(interception=False)
-                    touchdown = self._apply_return_chain(chain, accept_choice=False)
+                    touchdown = self._apply_return_chain(
+                        chain, accept_choice=False, return_touchdown=True,
+                    )
                     safety = chain.spot <= 0
                     turnover = self.state.is_home_possession != offense_home
                     if touchdown:
@@ -2347,6 +2534,7 @@ class PaydirtGameEngine:
         if self.state.game_over and not self._conversion_in_progress:
             raise ValueError("Game is over")
         self._reject_pending_end_zone_snap()
+        self._reject_pending_overtime_decision()
         if not self._conversion_in_progress:
             self._record_play_start()
 
@@ -2715,6 +2903,7 @@ class PaydirtGameEngine:
         if self.state.game_over:
             raise ValueError("Game is over")
         self._reject_pending_end_zone_snap()
+        self._reject_pending_overtime_decision()
         self._record_play_start()
 
         time_before_play = self.state.time_remaining
@@ -4988,13 +5177,13 @@ class PaydirtGameEngine:
                             # Automatic TD
                             return_yards = 100 - block_spot_defense
                             touchdown = True
-                            self._score_touchdown()
+                            self._score_touchdown(return_touchdown=True)
                             self.state.ball_position = 97
                             description = f"BLOCKED PUNT! Defense recovers (roll {recovery_roll}) - RETURN TD!"
                         else:
                             chain, touchdown, return_yards, description = self._blocked_kick_return(
                                 block_spot_defense, (return_dice, int_return_result), "BLOCKED PUNT",
-                                recovery_roll, "Defense",
+                                recovery_roll, "Defense", return_touchdown=True,
                             )
                             safety = not chain.offsetting and chain.spot <= 0
                             if chain.offsetting:
@@ -6479,39 +6668,44 @@ class PaydirtGameEngine:
             dice_roll = state.get("dice_roll", 0)
             receiving_chart = self.state.away_chart if kicking_home else self.state.home_chart
 
-            is_touchback = False
-            landing_spot = None
+            kickoff_kind, return_position, landing_spot = self._kickoff_resolution(
+                ko_result, kickoff_spot, ko_yards
+            )
+            is_touchback = kickoff_kind in {"touchback", "end_line"}
             chain = None
-            return_position = 20
-            if "OB" in ko_result.upper() or "OUT" in ko_result.upper():
-                return_position = 40
-            elif ko_yards >= 75:
-                is_touchback = True
-            else:
-                landing_spot = 100 - (kickoff_spot + ko_yards)
-                if landing_spot <= -10:
-                    is_touchback = True
-                else:
-                    chain = self._resolve_return_chain(
-                        not kicking_home, landing_spot,
-                        receiving_chart.special_teams.kickoff_return, "RT",
-                        first=(return_roll, ret_result),
-                        end_rule=lambda yards: self._kickoff_return_spot(landing_spot, yards),
+            if kickoff_kind in {"direct_end_zone", "landing_zone"}:
+                touchback_spot = self._kickoff_touchback_spot(
+                    kickoff_spot, direct_end_zone=kickoff_kind == "direct_end_zone"
+                )
+                chain = self._resolve_return_chain(
+                    not kicking_home, landing_spot,
+                    receiving_chart.special_teams.kickoff_return, "RT",
+                    first=(return_roll, ret_result),
+                    end_rule=lambda yards: self._kickoff_return_spot(
+                        landing_spot, yards, touchback_spot=touchback_spot,
+                        downed=ret_result.strip().upper() == "TB",
+                    ),
+                )
+                if chain.offsetting:
+                    self._use_time(10)
+                    outcome = self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
+                    full_trace = " | ".join(
+                        filter(None, [state.get("kick_reroll_trace", ""), *chain.trace])
                     )
-                    if chain.offsetting:
-                        self._use_time(10)
-                        outcome = self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
-                        full_trace = " | ".join(filter(None, [state.get("kick_reroll_trace", ""), *chain.trace]))
-                        dice_line = self._kickoff_dice_line(dice_roll, ko_result, full_trace)
-                        outcome.description = f"OFFSETTING PENALTIES on kickoff return; re-kick. {dice_line} " + outcome.description
-                        outcome.result.description = outcome.description
-                        return outcome
+                    dice_line = self._kickoff_dice_line(dice_roll, ko_result, full_trace)
+                    outcome.description = (
+                        "OFFSETTING PENALTIES on kickoff return; re-kick. "
+                        f"{dice_line} " + outcome.description
+                    )
+                    outcome.result.description = outcome.description
+                    return outcome
             ctx = {
                 "kicking_home": kicking_home,
                 "kickoff_spot": kickoff_spot,
                 "dice_roll": dice_roll,
                 "ko_result": ko_result,
                 "ko_yards": ko_yards,
+                "kickoff_kind": kickoff_kind,
                 "landing_spot": landing_spot,
                 "is_touchback": is_touchback,
                 "return_position": return_position,
@@ -7091,7 +7285,7 @@ class PaydirtGameEngine:
                         # Automatic TD
                         _return_yards = 100 - block_spot_defense
                         touchdown = True
-                        self._score_touchdown()
+                        self._score_touchdown(return_touchdown=True)
                         self.state.ball_position = 97
                         description = (
                             f"BLOCKED FG! Defense recovers (roll {recovery_roll}) - RETURN TD!"
@@ -7099,7 +7293,7 @@ class PaydirtGameEngine:
                     else:
                         chain, touchdown, _return_yards, description = self._blocked_kick_return(
                             block_spot_defense, (return_dice, int_return_result), "BLOCKED FG",
-                            recovery_roll, "Defense",
+                            recovery_roll, "Defense", return_touchdown=True,
                         )
                         safety = not chain.offsetting and chain.spot <= 0
                         if chain.offsetting:
@@ -7161,13 +7355,13 @@ class PaydirtGameEngine:
                     # Automatic TD
                     _return_yards = 100 - fumble_spot_defense
                     touchdown = True
-                    self._score_touchdown()
+                    self._score_touchdown(return_touchdown=True)
                     self.state.ball_position = 97
                     description = f"FUMBLED SNAP! Defense recovers (roll {recovery_roll}) - RETURN TD! ({statistical_distance} yards)"
                 else:
                     chain, touchdown, _return_yards, description = self._blocked_kick_return(
                         fumble_spot_defense, (return_dice, int_return_result), "FUMBLED SNAP",
-                        recovery_roll, "Defense",
+                        recovery_roll, "Defense", return_touchdown=True,
                     )
                     safety = not chain.offsetting and chain.spot <= 0
                     if chain.offsetting:
@@ -7292,6 +7486,12 @@ class PaydirtGameEngine:
 
         Only the completed try determines the final result or the need for OT.
         """
+        if self.state.is_overtime:
+            self._pending_post_score_action = None
+            self._finalize_overtime_possession()
+            if not self.state.game_over and self.state.time_remaining <= 0:
+                self._check_overtime_end()
+            return
         if (self.state.quarter == 4 and self.state.time_remaining <= 0
                 and not self.state.is_overtime and not self.has_untimed_down()):
             self.state.game_over = (
@@ -7414,7 +7614,7 @@ class PaydirtGameEngine:
 
     def _score_touchdown(
         self, play_type: PlayType = None, yards: int = 0, *, qb_scramble: bool = False,
-        narrative: str = "",
+        narrative: str = "", return_touchdown: bool = False,
     ) -> None:
         """Record a touchdown with player names from roster."""
         if self.state.is_home_possession:
@@ -7440,11 +7640,16 @@ class PaydirtGameEngine:
 
         # Check if this TD ends overtime (sudden death)
         if self.state.is_overtime:
-            self.check_overtime_score(scored=True, was_touchdown=True, scoring_team_is_home=is_home)
+            self.check_overtime_score(
+                scored=True,
+                was_touchdown=True,
+                scoring_team_is_home=is_home,
+                return_touchdown=return_touchdown,
+            )
 
         self._pending_post_score_action = (
             "try" if self.can_attempt_conversion_after_touchdown()
-            else ("kickoff" if self.should_kickoff_after_score() else None)
+            else ("kickoff" if self.can_kickoff_after_play() else None)
         )
 
     def setup_for_pat(self):
@@ -7464,7 +7669,7 @@ class PaydirtGameEngine:
 
         Args:
             from_safety: If True, kickoff is from the 20 (safety free kick).
-                        If False, kickoff is from the 35 (normal kickoff).
+                        If False, kickoff is from the season's kickoff spot.
 
         After a score, possession should be switched to the kicking team
         before calling this method, OR this method should be called and
@@ -7473,7 +7678,7 @@ class PaydirtGameEngine:
         if from_safety:
             self.state.ball_position = 20  # Safety free kick from own 20
         else:
-            self.state.ball_position = 35  # Normal kickoff from 35
+            self.state.ball_position = self.season_rules.kickoff.kickoff_spot
         self.state.down = 1
         self.state.yards_to_go = 10
 
@@ -7582,15 +7787,15 @@ class PaydirtGameEngine:
             else f"{kicker} field goal is good"
         )
         self._log_score(team, is_home, "FG", desc, 3)
-        self._pending_post_score_action = (
-            "kickoff" if self.should_kickoff_after_score() else None
-        )
 
         # Check if this FG ends overtime (sudden death - any score wins)
         if self.state.is_overtime:
             self.check_overtime_score(
                 scored=True, was_touchdown=False, scoring_team_is_home=is_home
             )
+        self._pending_post_score_action = (
+            "kickoff" if self.can_kickoff_after_play() else None
+        )
 
     def _score_safety(self):
         """
@@ -7621,10 +7826,13 @@ class PaydirtGameEngine:
         # Check if this safety ends overtime (sudden death)
         if self.state.is_overtime:
             self.check_overtime_score(
-                scored=True, was_touchdown=False, scoring_team_is_home=is_home
+                scored=True,
+                was_touchdown=False,
+                scoring_team_is_home=is_home,
+                was_safety=True,
             )
 
-    def safety_free_kick(self, use_punt: bool = False) -> PlayOutcome:
+    def safety_free_kick(self, use_punt: bool = False, onside: bool = False) -> PlayOutcome:
         """
         Execute the free kick after a safety per official rules.
 
@@ -7634,24 +7842,33 @@ class PaydirtGameEngine:
 
         Args:
             use_punt: If True, punt instead of kickoff
+            onside: If True, attempt an onside kick from the 20
 
         Returns:
             PlayOutcome with the result of the free kick
         """
+        kicking_home = self.state.is_home_possession
+        if onside:
+            if use_punt:
+                raise ValueError("Onside kick cannot be a punt")
+            ineligibility = self.onside_kick_eligibility_reason(kicking_home)
+            if ineligibility:
+                raise ValueError(ineligibility)
+            return self.onside_kick(kicking_home=kicking_home, kickoff_spot=20)
+
         self._reject_pending_end_zone_snap()
         self._record_play_start()
         self._pending_post_score_action = None
-        kicking_home = self.state.is_home_possession
 
         if use_punt:
             # Free kick punt from own 20
             return self._handle_safety_punt(kicking_home)
         else:
-            # Free kick kickoff from own 20 (instead of normal 35)
+            # Free kick kickoff from own 20 (instead of the normal kickoff spot)
             return self._handle_safety_kickoff(kicking_home)
 
     def _handle_safety_kickoff(self, kicking_home: bool) -> PlayOutcome:
-        """Handle kickoff after safety (from own 20 instead of 35)."""
+        """Handle kickoff after safety (from own 20 instead of the usual spot)."""
         # Use the standard kickoff method with kickoff_spot=20
         return self.kickoff(kicking_home=kicking_home, kickoff_spot=20)
 
@@ -7740,6 +7957,9 @@ class PaydirtGameEngine:
             self._record_untimed_clock("untimed two-point try")
             return False
 
+        if self.state.is_overtime:
+            self._sync_overtime_possession_state()
+
         two_minute_warning = False
         time_before = self.state.time_remaining
         start_quarter = self.state.quarter
@@ -7786,14 +8006,18 @@ class PaydirtGameEngine:
                 if self.state.quarter == 3:
                     self.state.reset_timeouts_for_half()
             elif self.state.is_overtime:
-                # End of overtime period
-                self._check_overtime_end()
+                if self._pending_post_score_action != "try":
+                    # End of overtime period
+                    self._check_overtime_end()
             else:
                 # End of Q4 - check for overtime or game over
                 if (self.state.home_score != self.state.away_score
                         or not self.season_rules.overtime.enabled):
                     self.state.game_over = True
                 # If tied, overtime will be started by the game loop
+
+        if self._pending_post_score_action != "try":
+            self._finalize_overtime_possession()
 
         self.last_clock_trace = ClockTrace(
             start_quarter, time_before * 60, self.state.quarter,
@@ -7947,11 +8171,29 @@ class PaydirtGameEngine:
         if quarter_before is None:
             quarter_before = self._last_play_start_quarter
         return (
-            not self.state.game_over
+            not self.overtime_decision_pending()
+            and not self.state.game_over
             and self.state.time_remaining > 0
             and not self.has_untimed_down()
             and not (quarter_before == 2 and self.state.quarter == 3)
         )
+
+    def overtime_decision_pending(self) -> bool:
+        """Whether an overtime toss or choice still has to be resolved."""
+        return bool(self.state.is_overtime and not self.state.ot_coin_toss_resolved)
+
+    def resolve_pending_overtime_decision(self) -> str | None:
+        """Resolve a pending toss/choice for an automated or resumed game loop."""
+        if not self.overtime_decision_pending():
+            return None
+        if self.state.ot_decision_type == "choice":
+            return self.resolve_overtime_coin_toss(winner_receives=True)
+        if self.state.ot_decision_type == "toss":
+            winner = self.state.ot_coin_toss_winner_is_home
+            if winner is None:
+                winner = random.random() < 0.5
+            return self.resolve_overtime_coin_toss(coin_toss_winner_is_home=winner)
+        raise ValueError("The pending overtime decision is not valid")
 
     def is_period_expired(self) -> bool:
         """Report the engine's clock boundary without discarding a real second."""
@@ -7994,25 +8236,38 @@ class PaydirtGameEngine:
             coin_toss_winner_is_home = random.random() < 0.5
 
         self.state.ot_coin_toss_winner_is_home = coin_toss_winner_is_home
+        self.state.ot_initial_coin_toss_winner_is_home = (
+            None if defer_coin_toss and coin_toss_winner_is_home is None
+            else coin_toss_winner_is_home
+        )
+        self.state.ot_initial_toss_winner_deferred = False
+        self.state.ot_decision_type = (
+            "toss" if coin_toss_winner_is_home is None else None
+        )
+        self.state.ot_choice_team_home = None
         self.state.ot_coin_toss_resolved = False
 
         self.state.is_overtime = True
         self.state.ot_period = 1
         self.state.quarter = 5  # OT is "quarter 5"
-        self.state.time_remaining = rules.period_length_minutes
+        self.state.time_remaining = rules.get_period_length_minutes(self.state.is_playoff)
         self.state.two_minute_warning_called = False
 
         # Reset OT tracking
         self.state.ot_first_possession_complete = False
         self.state.ot_first_possession_scored = False
         self.state.ot_first_possession_was_td = False
+        self.state.ot_first_possession_team_home = None
+        self.state.ot_second_possession_started = False
+        self.state.ot_second_possession_complete = False
 
-        # Reset timeouts - each team gets 3 for OT
-        self.state.home_timeouts = 3
-        self.state.away_timeouts = 3
+        # Reset timeouts to the era's overtime allotment.
+        timeouts = rules.get_timeouts(self.state.is_playoff)
+        self.state.home_timeouts = timeouts
+        self.state.away_timeouts = timeouts
 
         # Set up for kickoff
-        self.state.ball_position = 35  # Kickoff from 35
+        self.state.ball_position = self.season_rules.kickoff.kickoff_spot
         self.state.down = 1
         self.state.yards_to_go = 10
 
@@ -8047,23 +8302,86 @@ class PaydirtGameEngine:
         """
         if not self.state.is_overtime:
             raise ValueError("Overtime has not started")
+
+        rules = self.get_overtime_rules()
+        period = self.state.ot_period
+
+        if self.state.ot_decision_type == "choice":
+            choice_team_home = self.state.ot_choice_team_home
+            if choice_team_home is None:
+                raise ValueError("The overtime choice team is not known")
+            if winner_receives is None:
+                winner_receives = True
+            receiving_home = (
+                choice_team_home if winner_receives else not choice_team_home
+            )
+            self.state.ot_coin_toss_resolved = True
+            self.state.ot_decision_type = None
+            self.state.ot_choice_team_home = None
+            self.state.ot_receiving_home = receiving_home
+            self.state.is_home_possession = receiving_home
+            if period == 1:
+                self._begin_overtime_possession(receiving_home)
+                if self.state.ot_initial_coin_toss_winner_is_home is None:
+                    self.state.ot_initial_coin_toss_winner_is_home = (
+                        coin_toss_winner_is_home
+                        if coin_toss_winner_is_home is not None
+                        else self.state.ot_coin_toss_winner_is_home
+                    )
+                self.state.ot_initial_toss_winner_deferred = not winner_receives
+                if self.state.ot_coin_toss_winner_is_home is None:
+                    self.state.ot_coin_toss_winner_is_home = coin_toss_winner_is_home
+                winner_is_home = self.state.ot_coin_toss_winner_is_home
+                winner_name = (
+                    self.state.home_chart.short_name
+                    if winner_is_home
+                    else self.state.away_chart.short_name
+                )
+                receiver_name = (
+                    self.state.home_chart.short_name
+                    if receiving_home
+                    else self.state.away_chart.short_name
+                )
+                action = "will receive" if winner_receives else "elects to kick"
+                return (
+                    f"{winner_name} wins the overtime coin toss. "
+                    f"{winner_name} {action}; {receiver_name} will receive."
+                )
+            choice_name = (
+                self.state.home_chart.short_name
+                if choice_team_home
+                else self.state.away_chart.short_name
+            )
+            receiver_name = (
+                self.state.home_chart.short_name
+                if receiving_home
+                else self.state.away_chart.short_name
+            )
+            action = "chooses to receive" if winner_receives else "chooses to kick off"
+            return f"{choice_name} {action}. {receiver_name} will receive."
+
         if coin_toss_winner_is_home is None:
             coin_toss_winner_is_home = self.state.ot_coin_toss_winner_is_home
         if coin_toss_winner_is_home is None:
             raise ValueError("The overtime coin toss winner is not known")
 
-        rules = self.get_overtime_rules()
         if winner_receives is None:
             winner_receives = rules.coin_toss_winner_receives
 
         self.state.ot_coin_toss_winner_is_home = coin_toss_winner_is_home
         self.state.ot_coin_toss_resolved = True
+        self.state.ot_decision_type = None
+        self.state.ot_choice_team_home = None
         receiving_home = (
             coin_toss_winner_is_home if winner_receives else not coin_toss_winner_is_home
         )
         # Possession is the team with the ball: the receiver, once it catches on.
         self.state.ot_receiving_home = receiving_home
         self.state.is_home_possession = receiving_home
+        if period == 1:
+            self.state.ot_initial_coin_toss_winner_is_home = coin_toss_winner_is_home
+            self.state.ot_initial_toss_winner_deferred = not winner_receives
+            self._begin_overtime_possession(receiving_home)
 
         winner_name = (
             self.state.home_chart.short_name
@@ -8073,11 +8391,207 @@ class PaydirtGameEngine:
         receiver_name = (
             self.state.home_chart.short_name if receiving_home else self.state.away_chart.short_name
         )
-        return f"{winner_name} wins the overtime coin toss. {receiver_name} will receive."
+        prefix = "Fifth overtime: " if period == 5 else ""
+        toss_name = "new coin toss" if period >= 5 else "overtime coin toss"
+        return (
+            f"{prefix}{winner_name} wins the {toss_name}. "
+            f"{receiver_name} will receive."
+        )
+
+    def _begin_overtime_possession(self, receiving_home: bool) -> None:
+        """Initialize the first opportunity of the opening overtime period."""
+        self.state.ot_first_possession_team_home = receiving_home
+        self.state.ot_first_possession_complete = False
+        self.state.ot_first_possession_scored = False
+        self.state.ot_first_possession_was_td = False
+        self.state.ot_second_possession_started = False
+        self.state.ot_second_possession_complete = False
+
+    def overtime_kicking_home(self) -> bool:
+        """Return the home kicking side for the resolved overtime period."""
+        if self.state.ot_receiving_home is None:
+            raise ValueError("The overtime receiving side has not been resolved")
+        return not self.state.ot_receiving_home
+
+    def _sync_overtime_possession_state(self) -> None:
+        """Reflect the current possession in the 2025 both-possession flags."""
+        if not self.state.is_overtime:
+            return
+        first_team_home = self.state.ot_first_possession_team_home
+        if first_team_home is None:
+            return
+        if self.state.is_home_possession == first_team_home:
+            if self.state.ot_second_possession_started:
+                self.state.ot_second_possession_complete = True
+        else:
+            self.state.ot_first_possession_complete = True
+            self.state.ot_second_possession_started = True
+
+    def _record_overtime_return_possessions(
+        self, possession_home: bool, fumbles_lost: list[bool],
+    ) -> None:
+        """Record every possession in a return chain, including a double change."""
+        if not self.state.is_overtime:
+            return
+        rules = self.get_overtime_rules()
+        if rules.get_format(self.state.is_playoff) != OvertimeFormat.BOTH_POSSESSION:
+            return
+        first_team_home = self.state.ot_first_possession_team_home
+        if first_team_home is None:
+            return
+        for team_home in [*fumbles_lost, possession_home]:
+            if team_home == first_team_home:
+                if self.state.ot_second_possession_started:
+                    self.state.ot_second_possession_complete = True
+            else:
+                self.state.ot_first_possession_complete = True
+                self.state.ot_second_possession_started = True
+
+    def _both_overtime_possessions_complete(self) -> bool:
+        """Whether both teams have completed their required overtime opportunity."""
+        return bool(
+            self.state.ot_first_possession_complete
+            and self.state.ot_second_possession_started
+            and self.state.ot_second_possession_complete
+        )
+
+    def _mark_overtime_kickoff_opportunity(
+        self, kicking_home: bool, *, recovered_by_kicker: bool,
+    ) -> None:
+        """Record the receiving team's 2025 opportunity on a post-score kickoff."""
+        if not self.state.is_overtime:
+            return
+        first_team_home = self.state.ot_first_possession_team_home
+        if first_team_home is None or not self.state.ot_first_possession_complete:
+            return
+        if kicking_home != first_team_home:
+            return
+        self.state.ot_second_possession_started = True
+        if recovered_by_kicker:
+            self.state.ot_second_possession_complete = True
+
+    def _finalize_overtime_possession(self) -> None:
+        """End 2025 overtime once both teams have possessed and one team leads."""
+        if not self.state.is_overtime or self.state.game_over:
+            return
+        rules = self.get_overtime_rules()
+        if rules.get_format(self.state.is_playoff) != OvertimeFormat.BOTH_POSSESSION:
+            return
+        self._sync_overtime_possession_state()
+        if (
+            self._both_overtime_possessions_complete()
+            and self.state.home_score != self.state.away_score
+        ):
+            self.state.game_over = True
+
+    def _start_next_overtime_period(
+        self, *, reset_opportunities: bool, alternate_receiver: bool,
+    ) -> None:
+        """Advance the overtime period, optionally starting a new opportunity cycle."""
+        rules = self.get_overtime_rules()
+        self.state.ot_period += 1
+        self.state.quarter = 4 + self.state.ot_period
+        self.state.time_remaining = rules.get_period_length_minutes(self.state.is_playoff)
+        self.state.two_minute_warning_called = False
+
+        if self.state.is_playoff and self.state.ot_period >= 3 and self.state.ot_period % 2 == 1:
+            # Rule 16-1-4(g): each half of overtime gets three timeouts.
+            # Odd periods start a new half (OT3, OT5, OT7, ...).
+            timeouts = rules.get_timeouts(True)
+            self.state.home_timeouts = timeouts
+            self.state.away_timeouts = timeouts
+
+        # Rule 16-1-4(e) gives the first-toss loser a choice in the third
+        # overtime; Rule 16-1-4(i) calls for a new toss after the fourth.
+        if self.state.is_playoff and self.state.ot_period == 3:
+            initial_winner = self.state.ot_initial_coin_toss_winner_is_home
+            if initial_winner is None:
+                initial_winner = self.state.ot_coin_toss_winner_is_home
+            if initial_winner is None:
+                initial_winner = (
+                    not self.state.ot_receiving_home
+                    if self.state.ot_receiving_home is not None
+                    else True
+                )
+            self.state.ot_coin_toss_resolved = False
+            self.state.ot_decision_type = "choice"
+            self.state.ot_choice_team_home = (
+                initial_winner
+                if self.state.ot_initial_toss_winner_deferred
+                else not initial_winner
+            )
+        elif (
+            self.state.is_playoff
+            and self.state.ot_period >= 5
+            and (self.state.ot_period - 1) % 4 == 0
+        ):
+            self.state.ot_coin_toss_resolved = False
+            self.state.ot_decision_type = "toss"
+            self.state.ot_choice_team_home = None
+            self.state.ot_coin_toss_winner_is_home = None
+        else:
+            self.state.ot_decision_type = None
+            self.state.ot_choice_team_home = None
+
+        if not reset_opportunities:
+            return
+
+        self.state.ot_first_possession_complete = False
+        self.state.ot_first_possession_scored = False
+        self.state.ot_first_possession_was_td = False
+        self.state.ot_first_possession_team_home = None
+        self.state.ot_second_possession_started = False
+        self.state.ot_second_possession_complete = False
+
+        # The team that received the previous period kicks this one off, so the
+        # receiving side alternates.
+        previous_receiver = self.state.ot_receiving_home
+        if previous_receiver is None:
+            winner = self.state.ot_coin_toss_winner_is_home
+            previous_receiver = (
+                winner if rules.coin_toss_winner_receives else not winner
+            )
+        if alternate_receiver:
+            self.state.ot_receiving_home = not previous_receiver
+            self.state.is_home_possession = not previous_receiver
+            self.state.ot_first_possession_team_home = not previous_receiver
 
     def _check_overtime_end(self):
         """Check if overtime period has ended and handle accordingly."""
+        if self.state.game_over:
+            return
         rules = self.get_overtime_rules()
+        fmt = rules.get_format(self.state.is_playoff)
+        self._sync_overtime_possession_state()
+
+        if fmt == OvertimeFormat.BOTH_POSSESSION:
+            if not self.state.is_playoff:
+                if self.state.home_score != self.state.away_score:
+                    self.state.game_over = True
+                    return
+                max_periods = rules.get_max_periods(False)
+                if (
+                    (max_periods > 0 and self.state.ot_period >= max_periods)
+                    or rules.can_end_in_tie_regular
+                ):
+                    self.state.game_over = True
+                    return
+                self._start_next_overtime_period(
+                    reset_opportunities=True, alternate_receiver=True,
+                )
+                return
+            if self._both_overtime_possessions_complete():
+                if self.state.home_score != self.state.away_score:
+                    self.state.game_over = True
+                    return
+                self._start_next_overtime_period(
+                    reset_opportunities=False, alternate_receiver=False,
+                )
+                return
+            self._start_next_overtime_period(
+                reset_opportunities=False, alternate_receiver=False,
+            )
+            return
 
         if self.state.home_score != self.state.away_score:
             # Someone scored - game over
@@ -8094,28 +8608,16 @@ class PaydirtGameEngine:
             return
 
         # Start another OT period (playoffs continue until someone wins)
-        self.state.ot_period += 1
-        self.state.quarter = 4 + self.state.ot_period
-        self.state.time_remaining = rules.period_length_minutes
-        self.state.two_minute_warning_called = False
-        self.state.ot_first_possession_complete = False
-        self.state.ot_first_possession_scored = False
-        self.state.ot_first_possession_was_td = False
-
-        # The team that received the previous period kicks this one off, so the
-        # receiving side alternates.
-        previous_receiver = self.state.ot_receiving_home
-        if previous_receiver is None:
-            winner = self.state.ot_coin_toss_winner_is_home
-            previous_receiver = (
-                winner if self.get_overtime_rules().coin_toss_winner_receives else not winner
-            )
-        self.state.ot_receiving_home = not previous_receiver
-        self.state.is_home_possession = not previous_receiver
-        self.state.ot_coin_toss_resolved = False
+        self._start_next_overtime_period(reset_opportunities=True, alternate_receiver=True)
 
     def check_overtime_score(
-        self, scored: bool, was_touchdown: bool, scoring_team_is_home: bool
+        self,
+        scored: bool,
+        was_touchdown: bool,
+        scoring_team_is_home: bool,
+        *,
+        was_safety: bool = False,
+        return_touchdown: bool = False,
     ) -> bool:
         """
         Check if a score in overtime ends the game.
@@ -8124,6 +8626,8 @@ class PaydirtGameEngine:
             scored: Whether a score occurred
             was_touchdown: Whether the score was a touchdown
             scoring_team_is_home: Whether the home team scored
+            was_safety: Whether the score was a safety
+            return_touchdown: Whether the touchdown came from a turnover return
 
         Returns:
             True if game is over, False if it continues
@@ -8132,13 +8636,14 @@ class PaydirtGameEngine:
             return False
 
         rules = self.get_overtime_rules()
+        fmt = rules.get_format(self.state.is_playoff)
 
-        if rules.format == OvertimeFormat.SUDDEN_DEATH:
+        if fmt == OvertimeFormat.SUDDEN_DEATH:
             # Any score wins in sudden death
             self.state.game_over = True
             return True
 
-        elif rules.format == OvertimeFormat.MODIFIED_SUDDEN_DEATH:
+        if fmt == OvertimeFormat.MODIFIED_SUDDEN_DEATH:
             # First possession TD wins
             if not self.state.ot_first_possession_complete:
                 self.state.ot_first_possession_scored = True
@@ -8156,6 +8661,68 @@ class PaydirtGameEngine:
                 # After both teams have possessed the ball, a score ends the
                 # game only when it creates a lead. A matching response field
                 # goal leaves the game tied and starts true sudden death.
+                if self.state.home_score != self.state.away_score:
+                    self.state.game_over = True
+                    return True
+                return False
+
+        if fmt == OvertimeFormat.BOTH_POSSESSION:
+            if self.state.ot_first_possession_team_home is None:
+                # Preserve compatibility with callers that seed overtime state
+                # directly instead of going through start_overtime().
+                self.state.ot_first_possession_team_home = scoring_team_is_home
+            first_team_home = self.state.ot_first_possession_team_home
+            self._sync_overtime_possession_state()
+
+            if scoring_team_is_home == first_team_home:
+                if self.state.ot_second_possession_started:
+                    self.state.ot_second_possession_complete = True
+                else:
+                    self.state.ot_first_possession_complete = True
+            else:
+                self.state.ot_first_possession_complete = True
+                self.state.ot_second_possession_started = True
+                self.state.ot_second_possession_complete = True
+
+            if was_safety:
+                # A safety is either the kickoff-safety exception on the
+                # receiving team's initial possession or a defensive score
+                # after both opportunities; it always ends the game.
+                self.state.ot_first_possession_complete = True
+                self.state.ot_second_possession_started = True
+                self.state.ot_second_possession_complete = True
+                self.state.game_over = True
+                return True
+
+            if return_touchdown:
+                # Rule 16-1-5(a): if the second team loses possession by
+                # interception or fumble, the down runs to conclusion and all
+                # points count. The turnover ends the opponent's possession,
+                # so the game is over regardless of the resulting score.
+                self.state.ot_first_possession_complete = True
+                self.state.ot_second_possession_started = True
+                self.state.ot_second_possession_complete = True
+                self.state.game_over = True
+                return True
+
+            if was_touchdown:
+                # Any touchdown, including a return, normally carries a Try.
+                # Once both opportunities are complete, only a score that
+                # puts the scoring team ahead ends the game immediately;
+                # otherwise the Try still decides the result.
+                if self._both_overtime_possessions_complete():
+                    if self.state.home_score > self.state.away_score:
+                        scoring_team_leads = scoring_team_is_home
+                    elif self.state.away_score > self.state.home_score:
+                        scoring_team_leads = not scoring_team_is_home
+                    else:
+                        scoring_team_leads = False
+                    if scoring_team_leads:
+                        self.state.game_over = True
+                        return True
+                return False
+
+            if self._both_overtime_possessions_complete():
                 if self.state.home_score != self.state.away_score:
                     self.state.game_over = True
                     return True

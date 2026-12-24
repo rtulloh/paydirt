@@ -217,7 +217,8 @@ def capture_team_play(method: Callable) -> Callable:
     def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
         if self._team_stats_depth:
             return method(self, *args, **kwargs)
-        pending = bool(self._team_stats_context.get("pending"))
+        previous_context = self._team_stats_context
+        pending = bool(previous_context.get("pending"))
         if not pending:
             self._team_stats_context = {
                 "home": self.state.is_home_possession,
@@ -243,6 +244,9 @@ def capture_team_play(method: Callable) -> Callable:
         self._team_stats_depth = 1
         try:
             outcome = method(self, *args, **kwargs)
+        except Exception:
+            self._team_stats_context = previous_context
+            raise
         finally:
             self._team_stats_depth = 0
         if (

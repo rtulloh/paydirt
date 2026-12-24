@@ -28,7 +28,7 @@ from .game_engine import PaydirtGameEngine
 from .game_state import PenaltySituation
 from .offense_strategy import OffensiveStrategy
 from .play_resolver import CHART_PLAY_TYPES, DefenseType, PlayType, ResultType, is_passing_play
-from .season_rules import AIBehavior
+from .season_rules import AIBehavior, KickoffConfig
 from .tendency_policy import (
     BLITZ_WEIGHT_SCALE,
     EARLY_DOWN_RUN_TILT,
@@ -1523,7 +1523,9 @@ class ComputerAI:
 
         return False
 
-    def should_onside_kick(self, game: PaydirtGameEngine) -> bool:
+    def should_onside_kick(
+        self, game: PaydirtGameEngine, kicking_home: bool | None = None
+    ) -> bool:
         """
         Determine if CPU should attempt an onside kick.
 
@@ -1532,8 +1534,18 @@ class ComputerAI:
         - Need the ball back to have a chance to win
         """
         state = game.state
+        if kicking_home is None:
+            kicking_home = state.is_home_possession
 
-        if state.is_home_possession:
+        kickoff_rules = getattr(
+            getattr(game, "season_rules", None), "kickoff", None
+        )
+        if isinstance(kickoff_rules, KickoffConfig) and not game.can_attempt_onside_kick(
+            kicking_home
+        ):
+            return False
+
+        if kicking_home:
             score_diff = state.home_score - state.away_score
         else:
             score_diff = state.away_score - state.home_score
@@ -2351,7 +2363,11 @@ def cpu_should_go_for_two(
     return ai.should_go_for_two(game, try_pending=try_pending)
 
 
-def cpu_should_onside_kick(game: PaydirtGameEngine, ai: ComputerAI | None = None) -> bool:
+def cpu_should_onside_kick(
+    game: PaydirtGameEngine,
+    ai: ComputerAI | None = None,
+    kicking_home: bool | None = None,
+) -> bool:
     """
     Determine if CPU should attempt an onside kick.
 
@@ -2364,7 +2380,7 @@ def cpu_should_onside_kick(game: PaydirtGameEngine, ai: ComputerAI | None = None
     """
     if ai is None:
         ai = ComputerAI(aggression=0.5)
-    return ai.should_onside_kick(game)
+    return ai.should_onside_kick(game, kicking_home=kicking_home)
 
 
 def cpu_should_accept_penalty(

@@ -114,6 +114,27 @@ def test_explicit_conversion_marker_survives_missing_provider_flag(play_type: st
     assert season.excluded_conversions[0]["evidence"] == "explicit_description"
 
 
+def test_offsetting_penalty_no_play_conversion_is_ignored() -> None:
+    row = _row(
+        play_type="no_play",
+        two_point_attempt="",
+        penalty="",
+        penalty_type="",
+        desc=(
+            "TWO-POINT CONVERSION ATTEMPT. 8-L.Jackson pass to 89-M.Andrews is incomplete. "
+            "ATTEMPT FAILS. Penalty on DET-32-B.Branch, Defensive Holding, offsetting, "
+            "enforced at DET 2 - No Play. Penalty on BAL-77-D.Faalele, Ineligible Downfield "
+            "Pass, offsetting."
+        ),
+    )
+    season = classify_nflverse_rows([row])
+    assert not season.plays
+    assert not season.excluded_conversions
+    assert season.diagnostics["not_applicable_two_point_flags"] == 1
+    assert season.diagnostics.get("missing_two_point_flags", 0) == 0
+    assert season.diagnostics.get("excluded_conversion_rows", 0) == 0
+    assert season.diagnostics["ignored_no_play"] == 1
+
 
 @pytest.mark.parametrize("overrides,procedure", [
     ({"play_type": "no_play", "penalty": 1, "penalty_team": "BUF",
