@@ -373,8 +373,8 @@ regression and the complete readiness decision. Both retain noncertification.
   normalized inputs from opponent weekly rows. Season-ranking audits additionally
   require the configured season to match the schedule and validate normalized
   inventories before building totals; weekly sources must reconcile each team's
-  offense and defense row counts and scheduled opponents with its scheduled games,
-  and the league total with two rows per game.
+  offense and defense row counts, opponents, and week/opponent matchups with its
+  scheduled games, and the league total with two rows per game.
 - **Weighted tactics:** every team's formations are combined with controlled
   offensive inputs through real priority and supplemental resolution, using
   physical dice probability. Declared formation benefits and costs are checked

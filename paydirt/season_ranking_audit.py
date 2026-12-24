@@ -1550,6 +1550,8 @@ def load_weekly_source(
     defensive_rows: Counter[str] = Counter()
     offensive_opponents: dict[str, Counter[str]] = defaultdict(Counter)
     defensive_opponents: dict[str, Counter[str]] = defaultdict(Counter)
+    offensive_matchups: dict[str, Counter[tuple[str, str]]] = defaultdict(Counter)
+    defensive_matchups: dict[str, Counter[tuple[str, str]]] = defaultdict(Counter)
     opener = gzip.open if Path(weekly_path).suffix == ".gz" else open
     with opener(Path(weekly_path), "rt", newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
@@ -1557,10 +1559,13 @@ def load_weekly_source(
                 continue
             team = str(row["team"]).upper()
             opponent = str(row["opponent_team"]).upper()
+            week = str(row.get("week", "")).strip()
             offensive_rows[team] += 1
             defensive_rows[opponent] += 1
             offensive_opponents[team][opponent] += 1
             defensive_opponents[opponent][team] += 1
+            offensive_matchups[team][(week, opponent)] += 1
+            defensive_matchups[opponent][(week, team)] += 1
             values = {
                 "pass_att": int(_float_field(row, "attempts")),
                 "pass_yds": int(_float_field(row, "passing_yards")),
@@ -1576,14 +1581,21 @@ def load_weekly_source(
     errors: list[str] = []
     for folder, abbreviation in sorted(by_folder.items()):
         scheduled_opponents: Counter[str] = Counter()
+        scheduled_matchups: Counter[tuple[str, str]] = Counter()
         for game in games:
             away = str(game["away"])
             home = str(game["home"])
+            week = str(game.get("week", "")).strip()
             if folder == away:
-                scheduled_opponents[by_folder.get(home, home).upper()] += 1
+                opponent = by_folder.get(home, home).upper()
+                scheduled_opponents[opponent] += 1
+                scheduled_matchups[(week, opponent)] += 1
             elif folder == home:
-                scheduled_opponents[by_folder.get(away, away).upper()] += 1
+                opponent = by_folder.get(away, away).upper()
+                scheduled_opponents[opponent] += 1
+                scheduled_matchups[(week, opponent)] += 1
         expected_opponents = dict(sorted(scheduled_opponents.items()))
+        expected_matchups = dict(sorted(scheduled_matchups.items()))
         scheduled = sum(
             1 for game in games if folder in {str(game["away"]), str(game["home"])}
         )
@@ -1597,15 +1609,34 @@ def load_weekly_source(
                 f"Weekly source {abbreviation} defense rows {defensive_rows[abbreviation]} "
                 f"differ from scheduled games {scheduled}"
             )
-        for side, opponents in (
-            ("offense", offensive_opponents),
-            ("defense", defensive_opponents),
+        for side, row_count, opponents, matchups in (
+            (
+                "offense",
+                offensive_rows[abbreviation],
+                offensive_opponents,
+                offensive_matchups,
+            ),
+            (
+                "defense",
+                defensive_rows[abbreviation],
+                defensive_opponents,
+                defensive_matchups,
+            ),
         ):
+            if row_count != scheduled:
+                continue
             actual_opponents = dict(sorted(opponents[abbreviation].items()))
             if actual_opponents != expected_opponents:
                 errors.append(
                     f"Weekly source {abbreviation} opponents {actual_opponents} "
                     f"differ from scheduled opponents {expected_opponents} ({side})"
+                )
+                continue
+            actual_matchups = dict(sorted(matchups[abbreviation].items()))
+            if actual_matchups != expected_matchups:
+                errors.append(
+                    f"Weekly source {abbreviation} matchups {actual_matchups} "
+                    f"differ from scheduled matchups {expected_matchups} ({side})"
                 )
     total_rows = sum(offensive_rows.values())
     expected_rows = 2 * len(games)

@@ -192,6 +192,7 @@ def _write_normalized_team(
 WEEKLY_COLUMNS = (
     "team",
     "opponent_team",
+    "week",
     "season_type",
     "attempts",
     "passing_yards",
@@ -553,15 +554,22 @@ def test_prepare_season_rejects_missing_and_extra_normalized_stats(tmp_path: Pat
 def test_load_weekly_source_aggregates_regular_rows_and_opponent_defense(tmp_path: Path) -> None:
     weekly = tmp_path / "stats_team_week_2026.csv.gz"
     rows = [
-        ["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110],
-        ["BUF", "ATL", "REG", 35, 300, 24, 2, -15, 20, 90],
-        ["ATL", "BUF", "POST", 99, 999, 99, 9, -99, 99, 999],
+        ["ATL", "BUF", 1, "REG", 30, 250, 20, 3, -20, 25, 110],
+        ["BUF", "ATL", 1, "REG", 35, 300, 24, 2, -15, 20, 90],
+        ["ATL", "BUF", 19, "POST", 99, 999, 99, 9, -99, 99, 999],
     ]
     _write_weekly(weekly, rows)
     team_map = tmp_path / "team-map.json"
     team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
     games = [
-        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28}
+        {
+            "phase": "REG",
+            "week": 1,
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        }
     ]
 
     totals = audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
@@ -588,12 +596,19 @@ def test_load_weekly_source_requires_both_offense_and_defense_rows(tmp_path: Pat
     weekly = tmp_path / "stats_team_week_2026.csv.gz"
     _write_weekly(
         weekly,
-        [["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110]],
+        [["ATL", "BUF", 1, "REG", 30, 250, 20, 3, -20, 25, 110]],
     )
     team_map = tmp_path / "team-map.json"
     team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
     games = [
-        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28}
+        {
+            "phase": "REG",
+            "week": 1,
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        }
     ]
 
     with pytest.raises(ValueError) as error:
@@ -610,15 +625,29 @@ def test_load_weekly_source_rejects_row_counts_that_differ_from_schedule(tmp_pat
     _write_weekly(
         weekly,
         [
-            ["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110],
-            ["BUF", "ATL", "REG", 35, 300, 24, 2, -15, 20, 90],
+            ["ATL", "BUF", 1, "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "ATL", 1, "REG", 35, 300, 24, 2, -15, 20, 90],
         ],
     )
     team_map = tmp_path / "team-map.json"
     team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
     games = [
-        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28},
-        {"phase": "REG", "away": "Bills", "home": "Falcons", "away_score": 17, "home_score": 24},
+        {
+            "phase": "REG",
+            "week": 1,
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        },
+        {
+            "phase": "REG",
+            "week": 2,
+            "away": "Bills",
+            "home": "Falcons",
+            "away_score": 17,
+            "home_score": 24,
+        },
     ]
 
     with pytest.raises(ValueError) as error:
@@ -635,15 +664,22 @@ def test_load_weekly_source_rejects_rows_beyond_scheduled_league_games(tmp_path:
     _write_weekly(
         weekly,
         [
-            ["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110],
-            ["BUF", "ATL", "REG", 35, 300, 24, 2, -15, 20, 90],
-            ["XXX", "XXX", "REG", 1, 7, 1, 0, 0, 1, 4],
+            ["ATL", "BUF", 1, "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "ATL", 1, "REG", 35, 300, 24, 2, -15, 20, 90],
+            ["XXX", "XXX", 1, "REG", 1, 7, 1, 0, 0, 1, 4],
         ],
     )
     team_map = tmp_path / "team-map.json"
     team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
     games = [
-        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28}
+        {
+            "phase": "REG",
+            "week": 1,
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        }
     ]
 
     with pytest.raises(ValueError, match="Weekly source has 3 REG team rows; expected 2 for 1 games"):
@@ -657,10 +693,10 @@ def test_load_weekly_source_rejects_rows_with_wrong_scheduled_opponents(
     _write_weekly(
         weekly,
         [
-            ["ATL", "ARI", "REG", 30, 250, 20, 3, -20, 25, 110],
-            ["BUF", "MIA", "REG", 35, 300, 24, 2, -15, 20, 90],
-            ["ARI", "ATL", "REG", 40, 400, 30, 1, -10, 22, 120],
-            ["MIA", "BUF", "REG", 45, 450, 35, 4, -40, 28, 140],
+            ["ATL", "ARI", 1, "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "MIA", 1, "REG", 35, 300, 24, 2, -15, 20, 90],
+            ["ARI", "ATL", 1, "REG", 40, 400, 30, 1, -10, 22, 120],
+            ["MIA", "BUF", 1, "REG", 45, 450, 35, 4, -40, 28, 140],
         ],
     )
     team_map = tmp_path / "team-map.json"
@@ -676,9 +712,17 @@ def test_load_weekly_source_rejects_rows_with_wrong_scheduled_opponents(
         encoding="utf-8",
     )
     games = [
-        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28},
         {
             "phase": "REG",
+            "week": 1,
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        },
+        {
+            "phase": "REG",
+            "week": 1,
             "away": "Cardinals",
             "home": "Dolphins",
             "away_score": 17,
@@ -701,6 +745,47 @@ def test_load_weekly_source_rejects_rows_with_wrong_scheduled_opponents(
     assert (
         "Weekly source BUF opponents {'MIA': 1} differ from scheduled opponents {'ATL': 1} "
         "(defense)" in message
+    )
+
+
+def test_load_weekly_source_rejects_rematch_rows_for_wrong_week(tmp_path: Path) -> None:
+    weekly = tmp_path / "stats_team_week_2026.csv.gz"
+    _write_weekly(
+        weekly,
+        [
+            ["ATL", "BUF", 1, "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "ATL", 1, "REG", 35, 300, 24, 2, -15, 20, 90],
+            ["ATL", "BUF", 1, "REG", 31, 251, 21, 3, -20, 26, 111],
+            ["BUF", "ATL", 1, "REG", 36, 301, 25, 2, -15, 21, 91],
+        ],
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
+    games = [
+        {
+            "phase": "REG",
+            "week": 1,
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        },
+        {
+            "phase": "REG",
+            "week": 2,
+            "away": "Bills",
+            "home": "Falcons",
+            "away_score": 17,
+            "home_score": 24,
+        },
+    ]
+
+    with pytest.raises(ValueError) as error:
+        audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
+
+    assert (
+        "Weekly source ATL matchups {('1', 'BUF'): 2} differ from scheduled matchups "
+        "{('1', 'BUF'): 1, ('2', 'BUF'): 1} (offense)" in str(error.value)
     )
 
 
