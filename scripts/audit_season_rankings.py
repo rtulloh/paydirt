@@ -137,11 +137,13 @@ def _prepare_season(
     season: str,
     season_config: Mapping[str, Any],
 ) -> dict[str, Any]:
-    games = load_schedule(season_config["schedule"])
+    games = load_schedule(season_config["schedule"], season)
     team_map = load_team_map(season_config["team_map"])
     source_config = season_config["source"]
     if source_config["kind"] == "normalized_stats":
-        source_totals = load_normalized_source(source_config["stats_dir"], games)
+        source_totals = load_normalized_source(
+            source_config["stats_dir"], games, expected_season=season
+        )
     else:
         source_totals = load_weekly_source(source_config["weekly"], team_map, games)
     chart_teams = _chart_teams(season_config["charts_dir"])

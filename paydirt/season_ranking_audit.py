@@ -31,6 +31,7 @@ from .empirical_adjustment import (
     _result_yards,
     fit_additive_effects,
 )
+from .normalized_stats import load_validated_normalized_stats
 from .pfr_play_by_play import EmpiricalPlay
 
 AUDIT_SCHEMA_VERSION = 1
@@ -1432,9 +1433,16 @@ def load_audit_config(config_path: Path, *, root: Path | None = None) -> dict[st
     }
 
 
-def load_schedule(path: Path) -> list[dict[str, Any]]:
+def load_schedule(path: Path, expected_season: Any) -> list[dict[str, Any]]:
     """Load regular-season games from a season schedule file."""
     data = _require_mapping(json.loads(Path(path).read_text(encoding="utf-8")), "schedule")
+    actual_season = data.get("season")
+    if actual_season is None or str(actual_season).strip() == "":
+        raise ValueError(f"Schedule is missing season: {path}")
+    if str(actual_season).strip() != str(expected_season).strip():
+        raise ValueError(
+            f"Schedule season {actual_season!r} differs from expected {expected_season!r}"
+        )
     raw_games = data.get("games")
     if not isinstance(raw_games, list):
         raise ValueError("Schedule games must be a list")
@@ -1479,24 +1487,30 @@ def load_team_map(path: Path) -> dict[str, str]:
 def load_normalized_source(
     stats_dir: Path,
     games: Sequence[Mapping[str, Any]],
+    *,
+    expected_season: Any | None = None,
 ) -> dict[str, TeamTotals]:
     """Build source totals from normalized per-team JSON files."""
+    expected_teams = {str(game["away"]) for game in games} | {
+        str(game["home"]) for game in games
+    }
+    loaded, errors = load_validated_normalized_stats(
+        Path(stats_dir), expected_teams, expected_season=expected_season
+    )
+    if errors:
+        raise ValueError("Invalid normalized stats: " + "; ".join(errors))
     points = schedule_points(games)
-    paths = sorted(Path(stats_dir).glob("*.json"))
-    if not paths:
-        raise ValueError(f"No normalized stats JSON files found in {stats_dir}")
     result: dict[str, TeamTotals] = {}
-    for path in paths:
-        data = json.loads(path.read_text(encoding="utf-8"))
+    for team, data in sorted(loaded.items()):
         offense = data.get("offense", {})
         defense = data.get("defense", {})
         rushing = offense.get("rushing", {})
         passing = offense.get("passing", {})
         def_rushing = defense.get("rushing", {})
         def_passing = defense.get("passing", {})
-        team_points, points_allowed = points.get(path.stem, (0, 0))
-        result[path.stem] = TeamTotals(
-            games=sum(1 for game in games if path.stem in {game["away"], game["home"]}),
+        team_points, points_allowed = points.get(team, (0, 0))
+        result[team] = TeamTotals(
+            games=sum(1 for game in games if team in {game["away"], game["home"]}),
             off_rush_att=int(rushing.get("attempts", 0)),
             off_rush_yds=int(rushing.get("yards", 0)),
             off_pass_att=int(passing.get("attempts", 0)),
@@ -1532,7 +1546,8 @@ def load_weekly_source(
     """Aggregate actual weekly nflverse totals into offense and opponent defense."""
     by_folder = {folder: abbreviation.upper() for abbreviation, folder in team_map.items()}
     weekly: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    observed_teams: set[str] = set()
+    offensive_rows: Counter[str] = Counter()
+    defensive_rows: Counter[str] = Counter()
     opener = gzip.open if Path(weekly_path).suffix == ".gz" else open
     with opener(Path(weekly_path), "rt", newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
@@ -1540,7 +1555,8 @@ def load_weekly_source(
                 continue
             team = str(row["team"]).upper()
             opponent = str(row["opponent_team"]).upper()
-            observed_teams.update((team, opponent))
+            offensive_rows[team] += 1
+            defensive_rows[opponent] += 1
             values = {
                 "pass_att": int(_float_field(row, "attempts")),
                 "pass_yds": int(_float_field(row, "passing_yards")),
@@ -1553,13 +1569,30 @@ def load_weekly_source(
             for prefix, side in (("off_", team), ("def_", opponent)):
                 for key, value in values.items():
                     weekly[side][prefix + key] += value
-    missing_teams = sorted(
-        abbreviation
-        for abbreviation in by_folder.values()
-        if abbreviation not in observed_teams
-    )
-    if missing_teams:
-        raise ValueError(f"Weekly source has no REG rows for: {', '.join(missing_teams)}")
+    errors: list[str] = []
+    for folder, abbreviation in sorted(by_folder.items()):
+        scheduled = sum(
+            1 for game in games if folder in {str(game["away"]), str(game["home"])}
+        )
+        if offensive_rows[abbreviation] != scheduled:
+            errors.append(
+                f"Weekly source {abbreviation} offense rows {offensive_rows[abbreviation]} "
+                f"differ from scheduled games {scheduled}"
+            )
+        if defensive_rows[abbreviation] != scheduled:
+            errors.append(
+                f"Weekly source {abbreviation} defense rows {defensive_rows[abbreviation]} "
+                f"differ from scheduled games {scheduled}"
+            )
+    total_rows = sum(offensive_rows.values())
+    expected_rows = 2 * len(games)
+    if total_rows != expected_rows:
+        errors.append(
+            f"Weekly source has {total_rows} REG team rows; "
+            f"expected {expected_rows} for {len(games)} games"
+        )
+    if errors:
+        raise ValueError("; ".join(errors))
     points = schedule_points(games)
     result: dict[str, TeamTotals] = {}
     for folder, abbreviation in sorted(by_folder.items()):

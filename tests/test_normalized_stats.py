@@ -119,3 +119,34 @@ def test_league_errors_reject_own_offense_duplicate_and_unreconciled_totals() ->
         "league sacks offense total 2 differs from defense total 3" in error
         for error in errors
     )
+
+
+def test_stat_errors_reject_empty_and_partial_core_field_objects() -> None:
+    data = _team()
+    data["offense"]["rushing"] = {}
+    data["offense"]["passing"] = {}
+    data["defense"]["passing"].pop("yards")
+
+    errors = normalized_stat_errors(data, "Alphas")
+
+    assert "Alphas offense.rushing.attempts: missing core field" in errors
+    assert "Alphas offense.rushing.yards: missing core field" in errors
+    assert "Alphas offense.passing.attempts: missing core field" in errors
+    assert "Alphas offense.passing.completions: missing core field" in errors
+    assert "Alphas offense.passing.yards: missing core field" in errors
+    assert "Alphas defense.passing.yards: missing core field" in errors
+
+
+def test_league_errors_reconcile_sack_yards() -> None:
+    data = _team()
+    data["offense"]["passing"]["sacks"] = 2
+    data["defense"]["passing"]["sacks"] = 2
+    data["offense"]["passing"]["sack_yards"] = 10
+    data["defense"]["passing"]["sack_yards"] = 12
+
+    errors = normalized_league_errors({"Alphas": data})
+
+    assert (
+        "normalized stats: league sack yards offense total 10 differs from defense total 12"
+        in errors
+    )

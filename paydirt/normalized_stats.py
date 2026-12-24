@@ -20,8 +20,8 @@ _RECONCILIATION_FIELDS = (
     ("passing", "completions", "passing completions"),
     ("passing", "yards", "passing yards"),
     ("passing", "sacks", "sacks"),
+    ("passing", "sack_yards", "sack yards"),
 )
-_CORE_UNITS = ("rushing", "passing")
 _SPECIAL_TEAM_UNITS = (
     "kickoff",
     "kickoff_return",
@@ -36,6 +36,17 @@ _SPECIAL_TEAM_UNITS = (
 def _is_count(value: Any) -> bool:
     """Return whether a value is a nonnegative integer count."""
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _normalized_season(value: Any) -> int | None:
+    """Return an integer season from a configured integer or numeric string."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
 
 
 def _numeric_value(value: Any) -> int | float:
@@ -64,9 +75,16 @@ def normalized_stat_errors(
             errors.append(f"{name}: {side} source must be an object")
             continue
         if side in {"offense", "defense"}:
-            for unit in _CORE_UNITS:
+            for unit, fields in _CORE_DUPLICATE_FIELDS:
                 if unit not in units:
                     errors.append(f"{name} {side}.{unit}: missing core source")
+                    continue
+                line = units[unit]
+                if not isinstance(line, dict):
+                    continue
+                for field in fields:
+                    if field not in line:
+                        errors.append(f"{name} {side}.{unit}.{field}: missing core field")
         elif side == "special_teams":
             for unit in _SPECIAL_TEAM_UNITS:
                 if unit in units and not isinstance(units[unit], dict):
@@ -167,7 +185,10 @@ def normalized_league_errors(stats_by_team: Mapping[str, Mapping[str, Any]]) -> 
 
 
 def load_validated_normalized_stats(
-    stats_dir: Path, expected_team_names: Collection[str]
+    stats_dir: Path,
+    expected_team_names: Collection[str],
+    *,
+    expected_season: Any | None = None,
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
     """Read an exact normalized-stat inventory and return all validation errors."""
     stats_dir = Path(stats_dir)
@@ -178,6 +199,13 @@ def load_validated_normalized_stats(
         f"normalized stats: unexpected file {paths[name].name}"
         for name in sorted(set(paths) - expected)
     )
+    configured_season: int | None = None
+    if expected_season is not None:
+        candidate = _normalized_season(expected_season)
+        if candidate is None or candidate < 0:
+            errors.append("normalized stats: expected season must be a nonnegative integer")
+        else:
+            configured_season = candidate
     loaded: dict[str, dict[str, Any]] = {}
     for name in sorted(expected & set(paths)):
         path = paths[name]
@@ -192,10 +220,11 @@ def load_validated_normalized_stats(
         loaded[name] = value
     if loaded:
         seasons = {data.get("season") for data in loaded.values()}
-        expected_season = next(iter(seasons)) if len(seasons) == 1 else None
-        if expected_season is None or not _is_count(expected_season):
+        detected_season = next(iter(seasons)) if len(seasons) == 1 else None
+        if detected_season is None or not _is_count(detected_season):
             errors.append("normalized stats: all teams must declare one common nonnegative season")
+        validation_season = configured_season if configured_season is not None else detected_season
         for name, data in loaded.items():
-            errors.extend(normalized_stat_errors(data, name, expected_season))
+            errors.extend(normalized_stat_errors(data, name, validation_season))
         errors.extend(normalized_league_errors(loaded))
     return loaded, errors

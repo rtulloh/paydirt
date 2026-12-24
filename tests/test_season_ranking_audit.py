@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib
 import json
 from pathlib import Path
 
@@ -102,7 +103,9 @@ def _empirical_play(
     )
 
 
-def _write_schedule(path: Path, games: list[dict[str, object]], season: str = "2026") -> None:
+def _write_schedule(
+    path: Path, games: list[dict[str, object]], season: int | str = "2026"
+) -> None:
     path.write_text(
         json.dumps(
             {
@@ -115,6 +118,42 @@ def _write_schedule(path: Path, games: list[dict[str, object]], season: str = "2
     )
 
 
+def _normalized_side(
+    rush_att: int,
+    rush_yds: int,
+    pass_att: int,
+    pass_yds: int,
+    *,
+    sacks: int = 0,
+    sack_yards: int = 0,
+) -> dict[str, object]:
+    return {
+        "rushing": {"attempts": rush_att, "yards": rush_yds},
+        "passing": {
+            "attempts": pass_att,
+            "completions": pass_att,
+            "yards": pass_yds,
+            "sacks": sacks,
+            "sack_yards": sack_yards,
+        },
+    }
+
+
+def _normalized_record(
+    team: str,
+    offense: dict[str, object],
+    defense: dict[str, object],
+    *,
+    season: int = 2026,
+) -> dict[str, object]:
+    return {
+        "season": season,
+        "team_name": team,
+        "offense": offense,
+        "defense": defense,
+    }
+
+
 def _write_normalized_team(
     stats_dir: Path,
     team: str,
@@ -125,37 +164,84 @@ def _write_normalized_team(
     pass_yds: int,
     sacks: int = 0,
     sack_yards: int = 0,
+    defense: dict[str, object] | None = None,
+    season: int = 2026,
 ) -> None:
     stats_dir.mkdir(parents=True, exist_ok=True)
-    (stats_dir / f"{team}.json").write_text(
-        json.dumps(
-            {
-                "season": 2026,
-                "team_name": team,
-                "offense": {
-                    "rushing": {"attempts": rush_att, "yards": rush_yds},
-                    "passing": {
-                        "attempts": pass_att,
-                        "completions": pass_att,
-                        "yards": pass_yds,
-                        "sacks": sacks,
-                        "sack_yards": sack_yards,
-                    },
-                },
-                "defense": {
-                    "rushing": {"attempts": rush_att, "yards": rush_yds},
-                    "passing": {
-                        "attempts": pass_att,
-                        "completions": pass_att,
-                        "yards": pass_yds,
-                        "sacks": sacks,
-                        "sack_yards": sack_yards,
-                    },
-                },
-            }
-        ),
-        encoding="utf-8",
+    offense = _normalized_side(
+        rush_att,
+        rush_yds,
+        pass_att,
+        pass_yds,
+        sacks=sacks,
+        sack_yards=sack_yards,
     )
+    if defense is None:
+        defense = _normalized_side(
+            rush_att,
+            rush_yds,
+            pass_att,
+            pass_yds,
+            sacks=sacks,
+            sack_yards=sack_yards,
+        )
+    payload = _normalized_record(team, offense, defense, season=season)
+    (stats_dir / f"{team}.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+WEEKLY_COLUMNS = (
+    "team",
+    "opponent_team",
+    "season_type",
+    "attempts",
+    "passing_yards",
+    "completions",
+    "sacks_suffered",
+    "sack_yards_lost",
+    "carries",
+    "rushing_yards",
+)
+
+
+def _write_weekly(path: Path, rows: list[list[object]]) -> None:
+    with gzip.open(path, "wt", newline="", encoding="utf-8") as stream:
+        stream.write(",".join(WEEKLY_COLUMNS) + "\n")
+        for row in rows:
+            stream.write(",".join(str(value) for value in row) + "\n")
+
+
+def _write_ranking_inputs(
+    tmp_path: Path,
+    records: dict[str, dict[str, object] | str],
+    *,
+    schedule_season: int | str = "2026",
+) -> dict[str, object]:
+    schedule = tmp_path / "schedule.json"
+    _write_schedule(
+        schedule,
+        [
+            {
+                "phase": "REG",
+                "away": "Alpha",
+                "home": "Beta",
+                "away_score": 20,
+                "home_score": 27,
+            }
+        ],
+        season=schedule_season,
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(json.dumps({"ALP": "Alpha", "BET": "Beta"}), encoding="utf-8")
+    stats_dir = tmp_path / "stats"
+    stats_dir.mkdir()
+    for team, record in records.items():
+        text = record if isinstance(record, str) else json.dumps(record)
+        (stats_dir / f"{team}.json").write_text(text, encoding="utf-8")
+    return {
+        "schedule": schedule,
+        "team_map": team_map,
+        "source": {"kind": "normalized_stats", "stats_dir": stats_dir},
+    }
 
 
 def _all_keys(value: object) -> set[str]:
@@ -319,14 +405,30 @@ def test_load_schedule_and_normalized_source_use_regular_games_and_scores(tmp_pa
     )
     stats = tmp_path / "stats"
     _write_normalized_team(
-        stats, "Alpha", rush_att=30, rush_yds=150, pass_att=40, pass_yds=300, sacks=4, sack_yards=30
+        stats,
+        "Alpha",
+        rush_att=30,
+        rush_yds=150,
+        pass_att=40,
+        pass_yds=300,
+        sacks=4,
+        sack_yards=30,
+        defense=_normalized_side(25, 100, 35, 250, sacks=2, sack_yards=10),
     )
     _write_normalized_team(
-        stats, "Beta", rush_att=25, rush_yds=100, pass_att=35, pass_yds=250, sacks=2, sack_yards=10
+        stats,
+        "Beta",
+        rush_att=25,
+        rush_yds=100,
+        pass_att=35,
+        pass_yds=250,
+        sacks=2,
+        sack_yards=10,
+        defense=_normalized_side(30, 150, 40, 300, sacks=4, sack_yards=30),
     )
 
-    games = audit.load_schedule(schedule)
-    totals = audit.load_normalized_source(stats, games)
+    games = audit.load_schedule(schedule, "2026")
+    totals = audit.load_normalized_source(stats, games, expected_season="2026")
 
     assert len(games) == 2
     assert totals["Alpha"].games == 2
@@ -337,29 +439,125 @@ def test_load_schedule_and_normalized_source_use_regular_games_and_scores(tmp_pa
     assert totals["Beta"].off_pass_att == 35
 
 
+def test_load_schedule_rejects_missing_and_mismatched_season(tmp_path: Path) -> None:
+    schedule = tmp_path / "schedule.json"
+    games = [
+        {
+            "phase": "REG",
+            "away": "Alpha",
+            "home": "Beta",
+            "away_score": 20,
+            "home_score": 27,
+        }
+    ]
+    _write_schedule(schedule, games, season="2025")
+
+    with pytest.raises(ValueError, match="Schedule season '2025' differs from expected '2026'"):
+        audit.load_schedule(schedule, "2026")
+
+    schedule.write_text(json.dumps({"games": games}), encoding="utf-8")
+    with pytest.raises(ValueError, match="Schedule is missing season"):
+        audit.load_schedule(schedule, "2026")
+
+    _write_schedule(schedule, games, season=2026)
+    assert audit.load_schedule(schedule, "2026") == games
+
+
+def test_prepare_season_rejects_duplicate_normalized_defense(tmp_path: Path) -> None:
+    command = importlib.import_module("scripts.audit_season_rankings")
+    alpha_offense = _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=10)
+    records = {
+        "Alpha": _normalized_record("Alpha", alpha_offense, alpha_offense),
+        "Beta": _normalized_record(
+            "Beta",
+            _normalized_side(11, 44, 14, 100, sacks=2, sack_yards=15),
+            _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=10),
+        ),
+    }
+    config = _write_ranking_inputs(tmp_path, records)
+
+    with pytest.raises(ValueError, match="Alpha: normalized defense duplicates own offense"):
+        command._prepare_season("2026", config)
+
+
+def test_prepare_season_rejects_unreconciled_normalized_totals(tmp_path: Path) -> None:
+    command = importlib.import_module("scripts.audit_season_rankings")
+    alpha_offense = _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=10)
+    alpha_defense = _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=10)
+    beta_offense = _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=15)
+    beta_defense = _normalized_side(10, 40, 12, 90, sacks=3, sack_yards=15)
+    records = {
+        "Alpha": _normalized_record("Alpha", alpha_offense, alpha_defense),
+        "Beta": _normalized_record("Beta", beta_offense, beta_defense),
+    }
+    config = _write_ranking_inputs(tmp_path, records)
+
+    with pytest.raises(
+        ValueError,
+        match="normalized stats: league sacks offense total 4 differs from defense total 5",
+    ):
+        command._prepare_season("2026", config)
+
+
+def test_prepare_season_rejects_wrong_normalized_season(tmp_path: Path) -> None:
+    command = importlib.import_module("scripts.audit_season_rankings")
+    alpha_offense = _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=10)
+    alpha_defense = _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=10)
+    beta_offense = _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=15)
+    beta_defense = _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=15)
+    records = {
+        "Alpha": _normalized_record("Alpha", alpha_offense, alpha_defense, season=2025),
+        "Beta": _normalized_record("Beta", beta_offense, beta_defense, season=2025),
+    }
+    config = _write_ranking_inputs(tmp_path, records)
+
+    with pytest.raises(ValueError, match="Alpha: normalized source identity/season mismatch"):
+        command._prepare_season("2026", config)
+
+
+def test_prepare_season_rejects_malformed_normalized_stats(tmp_path: Path) -> None:
+    command = importlib.import_module("scripts.audit_season_rankings")
+    beta_offense = _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=15)
+    records = {
+        "Alpha": "{not-json",
+        "Beta": _normalized_record("Beta", beta_offense, beta_offense),
+    }
+    config = _write_ranking_inputs(tmp_path, records)
+
+    with pytest.raises(ValueError, match="Alpha.json: cannot read normalized stats"):
+        command._prepare_season("2026", config)
+
+
+def test_prepare_season_rejects_missing_and_extra_normalized_stats(tmp_path: Path) -> None:
+    command = importlib.import_module("scripts.audit_season_rankings")
+    alpha_offense = _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=10)
+    extra_offense = _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=15)
+    records = {
+        "Alpha": _normalized_record(
+            "Alpha", alpha_offense, _normalized_side(11, 44, 13, 95, sacks=2, sack_yards=10)
+        ),
+        "Extra": _normalized_record(
+            "Extra", extra_offense, _normalized_side(10, 40, 12, 90, sacks=2, sack_yards=15)
+        ),
+    }
+    config = _write_ranking_inputs(tmp_path, records)
+
+    with pytest.raises(ValueError) as error:
+        command._prepare_season("2026", config)
+
+    message = str(error.value)
+    assert "normalized stats: missing file for Beta" in message
+    assert "normalized stats: unexpected file Extra.json" in message
+
+
 def test_load_weekly_source_aggregates_regular_rows_and_opponent_defense(tmp_path: Path) -> None:
     weekly = tmp_path / "stats_team_week_2026.csv.gz"
-    columns = [
-        "team",
-        "opponent_team",
-        "season_type",
-        "attempts",
-        "passing_yards",
-        "completions",
-        "sacks_suffered",
-        "sack_yards_lost",
-        "carries",
-        "rushing_yards",
-    ]
     rows = [
         ["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110],
         ["BUF", "ATL", "REG", 35, 300, 24, 2, -15, 20, 90],
         ["ATL", "BUF", "POST", 99, 999, 99, 9, -99, 99, 999],
     ]
-    with gzip.open(weekly, "wt", newline="", encoding="utf-8") as stream:
-        stream.write(",".join(columns) + "\n")
-        for row in rows:
-            stream.write(",".join(str(value) for value in row) + "\n")
+    _write_weekly(weekly, rows)
     team_map = tmp_path / "team-map.json"
     team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
     games = [
@@ -384,6 +582,72 @@ def test_load_weekly_source_aggregates_regular_rows_and_opponent_defense(tmp_pat
     assert falcons.points_allowed == 28
     assert bills.def_pass_att == 30
     assert bills.def_rush_yds == 110
+
+
+def test_load_weekly_source_requires_both_offense_and_defense_rows(tmp_path: Path) -> None:
+    weekly = tmp_path / "stats_team_week_2026.csv.gz"
+    _write_weekly(
+        weekly,
+        [["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110]],
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
+    games = [
+        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28}
+    ]
+
+    with pytest.raises(ValueError) as error:
+        audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
+
+    message = str(error.value)
+    assert "Weekly source BUF offense rows 0 differ from scheduled games 1" in message
+    assert "Weekly source ATL defense rows 0 differ from scheduled games 1" in message
+    assert "Weekly source has 1 REG team rows; expected 2 for 1 games" in message
+
+
+def test_load_weekly_source_rejects_row_counts_that_differ_from_schedule(tmp_path: Path) -> None:
+    weekly = tmp_path / "stats_team_week_2026.csv.gz"
+    _write_weekly(
+        weekly,
+        [
+            ["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "ATL", "REG", 35, 300, 24, 2, -15, 20, 90],
+        ],
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
+    games = [
+        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28},
+        {"phase": "REG", "away": "Bills", "home": "Falcons", "away_score": 17, "home_score": 24},
+    ]
+
+    with pytest.raises(ValueError) as error:
+        audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
+
+    message = str(error.value)
+    assert "Weekly source ATL offense rows 1 differ from scheduled games 2" in message
+    assert "Weekly source BUF defense rows 1 differ from scheduled games 2" in message
+    assert "Weekly source has 2 REG team rows; expected 4 for 2 games" in message
+
+
+def test_load_weekly_source_rejects_rows_beyond_scheduled_league_games(tmp_path: Path) -> None:
+    weekly = tmp_path / "stats_team_week_2026.csv.gz"
+    _write_weekly(
+        weekly,
+        [
+            ["ATL", "BUF", "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "ATL", "REG", 35, 300, 24, 2, -15, 20, 90],
+            ["XXX", "XXX", "REG", 1, 7, 1, 0, 0, 1, 4],
+        ],
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
+    games = [
+        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28}
+    ]
+
+    with pytest.raises(ValueError, match="Weekly source has 3 REG team rows; expected 2 for 1 games"):
+        audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
 
 
 def test_file_and_directory_identity_bind_bytes(tmp_path: Path) -> None:
