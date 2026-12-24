@@ -92,6 +92,21 @@ OFFENSE_PLAYS = {
     "F": (PlayType.FIELD_GOAL, "Field Goal", "Attempt a field goal"),
 }
 
+# Map chart-analysis play names to compact/full offensive prompt keys.
+OFFENSE_CHART_KEYS = {
+    "Line Plunge": "1",
+    "Off Tackle": "2",
+    "End Run": "3",
+    "Draw": "4",
+    "Screen": "5",
+    "Short": "6",
+    "Med": "7",
+    "Long": "8",
+    "T/E S/L": "9",
+}
+
+OFFENSE_DEFAULT_KEYS = frozenset((*OFFENSE_CHART_KEYS.values(), "Q"))
+
 DEFENSE_PLAYS = {
     "A": (DefenseType.STANDARD, defense_call_name(DefenseType.STANDARD), "Balanced defense"),
     "B": (DefenseType.SHORT_YARDAGE, defense_call_name(DefenseType.SHORT_YARDAGE), "Goal line / short yardage"),
@@ -494,8 +509,28 @@ def display_box_score(game: PaydirtGameEngine, title: str = "BOX SCORE"):
     print("+" + "-" * 58 + "+")
 
 
+def _compact_offense_recommendation(
+    easy_helper, state, recommended_play: str | None = None
+) -> str | None:
+    """Resolve an explicit or chart-derived compact offense default."""
+    if recommended_play in OFFENSE_DEFAULT_KEYS:
+        return recommended_play
+    suggest = getattr(easy_helper, "suggest_offense_plays", None)
+    if not callable(suggest):
+        return None
+    suggestions = suggest(state.down, state.yards_to_go, 1)
+    if not suggestions:
+        return None
+    return OFFENSE_CHART_KEYS.get(suggestions[0].get("play"))
+
+
 def _get_human_offense_play_compact(
-    game: PaydirtGameEngine, state, no_huddle: bool, easy_helper=None
+    game: PaydirtGameEngine,
+    state,
+    no_huddle: bool,
+    easy_helper=None,
+    *,
+    recommended_play: str | None = None,
 ) -> tuple[PlayType, bool, bool, bool, bool, bool]:
     """Compact offense menu - abbreviated display with '?' for full menu."""
     global AI_HELPER_ENABLED
@@ -503,27 +538,34 @@ def _get_human_offense_play_compact(
     if AI_HELPER_ENABLED and easy_helper:
         _show_easy_mode_helper(easy_helper, game, is_offense=True)
 
-    # Calculate default play
-    team_strength = analyze_team_strength(state.possession_team.offense)
-    if state.yards_to_go <= 2:
-        default_play = "1"
-        default_name = "Plunge"
-    elif state.yards_to_go >= 8:
-        default_play = "7"
-        default_name = "Med Pass"
-    elif state.down == 1:
-        if team_strength == "run":
-            default_play = "3"
-            default_name = "End Run"
-        elif team_strength == "pass":
+    # Calculate default play, preferring the active chart recommendation.
+    recommended_play = _compact_offense_recommendation(
+        easy_helper, state, recommended_play
+    )
+    if recommended_play:
+        default_play = recommended_play
+        default_name = OFFENSE_PLAYS[recommended_play][1]
+    else:
+        team_strength = analyze_team_strength(state.possession_team.offense)
+        if state.yards_to_go <= 2:
+            default_play = "1"
+            default_name = "Plunge"
+        elif state.yards_to_go >= 8:
             default_play = "7"
             default_name = "Med Pass"
+        elif state.down == 1:
+            if team_strength == "run":
+                default_play = "3"
+                default_name = "End Run"
+            elif team_strength == "pass":
+                default_play = "7"
+                default_name = "Med Pass"
+            else:
+                default_play = "3" if random.random() < 0.5 else "7"
+                default_name = "End Run" if default_play == "3" else "Med Pass"
         else:
-            default_play = "3" if random.random() < 0.5 else "7"
-            default_name = "End Run" if default_play == "3" else "Med Pass"
-    else:
-        default_play = "3"
-        default_name = "End Run"
+            default_play = "3"
+            default_name = "End Run"
 
     # Compact prompt - show Z only in easy mode (when easy_helper is available)
     z_option = ",Z" if easy_helper else ""
@@ -629,11 +671,23 @@ def _get_human_offense_play_compact(
                 print("  No Huddle ON")
             else:
                 print("  No Huddle OFF")
-            return _get_human_offense_play_compact(game, state, new_no_huddle)
+            return _get_human_offense_play_compact(
+                game,
+                state,
+                new_no_huddle,
+                easy_helper,
+                recommended_play=default_play,
+            )
 
         if choice_clean == "/":
             display_box_score(game, "CURRENT STATS")
-            return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+            return _get_human_offense_play_compact(
+                game,
+                state,
+                no_huddle,
+                easy_helper,
+                recommended_play=default_play,
+            )
 
         if choice_clean == "Z":
             if easy_helper:
@@ -643,10 +697,22 @@ def _get_human_offense_play_compact(
                     _show_easy_mode_helper(easy_helper, game, is_offense=True)
                 else:
                     print("\n  *** AI HELPER DISABLED ***")
-                return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+                return _get_human_offense_play_compact(
+                    game,
+                    state,
+                    no_huddle,
+                    easy_helper,
+                    recommended_play=default_play,
+                )
             else:
                 print("  Invalid. 1-9,Q,H,S,K,P,F,N,T,W,/ or ? for help")
-                return _get_human_offense_play_compact(game, state, no_huddle, easy_helper)
+                return _get_human_offense_play_compact(
+                    game,
+                    state,
+                    no_huddle,
+                    easy_helper,
+                    recommended_play=default_play,
+                )
 
         if choice_clean == "W":
             # Save game - return special marker to trigger save in main loop

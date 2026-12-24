@@ -24,10 +24,12 @@ from paydirt.play_resolver import DefenseType, PlayResult, PlayType, ResultType
 
 @pytest.fixture(autouse=True)
 def reset_compact_mode():
-    """Reset COMPACT_MODE to default before and after each test."""
+    """Reset interactive display globals before and after each test."""
     ig.COMPACT_MODE = False
+    ig.AI_HELPER_ENABLED = False
     yield
     ig.COMPACT_MODE = False
+    ig.AI_HELPER_ENABLED = False
 
 
 def create_mock_chart(short_name: str, full_name: str) -> TeamChart:
@@ -1037,6 +1039,110 @@ class TestFieldGoalRangeGate:
                 play_type, *_ = ig._get_human_offense_play_compact(game, game.state, False)
         assert play_type is PlayType.PUNT
         assert "out of range" in out.getvalue()
+
+
+class TestCompactCoachAssist:
+    """Compact prompts retain their coach-assist helper and chart default."""
+
+    @staticmethod
+    def _game():
+        from paydirt.game_engine import PaydirtGameEngine
+
+        chart = create_mock_chart("TB '83", "Tampa Bay Buccaneers")
+        game = PaydirtGameEngine(chart, create_mock_chart("STL '83", "St. Louis Cardinals"))
+        game.state.is_home_possession = True
+        game.state.down = 1
+        game.state.yards_to_go = 5
+        return game
+
+    def test_no_huddle_toggle_preserves_helper_and_chart_recommendation(self) -> None:
+        class FakeHelper:
+            @staticmethod
+            def suggest_offense_plays(down, distance, count=3):
+                return [{
+                    "play": "Med",
+                    "target_yards": 3,
+                    "target_rate": 50.0,
+                    "success_rate": 60.0,
+                    "avg_yards": 4.2,
+                    "coverage": 0.8,
+                    "explanation": "Synthetic chart recommendation",
+                }]
+
+            @staticmethod
+            def get_situation_tip(*args):
+                return "Synthetic tip"
+
+        game = self._game()
+        calls = iter(["N", ""])
+        with patch.object(ig, "AI_HELPER_ENABLED", True), patch(
+            "sys.stdout", new_callable=StringIO
+        ) as out, patch("builtins.input", lambda *_: next(calls)), patch(
+            "paydirt.interactive_game.random.random", return_value=0.0
+        ):
+            result = ig._get_human_offense_play_compact(
+                game, game.state, False, easy_helper=FakeHelper()
+            )
+
+        text = out.getvalue()
+        assert text.count("No Huddle ON") == 1
+        assert text.count("AI HELPER (Chart-only Play Suggestions)") == 2
+        assert text.count("Default=7/Medium Pass") == 2
+        assert text.count(",Z") == 2
+        assert result == (PlayType.MEDIUM_PASS, True, False, False, False, False)
+
+    def test_no_huddle_toggle_preserves_explicit_recommended_play(self) -> None:
+        game = self._game()
+        calls = iter(["N", ""])
+        with patch("sys.stdout", new_callable=StringIO) as out, patch(
+            "builtins.input", lambda *_: next(calls)
+        ):
+            result = ig._get_human_offense_play_compact(
+                game,
+                game.state,
+                False,
+                easy_helper=object(),
+                recommended_play="8",
+            )
+
+        text = out.getvalue()
+        assert text.count("Default=8/Long Pass") == 2
+        assert text.count(",Z") == 2
+        assert result == (PlayType.LONG_PASS, True, False, False, False, False)
+
+    def test_empty_helper_recommendation_falls_back_and_stays_stable(self) -> None:
+        class EmptyHelper:
+            @staticmethod
+            def suggest_offense_plays(down, distance, count=3):
+                return []
+
+        game = self._game()
+        calls = iter(["N", ""])
+        with patch("sys.stdout", new_callable=StringIO) as out, patch(
+            "builtins.input", lambda *_: next(calls)
+        ), patch("paydirt.interactive_game.random.random", return_value=0.0):
+            result = ig._get_human_offense_play_compact(
+                game,
+                game.state,
+                False,
+                easy_helper=EmptyHelper(),
+                recommended_play="invalid",
+            )
+
+        text = out.getvalue()
+        assert text.count("Default=3/End Run") == 2
+        assert text.count(",Z") == 2
+        assert result == (PlayType.END_RUN, True, False, False, False, False)
+
+    def test_chart_key_map_matches_analyzer_play_names(self) -> None:
+        from paydirt.ai_analysis import OffenseAnalyzer
+
+        analyzed_plays = {
+            name
+            for name, category in OffenseAnalyzer.PLAY_TYPE_MAP.items()
+            if category in ("run", "pass")
+        }
+        assert set(ig.OFFENSE_CHART_KEYS) == analyzed_plays
 
 
 class TestCompactPuntPenaltyTrace:

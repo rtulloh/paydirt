@@ -133,6 +133,7 @@ still orders Easy above Medium above Hard.
 The CLI helper is available in **Easy mode**, enabled by default. Use `Z` at play selection to toggle it.
 It is not currently available in Medium/Hard CLI games. These keyboard controls do not imply a browser helper panel.
 Use `?` for the full compact-mode menu and `/` for statistics.
+In compact mode, the top chart recommendation becomes the displayed default, and both the helper and default remain active when toggling no-huddle.
 
 The offensive helper ranks up to three callable plays using a down-and-distance target:
 
