@@ -104,6 +104,11 @@ volume section only as a clearly labeled diagnostic.
 
 ## Validation and limits
 
+- The complete Python unit suite passed: 12,749 tests. The #303 preflight-order
+  changes required two synthetic fixture repairs: the joint-adapter fixtures
+  (commit `97ce59c`) and the compound-fumble generation preflight test, whose
+  fixture now supplies reconciled normalized statistics before asserting the
+  unsupported-source rejection.
 - Focused validation passed 78 tests across the season-ranking, joint-adapter
   and documentation suites. `paydirt.season_ranking_audit` measured 73% statement
   and branch coverage with these tests; the remaining uncovered paths are
@@ -112,8 +117,8 @@ volume section only as a clearly labeled diagnostic.
 - Focused unit tests cover volume metrics, profile volume projection, receipt
   structure and provenance labels, manifest mismatches/missing files, and
   projection-code checks against synthetic fixtures only.
-- The joint-adapter suite uses synthetic 2026 fixtures; the separate preceding
-  test-only commit repairs those fixtures for the #303 reconciliation gate.
+- The joint-adapter and compound-fumble tests use synthetic 2026 fixtures only;
+  their repairs preserve the #303 fail-closed validation order.
 - The ranking audit and the four-season receipt remain ignored standalone
   artifacts; no historical or private source data enters unit tests.
 - The #303 chart-byte correction still carries its disclosed pre-existing
