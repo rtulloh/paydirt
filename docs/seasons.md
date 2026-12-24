@@ -283,8 +283,12 @@ two_point_conversion: true
 out_of_bounds_stops_clock: false
 overtime:
   enabled: true
-  format: modified_sudden_death
+  format: both_possession
+  format_playoff: both_possession
   period_length_minutes: 10
+  period_length_minutes_playoff: 15
+  timeouts_regular: 2
+  timeouts_playoff: 3
   max_periods_regular: 1
   max_periods_playoff: 0
   can_end_in_tie_regular: true
@@ -292,7 +296,17 @@ overtime:
   coin_toss_winner_receives: true
 ```
 
-Formats supported here are `sudden_death` and `modified_sudden_death`. A maximum of zero periods means unlimited.
+Formats supported here are `sudden_death`, `modified_sudden_death`, and
+`both_possession`. The 2025 rule change gives both teams an opportunity to
+possess the ball in regular-season overtime (10-minute period) and keeps the
+15-minute postseason period. From 2022, postseason overtime already uses
+`both_possession`; from 2010 through 2024 regular-season overtime remains
+`modified_sudden_death`, where a first-possession touchdown wins immediately.
+Use `format_playoff` and `period_length_minutes_playoff` to override the
+regular-season format and period length for playoff games. A maximum of zero
+periods means unlimited. `timeouts_regular` and `timeouts_playoff` set the
+per-team overtime timeout allotment (2025+ regular season: two; playoffs:
+three).
 Use CLI `--playoff-game` to select playoff rather than regular-season overtime limits.
 
 ### CPU Behavior
@@ -350,7 +364,9 @@ For a bundled installation, prepare the YAML in a source checkout and copy it wi
 The command refuses to overwrite existing rules unless `--force` is supplied. Back up intentional customizations first.
 
 The scaffold's era defaults are: no two-point conversions before 1994; sudden death before 2010;
-modified sudden death from 2010; 15-minute overtime before 2017 and ten minutes from 2017.
+modified sudden death from 2010; both teams guaranteed a possession in the playoffs from 2022 and
+in all overtime games from 2025; 15-minute playoff periods; and 15-minute regular-season periods
+before 2017 falling to ten minutes from 2017.
 Natural out-of-bounds plays stop the clock throughout the game before 1990 and only in the final
 windows from 1990 onward.
 These are defaults provided by the tool, not an exhaustive history of NFL rules. Review the generated YAML.

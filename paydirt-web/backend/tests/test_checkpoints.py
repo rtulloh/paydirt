@@ -8,6 +8,8 @@ import routes
 from fastapi.testclient import TestClient
 from main import app
 
+from paydirt.overtime_rules import OvertimeFormat
+
 
 @pytest.fixture
 def client():
@@ -25,6 +27,163 @@ def new_game(client, **extra):
     })
     assert response.status_code == 200, response.text
     return response.json()['game_id']
+
+
+def _legacy_rule_checkpoint(client, *, old_hash):
+    game_id = new_game(client)
+    raw = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    for side in ('home', 'away'):
+        raw['teams'][side]['hashes']['rules'] = old_hash
+    raw['rules']['sha256'] = old_hash
+    return raw
+
+
+def test_checkpoint_accepts_known_pre_overtime_rules_hash(client):
+    """A pre-#295 checkpoint must restore under its original overtime rules."""
+    raw = _legacy_rule_checkpoint(
+        client, old_hash='01f00149a7e8673d57cfb3162dfa71bdc579e7c4b974a4367eb5513c3be1568a',
+    )
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(raw)})
+
+    assert restored.status_code == 200, restored.text
+    engine = routes.games[restored.json()['game_id']]['engine']
+    rules = engine.get_overtime_rules()
+    assert rules.format == OvertimeFormat.MODIFIED_SUDDEN_DEATH
+    assert rules.get_format(True) == OvertimeFormat.MODIFIED_SUDDEN_DEATH
+    assert rules.get_period_length_minutes(False) == 10.0
+    assert rules.get_period_length_minutes(True) == 10.0
+    assert rules.get_timeouts(False) == 3
+    assert rules.get_timeouts(True) == 3
+
+    engine.state.is_playoff = True
+    engine.state.home_score = engine.state.away_score = 14
+    engine.start_overtime(coin_toss_winner_is_home=True)
+    assert engine.state.time_remaining == 10.0
+    assert engine.check_overtime_score(True, True, True) is True
+
+
+def test_checkpoint_rejects_unknown_rules_hash(client):
+    """Rules-hash compatibility is limited to the explicit known old hashes."""
+    raw = _legacy_rule_checkpoint(client, old_hash='0' * 64)
+
+    before = set(routes.games)
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(raw)})
+
+    assert restored.status_code == 400
+    assert set(routes.games) == before
+
+
+def _legacy_active_overtime_checkpoint(client, *, receiving, winner):
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    engine.state.is_overtime = True
+    engine.state.quarter = 5
+    engine.state.ot_period = 1
+    engine.state.ot_coin_toss_resolved = True
+    engine.state.ot_coin_toss_winner_is_home = winner
+    engine.state.ot_receiving_home = receiving
+    engine.state.ot_first_possession_complete = True
+    engine.state.ot_first_possession_team_home = None
+    raw = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    attrs = raw['engine']['attrs']['state']['attrs']
+    for field in (
+        'ot_first_possession_team_home', 'ot_second_possession_started',
+        'ot_second_possession_complete', 'ot_initial_coin_toss_winner_is_home',
+        'ot_initial_toss_winner_deferred', 'ot_decision_type', 'ot_choice_team_home',
+    ):
+        attrs.pop(field, None)
+    attrs.pop('ot_receiving_home', None)
+    if receiving is not None:
+        attrs['ot_receiving_home'] = receiving
+    attrs['ot_coin_toss_winner_is_home'] = winner
+    attrs['ot_coin_toss_resolved'] = True
+    return raw
+
+
+@pytest.mark.parametrize(
+    ('receiving', 'winner', 'expected'),
+    [(True, True, True), (False, True, False), (None, True, True), (None, False, False)],
+)
+def test_legacy_active_overtime_checkpoint_infers_first_possession(
+    client, receiving, winner, expected,
+):
+    """Old active overtime saves identify first possession from the saved toss."""
+    raw = _legacy_active_overtime_checkpoint(client, receiving=receiving, winner=winner)
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(raw)})
+
+    assert restored.status_code == 200, restored.text
+    state = routes.games[restored.json()['game_id']]['engine'].state
+    assert state.ot_first_possession_team_home is expected
+
+
+def test_legacy_active_overtime_checkpoint_rejects_ambiguous_first_possession(client):
+    """An active overtime checkpoint cannot silently guess a completed first possession."""
+    raw = _legacy_active_overtime_checkpoint(client, receiving=None, winner=None)
+
+    before = set(routes.games)
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(raw)})
+
+    assert restored.status_code == 400
+    assert 'first possession' in restored.json()['detail'].lower()
+    assert set(routes.games) == before
+
+
+def test_checkpoint_preserves_later_overtime_decision(client):
+    """A third-overtime choice survives checkpoint export and restore."""
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    engine.state.is_overtime = True
+    engine.state.quarter = 7
+    engine.state.ot_period = 3
+    engine.state.time_remaining = 15
+    engine.state.ot_coin_toss_resolved = False
+    engine.state.ot_decision_type = 'choice'
+    engine.state.ot_choice_team_home = True
+    engine.state.ot_coin_toss_winner_is_home = True
+    engine.state.ot_initial_coin_toss_winner_is_home = True
+    engine.state.ot_initial_toss_winner_deferred = True
+    engine.state.ot_first_possession_team_home = True
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+
+    restored = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+
+    assert restored.status_code == 200, restored.text
+    state = routes.games[restored.json()['game_id']]['engine'].state
+    assert state.ot_coin_toss_resolved is False
+    assert state.ot_decision_type == 'choice'
+    assert state.ot_choice_team_home is True
+    assert state.ot_initial_toss_winner_deferred is True
+
+
+def test_checkpoint_round_trip_post_toss_pre_kickoff_clears_overtime_pending(client):
+    """A resolved toss with a pending kickoff must not reopen the overtime card."""
+    game_id = new_game(client)
+    game = routes.games[game_id]
+    engine = game['engine']
+    engine.state.is_overtime = True
+    engine.state.quarter = 5
+    engine.state.ot_period = 1
+    engine.state.time_remaining = 10
+    engine.state.ot_coin_toss_resolved = True
+    engine.state.ot_coin_toss_winner_is_home = True
+    engine.state.ot_receiving_home = True
+    engine.state.ot_first_possession_team_home = True
+    engine.state.ot_decision_type = None
+    engine.state.ot_choice_team_home = None
+    game['overtime_pending'] = True
+    game['is_kickoff'] = True
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+
+    restored = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+
+    assert restored.status_code == 200, restored.text
+    state = restored.json()['game_state']
+    assert state['is_overtime'] is True
+    assert state['is_kickoff'] is True
+    assert state['ot_coin_toss_pending'] is False
+    assert state['overtime_pending'] is False
 
 
 @pytest.mark.parametrize('difficulty', ['easy', 'medium', 'hard'])

@@ -27,11 +27,20 @@ it('restores the overtime toss, its winner and the home-governed rules',()=>{
  useGameStore.getState().restoreSession({game_id:'ot',game_state:{
   is_overtime:true,ot_period:1,overtime_pending:true,is_kickoff:false,
   ot_coin_toss_pending:true,ot_coin_toss_winner:null,rules_season:'2025',
-  ot_rules:{format:'modified_sudden_death',period_length_minutes:10,coin_toss_winner_receives:true},
+  ot_rules:{format:'both_possession',period_length_minutes:10,coin_toss_winner_receives:true},
  }});
  expect(useGameStore.getState()).toMatchObject({
   isOvertime:true,otPeriod:1,overtimePending:true,otCoinTossPending:true,otCoinTossWinner:null,
-  otRules:{format:'modified_sudden_death',period_length_minutes:10,coin_toss_winner_receives:true},
+  otRules:{format:'both_possession',period_length_minutes:10,coin_toss_winner_receives:true},
+ });
+});
+it('restores a later overtime decision type and choice team',()=>{
+ useGameStore.getState().restoreSession({game_id:'ot3',game_state:{
+  is_overtime:true,ot_period:3,overtime_pending:false,ot_coin_toss_pending:true,
+  ot_decision_type:'choice',ot_choice_team:'home',rules_season:'2026',
+ }});
+ expect(useGameStore.getState()).toMatchObject({
+  isOvertime:true,otPeriod:3,otCoinTossPending:true,otDecisionType:'choice',otChoiceTeam:'home',
  });
 });
 it('clears the overtime toss once it is resolved',()=>{

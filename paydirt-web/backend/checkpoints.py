@@ -13,7 +13,7 @@ import math
 import random
 import types
 from collections import Counter, defaultdict, deque
-from dataclasses import fields, is_dataclass
+from dataclasses import fields, is_dataclass, replace
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -62,7 +62,31 @@ RECORD_DEFAULTS = {
                               'in_bounds_designation': False},
     # Added with the interactive overtime coin toss. Older saves had no toss
     # screen, so their recorded winner was already resolved.
-    game_state.GameState: {'ot_coin_toss_resolved': True, 'ot_receiving_home': None},
+    game_state.GameState: {
+        'ot_coin_toss_resolved': True,
+        'ot_receiving_home': None,
+        'ot_first_possession_team_home': None,
+        'ot_second_possession_started': False,
+        'ot_second_possession_complete': False,
+        'ot_initial_coin_toss_winner_is_home': None,
+        'ot_initial_toss_winner_deferred': False,
+        'ot_decision_type': None,
+        'ot_choice_team_home': None,
+    },
+}
+
+# The 2025+ overtime metadata added in #295 changes these season-rule files.
+# Existing portable sessions may carry the exact prior bytes, so accept only
+# these reviewed old hashes when the current file still matches its replacement.
+LEGACY_RULES_HASH_EQUIVALENTS = {
+    '2025': {
+        'dc68deb60e928843f7fe6d18485341632284a5e0d42ff9cf442bd8b93cca8adb':
+            '258801bb3dedfbb9a3ea12a818b26f80f27a131b05ea921f2c81acfb448d51bd',
+    },
+    '2026': {
+        '01f00149a7e8673d57cfb3162dfa71bdc579e7c4b974a4367eb5513c3be1568a':
+            '80257073ddddb4d0cdc05b469840388b03e50e12419d31b94ce97f0c10470f1e',
+    },
 }
 
 OBJECT_TYPES = {
@@ -190,6 +214,70 @@ def chart_identity(team: Any, directory: Path) -> dict:
         raise ValueError('Season rules are unavailable')
     hashes['rules'] = hashlib.sha256(rules.read_bytes()).hexdigest()
     return {'season': team.season, 'team_id': team.id, 'hashes': hashes}
+
+
+def rules_hash_matches(season: Any, saved_hash: Any, current_hash: str) -> bool:
+    """Accept the current rules hash or an exact reviewed predecessor."""
+    if saved_hash == current_hash:
+        return True
+    return isinstance(saved_hash, str) and (
+        LEGACY_RULES_HASH_EQUIVALENTS.get(str(season), {}).get(saved_hash)
+        == current_hash
+    )
+
+
+def restored_season_rules(
+    season: Any,
+    saved_hash: Any,
+    current: season_rules.SeasonRules,
+) -> season_rules.SeasonRules:
+    """Recover the governing overtime rules for an accepted legacy checkpoint."""
+    if (
+        isinstance(saved_hash, str)
+        and saved_hash in LEGACY_RULES_HASH_EQUIVALENTS.get(str(season), {})
+    ):
+        return replace(
+            current,
+            overtime=season_rules.legacy_overtime_config(current.overtime),
+        )
+    return current
+
+
+def chart_identity_matches(identity: Any, actual: dict) -> bool:
+    """Compare a checkpoint identity while allowing only known rules upgrades."""
+    if not isinstance(identity, dict) or set(identity) != {'season', 'team_id', 'hashes'}:
+        return False
+    if identity['season'] != actual['season'] or identity['team_id'] != actual['team_id']:
+        return False
+    saved_hashes = identity['hashes']
+    if not isinstance(saved_hashes, dict) or set(saved_hashes) != set(actual['hashes']):
+        return False
+    for name, current_hash in actual['hashes'].items():
+        if name == 'rules':
+            if not rules_hash_matches(actual['season'], saved_hashes[name], current_hash):
+                return False
+        elif saved_hashes[name] != current_hash:
+            return False
+    return True
+
+
+def normalize_legacy_overtime_state(engine: Any) -> None:
+    """Recover first-possession identity for checkpoints written before #295."""
+    state = engine.state
+    if not state.is_overtime or state.ot_first_possession_team_home is not None:
+        return
+    if state.ot_receiving_home is not None:
+        state.ot_first_possession_team_home = state.ot_receiving_home
+        return
+    if state.ot_coin_toss_resolved and state.ot_coin_toss_winner_is_home is not None:
+        rules = engine.get_overtime_rules()
+        winner = state.ot_coin_toss_winner_is_home
+        state.ot_first_possession_team_home = (
+            winner if rules.coin_toss_winner_receives else not winner
+        )
+        return
+    if state.ot_first_possession_complete or state.ot_second_possession_started:
+        raise ValueError('Overtime checkpoint does not identify the first possession team')
 
 
 class Codec:
@@ -405,6 +493,7 @@ def restore_checkpoint(data: dict, game: dict) -> dict:
             or type(state.home_stats) is not game_state.TeamStats
             or type(state.away_stats) is not game_state.TeamStats):
         raise ValueError('Invalid engine state')
+    normalize_legacy_overtime_state(engine)
     if set(session) & {'game_id', 'engine', 'ai', 'home_team', 'away_team', 'created_at'}:
         raise ValueError('Reserved session key')
     if session.get('human_is_home') is not game['human_is_home']:

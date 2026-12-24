@@ -96,6 +96,41 @@ def set_scrimmage(game: PaydirtGameEngine, home: bool, position: int = 50,
     game.state.down, game.state.yards_to_go = 1, 10
 
 
+@pytest.mark.parametrize(
+    ("decision_type", "ot_period", "choice_team_home"),
+    [("choice", 3, True), ("toss", 5, None)],
+)
+def test_auto_game_resolves_pending_overtime_decision_before_next_play(
+    run_scenario: Callable, monkeypatch: pytest.MonkeyPatch,
+    decision_type: str, ot_period: int, choice_team_home: bool | None,
+) -> None:
+    """Auto-game must resolve OT3/OT5 decisions before it calls another play."""
+    def after_opening(game: PaydirtGameEngine) -> None:
+        game.state.is_playoff = True
+        game.state.is_overtime = True
+        game.state.quarter = 4 + ot_period
+        game.state.ot_period = ot_period
+        game.state.time_remaining = 15
+        game.state.home_score = game.state.away_score = 16
+        game.state.ot_coin_toss_resolved = False
+        game.state.ot_decision_type = decision_type
+        game.state.ot_choice_team_home = choice_team_home
+        game.state.ot_initial_coin_toss_winner_is_home = True
+        game.state.ot_coin_toss_winner_is_home = True
+        game.state.ot_first_possession_team_home = True
+        game.state.ot_first_possession_complete = True
+        game.state.ot_second_possession_started = True
+        game.state.ot_second_possession_complete = True
+
+    monkeypatch.setattr("paydirt.game_engine.random.random", lambda: 0.0)
+    result = run_scenario(after_opening=after_opening, plays=())
+
+    assert result["finished"] is False
+    assert result["game"].state.ot_coin_toss_resolved is True
+    assert result["game"].state.ot_receiving_home is True
+    assert len(result["kicks"]) == 2
+
+
 @pytest.mark.parametrize("home", [False, True])
 @pytest.mark.parametrize("accept_play", [False, True])
 def test_scrimmage_penalty_is_resolved_before_next_call(run_scenario: Callable,

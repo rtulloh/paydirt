@@ -2,7 +2,7 @@
 
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -76,9 +76,35 @@ def test_overtime_handoff_defers_the_coin_toss(human_is_home: bool) -> None:
             assert state["is_overtime"] is True
             assert state["ot_coin_toss_pending"] is True
             assert state["ot_coin_toss_winner"] is None
-            assert state["ot_rules"]["format"] == "modified_sudden_death"
+            assert state["ot_rules"]["format"] == "both_possession"
             assert state["ot_rules"]["period_length_minutes"] == 10
             assert state["ot_rules"]["coin_toss_winner_receives"] is True
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_overtime_rules_payload_exposes_2026_both_possession_format() -> None:
+    """The browser receives the 2025+ format and its 15-minute playoff length."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            engine.state.quarter, engine.state.time_remaining = 4, 0
+            engine.state.home_score = engine.state.away_score = 16
+            engine.state.game_over = False
+            game["is_kickoff"] = False
+            engine.start_overtime(defer_coin_toss=True)
+
+            state = client.get(f"/api/game/state/{game_id}").json()
+            rules = state["ot_rules"]
+            assert rules["format"] == "both_possession"
+            assert rules["format_playoff"] == "both_possession"
+            assert rules["period_length_minutes"] == 10
+            assert rules["period_length_minutes_playoff"] == 15
         finally:
             client.delete(f"/api/game/{game_id}")
 
@@ -276,5 +302,266 @@ def test_overtime_start_history_is_labelled_in_overtime() -> None:
             assert history[0]["action"] == "overtime/start"
             assert history[0]["quarter"] == 5
             assert history[0]["timeRemaining"] == 600
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def _advance_to_playoff_overtime_period(engine, *, winner_is_home: bool, period: int) -> None:
+    engine.state.quarter, engine.state.time_remaining = 4, 0
+    engine.state.home_score = engine.state.away_score = 16
+    engine.state.is_playoff = True
+    engine.start_overtime(coin_toss_winner_is_home=winner_is_home)
+    engine.state.ot_period = period - 1
+    engine.state.ot_first_possession_complete = True
+    engine.state.ot_second_possession_started = True
+    engine.state.ot_second_possession_complete = True
+    engine.state.time_remaining = 0
+    engine._check_overtime_end()
+
+
+@pytest.mark.parametrize("human_is_home", [True, False])
+def test_third_overtime_choice_is_resolved_by_the_human_choice_team(human_is_home: bool) -> None:
+    """At OT3 the initial toss loser chooses; the human never sees a new toss."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": human_is_home,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            # Make the human the initial toss loser, who owns the OT3 choice.
+            _advance_to_playoff_overtime_period(
+                engine, winner_is_home=not human_is_home, period=3,
+            )
+
+            state = client.get(f"/api/game/state/{game_id}").json()
+            assert state["ot_period"] == 3
+            assert state["ot_coin_toss_pending"] is True
+            assert state["ot_decision_type"] == "choice"
+            assert state["ot_choice_team"] == ("home" if human_is_home else "away")
+            assert state["ot_coin_toss_winner"] is None or state["ot_coin_toss_winner"] == (
+                "home" if not human_is_home else "away"
+            )
+
+            chosen = client.post("/api/game/overtime/coin-toss", json={
+                "game_id": game_id, "choice": "receive",
+            })
+            assert chosen.status_code == 200, chosen.text
+            body = chosen.json()
+            assert body["choice_required"] is False
+            assert body["game_state"]["is_kickoff"] is True
+            assert body["game_state"]["ot_coin_toss_pending"] is False
+            assert body["game_state"]["possession"] == (
+                "away" if human_is_home else "home"
+            )
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_third_overtime_cpu_choice_resolves_without_a_human_decision() -> None:
+    """When the CPU owns the OT3 choice, an empty choice request resolves it."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            _advance_to_playoff_overtime_period(engine, winner_is_home=True, period=3)
+            state = client.get(f"/api/game/state/{game_id}").json()
+            assert state["ot_choice_team"] == "away"
+
+            resolved = client.post("/api/game/overtime/coin-toss", json={"game_id": game_id})
+
+            assert resolved.status_code == 200, resolved.text
+            body = resolved.json()
+            assert body["choice_required"] is False
+            assert body["game_state"]["ot_coin_toss_pending"] is False
+            assert body["game_state"]["is_kickoff"] is True
+            # Away received, so the human home side is the kicking team.
+            assert body["game_state"]["possession"] == "home"
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_fifth_overtime_requires_a_new_coin_toss_and_preserves_initial_winner() -> None:
+    """OT5 is a fresh toss; OT1's winner remains available for the record."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            _advance_to_playoff_overtime_period(engine, winner_is_home=True, period=5)
+            state = client.get(f"/api/game/state/{game_id}").json()
+            assert state["ot_period"] == 5
+            assert state["ot_coin_toss_pending"] is True
+            assert state["ot_decision_type"] == "toss"
+            assert state["ot_coin_toss_winner"] is None
+
+            tossed = client.post("/api/game/overtime/coin-toss", json={
+                "game_id": game_id, "call": "heads", "coin_result": "heads",
+            })
+            assert tossed.status_code == 200, tossed.text
+            body = tossed.json()
+            assert body["player_won_toss"] is True
+            assert body["choice_required"] is True
+            assert body["game_state"]["ot_decision_type"] == "choice"
+            assert engine.state.ot_initial_coin_toss_winner_is_home is True
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_kickoff_does_not_clear_a_pending_later_overtime_decision() -> None:
+    """A premature kickoff is rejected and leaves the OT3 choice intact."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            _advance_to_playoff_overtime_period(engine, winner_is_home=True, period=3)
+            game["overtime_pending"] = True
+
+            kickoff = client.post("/api/game/kickoff", json={"game_id": game_id})
+
+            assert kickoff.status_code == 400
+            assert "overtime" in kickoff.json()["detail"].lower()
+            state = client.get(f"/api/game/state/{game_id}").json()
+            assert state["ot_coin_toss_pending"] is True
+            assert state["ot_decision_type"] == "choice"
+            assert game["overtime_pending"] is True
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+@pytest.mark.parametrize(
+    ("ot_period", "decision_type"),
+    [(1, "toss"), (3, "choice"), (5, "toss")],
+)
+def test_execute_is_rejected_while_an_overtime_decision_is_pending(
+    ot_period: int, decision_type: str,
+) -> None:
+    """A scrimmage snap cannot bypass a pending overtime choice or toss."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            if ot_period == 1:
+                engine.start_overtime(defer_coin_toss=True)
+            else:
+                _advance_to_playoff_overtime_period(
+                    engine, winner_is_home=True, period=ot_period,
+                )
+            assert engine.state.ot_coin_toss_resolved is False
+            assert engine.state.ot_decision_type == decision_type
+
+            executed = client.post("/api/game/execute", json={
+                "game_id": game_id, "player_play": "1", "cpu_play": "A",
+            })
+
+            assert executed.status_code == 409
+            assert "overtime decision" in executed.json()["detail"].lower()
+            assert engine.state.ot_coin_toss_resolved is False
+            assert engine.state.ot_decision_type == decision_type
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def _set_period_ending_playoff_overtime_tie(engine) -> None:
+    """Put a tied playoff game at 0:00 in OT2, with a home touchdown just scored."""
+    engine.state.is_playoff = True
+    engine.state.is_overtime = True
+    engine.state.ot_period = 2
+    engine.state.quarter = 6
+    engine.state.time_remaining = 0
+    engine.state.ot_coin_toss_resolved = True
+    engine.state.home_score, engine.state.away_score = 14, 20
+    engine.state.is_home_possession = True
+    engine.state.ot_first_possession_team_home = True
+    engine.state.ot_first_possession_complete = True
+    engine.state.ot_second_possession_started = True
+    engine.state.ot_second_possession_complete = True
+    engine._score_touchdown()
+    engine.setup_for_pat()
+
+
+def test_period_ending_extra_point_does_not_arm_kickoff_before_ot3_choice() -> None:
+    """A tied try at the OT2 horn must wait for the OT3 receive/kick choice."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            _set_period_ending_playoff_overtime_tie(engine)
+            game["pending_pat"] = True
+            game["is_kickoff"] = False
+            engine.state.home_chart.special_teams.extra_point_no_good = [1]
+
+            with patch(
+                "paydirt.game_engine.roll_chart_dice", return_value=(1, "Missed PAT"),
+            ):
+                response = client.post(
+                    "/api/game/extra-point", json={"game_id": game_id},
+                )
+
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["is_kickoff"] is False
+            assert body["game_state"]["is_kickoff"] is False
+            assert body["game_state"]["ot_period"] == 3
+            assert body["game_state"]["ot_coin_toss_pending"] is True
+            assert body["game_state"]["ot_decision_type"] == "choice"
+            assert game["is_kickoff"] is False
+            assert engine.state.ot_coin_toss_resolved is False
+            assert engine.state.ball_position == 98
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_period_ending_two_point_does_not_arm_kickoff_before_ot3_choice() -> None:
+    """A failed tying two-point try at the horn also waits for the OT3 choice."""
+    with TestClient(app) as client:
+        created = client.post("/api/game/new", json={
+            "player_team": "Ironclads", "season": "2026", "play_as_home": True,
+        })
+        game_id = created.json()["game_id"]
+        game = games[game_id]
+        engine = game["engine"]
+        try:
+            _set_period_ending_playoff_overtime_tie(engine)
+            game["pending_pat"] = True
+            game["is_kickoff"] = False
+
+            with patch(
+                "paydirt.game_engine.PaydirtGameEngine.run_play",
+                return_value=MagicMock(yards_gained=0, turnover=False, touchdown=False),
+            ):
+                response = client.post("/api/game/two-point", json={
+                    "game_id": game_id, "offense_play": "1", "defense_play": "A",
+                })
+
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["game_state"]["is_kickoff"] is False
+            assert body["game_state"]["ot_period"] == 3
+            assert body["game_state"]["ot_coin_toss_pending"] is True
+            assert body["game_state"]["ot_decision_type"] == "choice"
+            assert game["is_kickoff"] is False
+            assert engine.state.ot_coin_toss_resolved is False
+            assert engine.state.ball_position == 98
         finally:
             client.delete(f"/api/game/{game_id}")

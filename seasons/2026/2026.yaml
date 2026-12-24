@@ -2,8 +2,12 @@ season: 2026
 two_point_conversion: true
 overtime:
   enabled: true
-  format: modified_sudden_death
+  format: both_possession
+  format_playoff: both_possession
   period_length_minutes: 10
+  period_length_minutes_playoff: 15
+  timeouts_regular: 2
+  timeouts_playoff: 3
   max_periods_regular: 1
   max_periods_playoff: 0
   can_end_in_tie_regular: true

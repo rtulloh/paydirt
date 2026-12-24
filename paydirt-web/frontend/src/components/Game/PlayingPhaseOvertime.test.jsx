@@ -16,7 +16,8 @@ vi.mock('../Plays/OffensePlays', () => ({
 
 const initialState = useGameStore.getState();
 const otRules = {
-  format: 'modified_sudden_death', period_length_minutes: 10,
+  format: 'both_possession', format_playoff: 'both_possession',
+  period_length_minutes: 10, period_length_minutes_playoff: 15,
   max_periods_regular: 1, can_end_in_tie_regular: true, coin_toss_winner_receives: true,
 };
 
@@ -143,5 +144,89 @@ describe('Overtime announcement', () => {
 
     fireEvent.click(screen.getByTestId('overtime-continue'));
     expect(screen.queryByTestId('overtime-announcement')).not.toBeInTheDocument();
+  });
+
+  it('shows the third-overtime choice without another coin toss', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, options) => {
+      if (url.endsWith('/overtime/coin-toss')) {
+        const body = JSON.parse(options.body);
+        expect(body.choice).toBe('receive');
+        return { ok: true, json: async () => ({
+          coin_result: null, player_won_toss: null, choice_required: false,
+          game_state: otGameState({
+            ot_period: 3, overtime_pending: false, ot_coin_toss_pending: false,
+            ot_decision_type: null, ot_choice_team: null, is_kickoff: true, possession: 'home',
+          }),
+        }) };
+      }
+      return { ok: true, json: async () => ({ result: { description: 'Gain of 8', yards: 8 }, game_state: otGameState() }) };
+    });
+    useGameStore.setState({
+      ...initialState, gameId: 'ot3', gamePhase: 'playing', humanIsHome: true, homeTeam: { short_name: 'KC' },
+      awayTeam: { short_name: 'DEN' }, isOvertime: true, otPeriod: 3, overtimePending: false,
+      otCoinTossPending: true, otDecisionType: 'choice', otChoiceTeam: 'home', otRules,
+      quarter: 7, timeRemaining: 900, homeScore: 16, awayScore: 16, playLog: [],
+    }, true);
+
+    render(<PlayingPhase />);
+
+    expect(screen.getByText(/Third overtime/i)).toBeInTheDocument();
+    expect(screen.getByText(/Choose who gets the first possession/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('ot-choose-heads')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('ot-choose-receive'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+
+    expect(screen.queryByTestId('overtime-announcement')).not.toBeInTheDocument();
+  });
+
+  it('shows a fresh fifth-overtime coin toss before the choice', async () => {
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url.endsWith('/overtime/coin-toss')) {
+        return { ok: true, json: async () => ({
+          coin_result: 'heads', player_won_toss: true, choice_required: true,
+          game_state: otGameState({
+            ot_period: 5, overtime_pending: false, ot_coin_toss_pending: true,
+            ot_decision_type: 'choice', ot_choice_team: 'home',
+          }),
+        }) };
+      }
+      return { ok: true, json: async () => ({ result: { description: 'Gain of 8', yards: 8 }, game_state: otGameState() }) };
+    });
+    useGameStore.setState({
+      ...initialState, gameId: 'ot5', gamePhase: 'playing', humanIsHome: true, homeTeam: { short_name: 'KC' },
+      awayTeam: { short_name: 'DEN' }, isOvertime: true, otPeriod: 5, overtimePending: false,
+      otCoinTossPending: true, otDecisionType: 'toss', otChoiceTeam: null, otRules,
+      quarter: 9, timeRemaining: 900, homeScore: 16, awayScore: 16, playLog: [],
+    }, true);
+
+    render(<PlayingPhase />);
+
+    expect(screen.getByText(/Fifth overtime/i)).toBeInTheDocument();
+    expect(screen.getByTestId('ot-choose-heads')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ot-choose-heads'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+
+    expect(screen.getByText(/You won the toss/i)).toBeInTheDocument();
+    expect(screen.getByTestId('ot-choose-receive')).toBeInTheDocument();
+  });
+
+  it('does not open a CPU fourth-down decision while overtime is pending', async () => {
+    useGameStore.setState({
+      ...initialState, gameId: 'ot-pending', gamePhase: 'playing', humanIsHome: true,
+      playerOffense: false, homeTeam: { short_name: 'KC' }, awayTeam: { short_name: 'DEN' },
+      homeScore: 16, awayScore: 16, quarter: 5, timeRemaining: 600,
+      down: 4, yardsToGo: 10, ballPosition: 40, isOvertime: true,
+      overtimePending: true, otCoinTossPending: true, otDecisionType: 'toss',
+      otChoiceTeam: null, otRules, playLog: [],
+    }, true);
+
+    render(<PlayingPhase />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+
+    expect(screen.getByTestId('overtime-announcement')).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => (
+      String(url).includes('/cpu-4th-down-decision/')
+    ))).toBe(false);
   });
 });

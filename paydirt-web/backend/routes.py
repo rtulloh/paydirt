@@ -455,6 +455,8 @@ class GameStateResponse(BaseModel):
     # Engine-owned overtime toss: pending until the receiving side is chosen.
     ot_coin_toss_pending: bool = False
     ot_coin_toss_winner: Optional[str] = None
+    ot_decision_type: Optional[str] = None
+    ot_choice_team: Optional[str] = None
     # The home team's season rules govern a cross-season game, including OT.
     ot_rules: Optional[dict[str, Any]] = None
     home_stats: Optional[dict[str, int]] = None
@@ -674,11 +676,20 @@ def _arm_kickoff(game: dict[str, Any], engine, *, from_safety: bool = False) -> 
     A half-ending score is followed by the scheduled second-half kickoff by the
     opening receiver, never by the scoring team's kick.
     """
+    if engine.needs_overtime():
+        _start_owed_overtime(game, engine)
+        return
     if engine.state.game_over:
         # A final try ends the game; nothing is kicked afterwards.
         game["is_kickoff"] = False
         game["safety_free_kick"] = False
         engine.setup_for_kickoff()  # Neutral spot for the final-state display.
+        return
+    if engine.overtime_decision_pending():
+        # A tied period-ending try can open a later overtime period whose
+        # receive/kick choice must resolve before any kickoff is armed.
+        game["is_kickoff"] = False
+        game["safety_free_kick"] = False
         return
     if engine.halftime_pending():
         engine.prepare_second_half_kickoff()
@@ -699,7 +710,9 @@ def _overtime_rules_payload(engine) -> dict[str, Any]:
     rules = engine.get_overtime_rules()
     return {
         "format": rules.format.value,
+        "format_playoff": rules.get_format(is_playoff=True).value,
         "period_length_minutes": rules.period_length_minutes,
+        "period_length_minutes_playoff": rules.get_period_length_minutes(is_playoff=True),
         "max_periods_regular": rules.max_periods_regular,
         "max_periods_playoff": rules.max_periods_playoff,
         "can_end_in_tie_regular": rules.can_end_in_tie_regular,
@@ -740,6 +753,10 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
     # Use stored is_kickoff if not explicitly provided
     if is_kickoff is None:
         is_kickoff = game.get("is_kickoff", False)
+    overtime_pending = bool(
+        game.get("overtime_pending", False)
+        and not game["engine"].state.ot_coin_toss_resolved
+    )
 
     # Get can_go_for_two from season rules if PAT is pending
     can_go_for_two = False
@@ -796,11 +813,20 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         pending_pat=pending_pat,
         can_go_for_two=can_go_for_two,
         is_overtime=game["engine"].state.is_overtime,
-        overtime_pending=game.get("overtime_pending", False),
+        overtime_pending=overtime_pending,
         ot_coin_toss_pending=_overtime_toss_pending(game["engine"]),
         ot_coin_toss_winner=(
             None if game["engine"].state.ot_coin_toss_winner_is_home is None
             else "home" if game["engine"].state.ot_coin_toss_winner_is_home else "away"
+        ),
+        ot_decision_type=(
+            None if game["engine"].state.ot_coin_toss_resolved
+            else game["engine"].state.ot_decision_type
+        ),
+        ot_choice_team=(
+            None if game["engine"].state.ot_coin_toss_resolved
+            or game["engine"].state.ot_choice_team_home is None
+            else "home" if game["engine"].state.ot_choice_team_home else "away"
         ),
         ot_rules=_overtime_rules_payload(game["engine"]) if game["engine"].state.is_overtime else None,
         halftime_pending=game["engine"].halftime_pending(),
@@ -1352,6 +1378,11 @@ async def execute_play(request: PlayRequest):
     if engine.state.game_over:
         raise HTTPException(status_code=400, detail="Game is over")
     _reject_pending_end_zone_action(engine)
+    if engine.overtime_decision_pending():
+        raise HTTPException(
+            status_code=409,
+            detail="An overtime decision is pending; resolve it before the next action",
+        )
 
     # Check if kickoff is needed - use the is_kickoff flag, not engine state
     # (ball at 35 with 1st-and-10 can happen during normal play after returns/turnovers)
@@ -1509,7 +1540,7 @@ async def execute_play(request: PlayRequest):
 
     # Scoring setup must wait for a finalized outcome: a pending penalty choice
     # has recorded no score and must not move the ball before the decision.
-    scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, result)
+    scoring, _, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, result)
 
     # Determine if human needs to make penalty decision
     # offended_team indicates who is "offended" by the penalty (who benefited)
@@ -1580,7 +1611,7 @@ async def execute_play(request: PlayRequest):
             f"[{off_team} vs {def_team}] CPU PENALTY DECISION: {decision_str} @ {field_pos} | {result.description}"
         )
 
-        scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, result)
+        scoring, _, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, result)
 
         # CPU decided, so no pending decision for human
         pending_penalty = False
@@ -1599,20 +1630,19 @@ async def execute_play(request: PlayRequest):
             result = engine.apply_end_zone_interception_return_decision(
                 result, attempt_return
             )
-            scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(
+            scoring, _, pre_kickoff_ball_position = _arm_follow_up_state(
                 game, engine, result
             )
         else:
             engine._last_play_outcome = result
             pending_interception = True
-            scoring, is_pending_pat, pre_kickoff_ball_position = False, False, None
+            scoring, _, pre_kickoff_ball_position = False, False, None
 
     overtime_started = _start_owed_overtime(game, engine)
     # Starting overtime now opens a coin toss, not a kickoff; the toss endpoint
     # arms the kick once the receiving side is chosen.
     response_game_state = game_state_to_response(
-        game,
-        is_kickoff=(scoring and not is_pending_pat) if overtime_started else None,
+        game, is_kickoff=False if overtime_started else None,
     )
     commentary = _web_commentary(
         result,
@@ -1802,12 +1832,16 @@ def _record_overtime_toss(game: dict[str, Any], description: str) -> None:
 
 def _overtime_toss_response(game: dict[str, Any], *, coin_result: str | None = None,
                             player_won_toss: bool | None = None,
-                            choice_required: bool = False) -> dict[str, Any]:
+                            choice_required: bool = False,
+                            decision_type: str | None = None,
+                            choice_team: str | None = None) -> dict[str, Any]:
     return {
         "success": True,
         "coin_result": coin_result,
         "player_won_toss": player_won_toss,
         "choice_required": choice_required,
+        "decision_type": decision_type,
+        "choice_team": choice_team,
         "game_state": game_state_to_response(game).dict(),
     }
 
@@ -1828,30 +1862,37 @@ async def overtime_coin_toss(request: OvertimeCoinTossRequest):
         raise HTTPException(status_code=400, detail="The overtime coin toss is already resolved")
 
     human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
+    decision_type = engine.state.ot_decision_type or "toss"
 
-    if request.choice is not None:
+    if decision_type == "choice":
         if request.call is not None or request.coin_result is not None:
             raise HTTPException(
-                status_code=400, detail="Send the toss call or the receiving choice, not both"
+                status_code=400, detail="Send the receiving choice, not a coin toss"
             )
-        if engine.state.ot_coin_toss_winner_is_home is None:
-            raise HTTPException(status_code=400, detail="Call the coin toss first")
-        winner_is_home = engine.state.ot_coin_toss_winner_is_home
-        if winner_is_home != human_is_home:
-            raise HTTPException(
-                status_code=400, detail="The CPU won the toss and chooses to receive"
-            )
-        description = engine.resolve_overtime_coin_toss(
-            winner_receives=request.choice == "receive"
-        )
+        choice_team_home = engine.state.ot_choice_team_home
+        if choice_team_home is None:
+            raise HTTPException(status_code=400, detail="The overtime choice is not available")
+        human_chooses = choice_team_home == human_is_home
+        if human_chooses:
+            if request.choice is None:
+                raise HTTPException(status_code=400, detail="Choose to receive or kick off")
+            winner_receives = request.choice == "receive"
+        else:
+            # The CPU always elects to receive; no human input is required.
+            winner_receives = True
+        description = engine.resolve_overtime_coin_toss(winner_receives=winner_receives)
         # The engine's possession is the receiving team; the kickoff API expects
         # the kicking side, which is the other team.
         engine.state.is_home_possession = not engine.state.ot_receiving_home
         game["is_kickoff"] = True
+        game["overtime_pending"] = False
         game["safety_free_kick"] = False
         _record_overtime_toss(game, description)
-        print(f"OVERTIME COIN TOSS | {description}")
-        return _overtime_toss_response(game)
+        print(f"OVERTIME DECISION | {description}")
+        return _overtime_toss_response(game, choice_required=False)
+
+    if request.choice is not None:
+        raise HTTPException(status_code=400, detail="Call the coin toss first")
 
     if request.call is None:
         raise HTTPException(status_code=400, detail="Call heads or tails")
@@ -1863,8 +1904,14 @@ async def overtime_coin_toss(request: OvertimeCoinTossRequest):
 
     if player_won_toss:
         # Wait for the winner's receive/kick choice before arming the kickoff.
+        engine.state.ot_decision_type = "choice"
+        engine.state.ot_choice_team_home = winner_is_home
+        if engine.state.ot_period == 1:
+            engine.state.ot_initial_coin_toss_winner_is_home = winner_is_home
         return _overtime_toss_response(
-            game, coin_result=coin_result, player_won_toss=True, choice_required=True
+            game, coin_result=coin_result, player_won_toss=True, choice_required=True,
+            decision_type="choice",
+            choice_team="home" if winner_is_home else "away",
         )
 
     # The CPU won and receives; resolve the toss now and arm its kickoff.
@@ -1873,6 +1920,7 @@ async def overtime_coin_toss(request: OvertimeCoinTossRequest):
     )
     engine.state.is_home_possession = not engine.state.ot_receiving_home
     game["is_kickoff"] = True
+    game["overtime_pending"] = False
     game["safety_free_kick"] = False
     _record_overtime_toss(game, description)
     print(f"OVERTIME COIN TOSS | {description}")
@@ -2013,6 +2061,10 @@ async def perform_kickoff(request: KickoffRequest):
     game = games[request.game_id]
     engine = game["engine"]
     _reject_pending_end_zone_action(engine)
+    if engine.state.is_overtime and not engine.state.ot_coin_toss_resolved:
+        raise HTTPException(
+            status_code=400, detail="Resolve the overtime decision before kicking off"
+        )
 
     # A safety free kick is flagged when the previous score was a safety. The
     # browser sends its normal kickoff spot, so use the kick's own 20 here.
@@ -2304,7 +2356,7 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         else:
             engine._last_play_outcome = new_outcome
             pending_interception = True
-    scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, new_outcome)
+    scoring, _, pre_kickoff_ball_position = _arm_follow_up_state(game, engine, new_outcome)
 
     pending_calls = game.get("history_pending_preplay") or {}
     offense_call, defense_call = _web_outcome_calls(new_outcome)
@@ -2353,6 +2405,7 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         if hasattr(new_outcome.play_type, "value")
         else str(new_outcome.play_type),
     )
+    overtime_started = _start_owed_overtime(game, engine)
 
     return ExecutePlayResponse(
         player_play="PENALTY",
@@ -2365,9 +2418,7 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         dice_roll_defense=0,
         result=play_result,
         game_state=game_state_to_response(
-            game,
-            is_kickoff=(scoring and not is_pending_pat)
-            if _start_owed_overtime(game, engine) else None,
+            game, is_kickoff=False if overtime_started else None,
         ),
     )
 
@@ -2415,9 +2466,10 @@ async def apply_end_zone_interception_decision(request: EndZoneInterceptionDecis
     offense_play = pending_calls.get("history_offense_play") or offense_play
     defense_play = pending_calls.get("history_defense_play") or defense_play
     narrative, trace = _web_presentation(new_outcome)
-    scoring, is_pending_pat, pre_kickoff_ball_position = _arm_follow_up_state(
+    scoring, _, pre_kickoff_ball_position = _arm_follow_up_state(
         game, engine, new_outcome
     )
+    overtime_started = _start_owed_overtime(game, engine)
 
     return ExecutePlayResponse(
         player_play="INT RETURN",
@@ -2456,7 +2508,9 @@ async def apply_end_zone_interception_decision(request: EndZoneInterceptionDecis
             if hasattr(new_outcome.play_type, "value")
             else str(new_outcome.play_type),
         ),
-        game_state=game_state_to_response(game, is_kickoff=scoring and not is_pending_pat),
+        game_state=game_state_to_response(
+            game, is_kickoff=False if overtime_started else None,
+        ),
     )
 
 
@@ -2529,7 +2583,15 @@ def _restored_pending_result(engine: PaydirtGameEngine) -> Optional[PlayResult]:
 @registry.post("/api/game/restore")
 async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
     """Restore only compatible trusted chart editions; register after validation."""
-    from checkpoints import Codec, chart_identity, parse_checkpoint, restore_checkpoint
+    from checkpoints import (
+        Codec,
+        chart_identity,
+        chart_identity_matches,
+        parse_checkpoint,
+        restore_checkpoint,
+        restored_season_rules,
+        rules_hash_matches,
+    )
     try:
         data = parse_checkpoint(request.checkpoint)
         teams = {}
@@ -2542,7 +2604,7 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
             if directory is None or _team_directory(directory, identity["team_id"]) is None:
                 raise ValueError("Required chart edition is unavailable")
             team = load_team_info(directory, identity["team_id"])
-            if chart_identity(team, directory / team.id) != identity:
+            if not chart_identity_matches(identity, chart_identity(team, directory / team.id)):
                 raise ValueError("Chart or rules content differs from saved edition")
             teams[side] = team
             charts[side] = load_team_chart(str(directory / team.id))
@@ -2554,9 +2616,18 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
         if rules_dir is None:
             raise ValueError("Governing rules are unavailable")
         rules_path = rules_dir / f"{rules['season']}.yaml"
-        if rules_path.is_symlink() or hashlib.sha256(rules_path.read_bytes()).hexdigest() != rules['sha256']:
+        if (rules_path.is_symlink()
+                or not rules_hash_matches(
+                    rules['season'],
+                    rules['sha256'],
+                    hashlib.sha256(rules_path.read_bytes()).hexdigest(),
+                )):
             raise ValueError("Governing rules content differs")
-        engine.season_rules = load_season_rules(rules_dir)
+        engine.season_rules = restored_season_rules(
+            rules['season'],
+            rules['sha256'],
+            load_season_rules(rules_dir),
+        )
         # Decode session metadata with a complete, trusted codec before choosing
         # normal AI construction. Nothing enters the active registry yet.
         template = {"engine": engine, "ai": create_computer_ai('hard', engine, cpu_is_home=False)}
@@ -2572,6 +2643,10 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
                 "human_is_home": session['human_is_home'],
                 "home_team": teams['home'], "away_team": teams['away']}
         game = restore_checkpoint(data, game)
+        if game["engine"].state.is_overtime and not game["engine"].state.ot_coin_toss_resolved:
+            game["overtime_pending"] = True
+        elif "overtime_pending" in game:
+            game["overtime_pending"] = False
         # Earlier kickoff checkpoints could retain the engine's owed try while
         # omitting the web flag and PAT setup. Recover that obligation without
         # replaying the score or changing clock, possession or recorded stats.

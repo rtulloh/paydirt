@@ -44,6 +44,8 @@ const initialGameState = {
   overtimePending: false,
   otCoinTossPending: false,
   otCoinTossWinner: null,
+  otDecisionType: null,
+  otChoiceTeam: null,
   otRules: null,
   noHuddleMode: false,
   selectedModifier: null, // 'T', '+', 'S', or null
@@ -124,6 +126,8 @@ export const useGameStore = create((set, get) => ({
     const overtimePending = state.overtime_pending || false
     const otCoinTossPending = state.ot_coin_toss_pending || false
     const otCoinTossWinner = state.ot_coin_toss_winner || null
+    const otDecisionType = state.ot_decision_type || null
+    const otChoiceTeam = state.ot_choice_team || null
     const otRules = state.ot_rules || null
     
     // human_team_id comes from backend
@@ -161,6 +165,8 @@ export const useGameStore = create((set, get) => ({
       overtimePending,
       otCoinTossPending,
       otCoinTossWinner,
+      otDecisionType,
+      otChoiceTeam,
       otRules,
       authoritativeHistory,
       // Reset no-huddle mode on possession change

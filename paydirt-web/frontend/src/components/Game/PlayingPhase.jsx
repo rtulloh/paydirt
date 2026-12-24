@@ -76,6 +76,9 @@ const PlayingPhase = () => {
     isKickoff,
     halftimePending,
     overtimePending,
+    otCoinTossPending,
+    otDecisionType,
+    otChoiceTeam,
     otRules,
     setIsKickoff,
     pendingPat,
@@ -114,13 +117,15 @@ const PlayingPhase = () => {
   const [showOvertime, setShowOvertime] = useState(false);
   // The overtime coin toss lives on the announcement card until possession is set.
   const [otToss, setOtToss] = useState(null);
+  const otCardDismissedRef = useRef(false);
   const halftimeShownRef = useRef(false);
   const halftimeAcknowledgedRef = useRef(false);
-  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || showOvertime || isKickoff;
+  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || otCoinTossPending || showOvertime || isKickoff;
   // A click callback may predate the render that displays the halftime overlay.
   const blocksNormalPlay = () => {
     const current = useGameStore.getState();
-    return normalPlayBlocked || current.halftimePending || current.overtimePending || current.isKickoff;
+    return normalPlayBlocked || current.halftimePending || current.overtimePending
+      || current.otCoinTossPending || current.isKickoff;
   };
   const cpuPatInFlightRef = useRef(false);
   const [saveRecovery, setSaveRecovery] = useState(0);
@@ -158,21 +163,27 @@ const PlayingPhase = () => {
     }
   }, [halftimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice, localExecuting]);
   // Overtime is announced once the engine opens it and stays up through the
-  // coin toss; only CONTINUE or a won-toss choice closes it.
+  // toss, later-period choice, and result until the player continues or chooses.
+  const overtimeDecisionPending = overtimePending || otCoinTossPending;
   useEffect(() => {
-    if (!overtimePending) {
+    if (!overtimeDecisionPending && !otToss) {
+      otCardDismissedRef.current = false;
       setShowOvertime(false);
       setOtToss(null);
       return;
     }
-    if (!pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice) {
+    if (!otCardDismissedRef.current && !pendingPat && !localShowPenaltyChoice && !localShowEndZoneChoice) {
       setShowOvertime(true);
     }
-  }, [overtimePending, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice]);
+  }, [overtimeDecisionPending, otToss, pendingPat, localShowPenaltyChoice, localShowEndZoneChoice]);
+
+  useEffect(() => {
+    otCardDismissedRef.current = false;
+    setOtToss(null);
+  }, [otPeriod]);
 
   const resolveOvertimeToss = async (body) => {
     if (!gameId || localExecuting) return;
-    const isChoice = body.choice != null;
     setLocalExecuting(true);
     setActionError(null);
     try {
@@ -183,24 +194,31 @@ const PlayingPhase = () => {
       });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
-      // The choice response omits the toss fields; keep the visible result.
-      setOtToss(prev => ({
-        coinResult: data.coin_result ?? prev?.coinResult ?? null,
-        playerWonToss: data.player_won_toss ?? prev?.playerWonToss ?? false,
-        choiceRequired: data.choice_required,
-      }));
       updateGameState(data.game_state);
       if (data.choice_required) {
         // Stay on the card for the winner's receive/kick choice.
+        otCardDismissedRef.current = false;
+        setOtToss({
+          coinResult: data.coin_result ?? null,
+          playerWonToss: data.player_won_toss === true,
+          choiceRequired: true,
+        });
         return;
       }
-      if (isChoice || data.player_won_toss) {
-        // The winner chose, or the player won and the card is closing on the
-        // response; possession is set and the kickoff is armed.
-        setShowOvertime(false);
+      if (data.coin_result) {
+        // A lost toss keeps its result visible until CONTINUE opens the kickoff.
+        otCardDismissedRef.current = false;
+        setOtToss({
+          coinResult: data.coin_result,
+          playerWonToss: data.player_won_toss === true,
+          choiceRequired: false,
+        });
+        return;
       }
-      // A lost toss keeps the card up so the player sees the result and
-      // CONTINUE opens the kickoff.
+      // A later-period choice has no coin result; close on the resolved state.
+      otCardDismissedRef.current = true;
+      setOtToss(null);
+      setShowOvertime(false);
     } catch (err) {
       setActionError(err.message || 'The overtime coin toss failed. Please try again.');
     } finally {
@@ -216,6 +234,17 @@ const PlayingPhase = () => {
 
   const handleOvertimeChoice = (choice) => {
     void resolveOvertimeToss({ choice });
+  };
+
+  const handleOvertimeContinue = () => {
+    const humanSide = humanIsHome ? 'home' : 'away';
+    if (!otToss && otDecisionType === 'choice' && otChoiceTeam && otChoiceTeam !== humanSide) {
+      void resolveOvertimeToss({});
+      return;
+    }
+    otCardDismissedRef.current = true;
+    setOtToss(null);
+    setShowOvertime(false);
   };
   // Sync pendingPat from store to local state to show PAT panel
   // Only show if player scored (CPU auto-handles their own PAT)
@@ -253,7 +282,7 @@ const PlayingPhase = () => {
   useEffect(() => {
     // FLOW-026: the engine waits for the end-zone return choice and would reject
     // a new snap, so no coaching query or kick panel may start while it is open.
-    if (localShowEndZoneChoice || localShowPenaltyChoice || sessionPersistence.getFailure()) return;
+    if (localShowEndZoneChoice || localShowPenaltyChoice || overtimeDecisionPending || showOvertime || sessionPersistence.getFailure()) return;
     if (!gameId || localExecuting || isKickoff || gameOver || pendingPat || halftimePending || showHalftime) return;
     if (playerOffense) return;  // Player is on offense, no special handling needed
     if (down !== 4) return;  // Not 4th down
@@ -298,7 +327,8 @@ const PlayingPhase = () => {
   }, [gameId, localExecuting, isKickoff, gameOver, pendingPat, halftimePending, showHalftime,
       localShowEndZoneChoice, localShowPenaltyChoice, playerOffense, down, quarter, timeRemaining, ballPosition, yardsToGo,
       homeScore, awayScore, homeTimeouts, awayTimeouts, cpuGoingForIt, cpuDecisionRetry,
-      pendingCpuFourthDown, clearPendingCpuFourthDown, setPendingCpuFourthDown, saveRecovery]);
+      pendingCpuFourthDown, overtimeDecisionPending, showOvertime,
+      clearPendingCpuFourthDown, setPendingCpuFourthDown, saveRecovery]);
 
   // Clear cpuGoingForIt when down changes away from 4th, possession changes, kickoff, halftime, or game over
   useEffect(() => {
@@ -309,11 +339,12 @@ const PlayingPhase = () => {
 
   // Clear CPU fourth down states during kickoff/halftime/game over
   useEffect(() => {
-    if (isKickoff || showHalftime || gameOver) {
+    if (isKickoff || showHalftime || gameOver || overtimeDecisionPending || showOvertime) {
       clearCpuFourthDownDecision();
       clearPendingCpuFourthDown();
     }
-  }, [isKickoff, showHalftime, gameOver, clearCpuFourthDownDecision, clearPendingCpuFourthDown]);
+  }, [isKickoff, showHalftime, gameOver, overtimeDecisionPending, showOvertime,
+      clearCpuFourthDownDecision, clearPendingCpuFourthDown]);
 
   // Flash scoreboard when home team scores
   useEffect(() => {
@@ -1288,10 +1319,13 @@ const PlayingPhase = () => {
             humanIsHome={humanIsHome}
             rules={otRules}
             rulesSeason={store.rulesSeason || store.currentSeason}
+            period={otPeriod}
+            decisionType={otDecisionType}
+            choiceTeam={otChoiceTeam}
             toss={otToss}
             onCall={handleOvertimeCall}
             onChoice={handleOvertimeChoice}
-            onContinue={() => setShowOvertime(false)}
+            onContinue={handleOvertimeContinue}
           />
         )}
 
@@ -1359,7 +1393,8 @@ const PlayingPhase = () => {
         )}
 
         {/* CPU Decision Panel */}
-        {showCpuDecision && cpuFourthDownDecision && !localShowEndZoneChoice && (
+        {showCpuDecision && cpuFourthDownDecision && !localShowEndZoneChoice
+          && !overtimeDecisionPending && !showOvertime && (
           <div className="px-4 pb-2">
             <CpuDecisionPanel 
               decision={cpuFourthDownDecision} 
@@ -1372,7 +1407,8 @@ const PlayingPhase = () => {
           </div>
         )}
 
-        {pendingCpuFourthDown && !showCpuDecision && !localShowEndZoneChoice && (
+        {pendingCpuFourthDown && !showCpuDecision && !localShowEndZoneChoice
+          && !overtimeDecisionPending && !showOvertime && (
           <div className="px-4 pb-2">
             <CpuDecisionPanel 
               decision={pendingCpuFourthDown} 

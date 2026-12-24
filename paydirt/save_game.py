@@ -13,6 +13,7 @@ from typing import Optional
 from .ai_save import save_ai_data
 from .chart_loader import load_team_chart
 from .game_engine import PaydirtGameEngine, ScoringPlay, TeamStats
+from .season_rules import OvertimeConfig, legacy_overtime_config
 
 DEFAULT_SAVE_FILE = "paydirt_save.json"
 
@@ -70,9 +71,17 @@ def save_game(engine: PaydirtGameEngine, filepath: str = DEFAULT_SAVE_FILE,
         "ot_first_possession_complete": state.ot_first_possession_complete,
         "ot_first_possession_scored": state.ot_first_possession_scored,
         "ot_first_possession_was_td": state.ot_first_possession_was_td,
+        "ot_first_possession_team_home": state.ot_first_possession_team_home,
+        "ot_second_possession_started": state.ot_second_possession_started,
+        "ot_second_possession_complete": state.ot_second_possession_complete,
         "ot_coin_toss_winner_is_home": state.ot_coin_toss_winner_is_home,
+        "ot_initial_coin_toss_winner_is_home": state.ot_initial_coin_toss_winner_is_home,
+        "ot_initial_toss_winner_deferred": state.ot_initial_toss_winner_deferred,
         "ot_coin_toss_resolved": state.ot_coin_toss_resolved,
+        "ot_decision_type": state.ot_decision_type,
+        "ot_choice_team_home": state.ot_choice_team_home,
         "ot_receiving_home": state.ot_receiving_home,
+        "overtime_rules": engine.season_rules.to_dict()["overtime"],
         "is_playoff": state.is_playoff,
         "untimed_down_pending": state.untimed_down_pending,
         # Team stats
@@ -195,6 +204,18 @@ def load_game(filepath: str = DEFAULT_SAVE_FILE) -> tuple | None:
     
     # Create engine with loaded charts (constructor takes home_chart, away_chart)
     engine = PaydirtGameEngine(home_chart, away_chart)
+    saved_overtime = save_data.get("overtime_rules")
+    if saved_overtime is None:
+        # Pre-#295 saves did not carry a rules snapshot. Preserve the rules
+        # that were actually in effect when the save was written.
+        engine.season_rules.overtime = legacy_overtime_config(engine.season_rules.overtime)
+    else:
+        if not isinstance(saved_overtime, dict):
+            raise ValueError("Invalid overtime rules in save")
+        try:
+            engine.season_rules.overtime = OvertimeConfig(**saved_overtime)
+        except TypeError as exc:
+            raise ValueError("Invalid overtime rules in save") from exc
     state = engine.state
     engine.restore_offensive_call_history(save_data.get("offensive_call_history", []))
     engine.home_end_zone_interception_return = save_data.get("home_end_zone_interception_return", False)
@@ -230,9 +251,41 @@ def load_game(filepath: str = DEFAULT_SAVE_FILE) -> tuple | None:
     state.ot_first_possession_complete = save_data.get("ot_first_possession_complete", False)
     state.ot_first_possession_scored = save_data.get("ot_first_possession_scored", False)
     state.ot_first_possession_was_td = save_data.get("ot_first_possession_was_td", False)
+    state.ot_second_possession_started = save_data.get("ot_second_possession_started", False)
+    state.ot_second_possession_complete = save_data.get("ot_second_possession_complete", False)
     state.ot_coin_toss_winner_is_home = save_data.get("ot_coin_toss_winner_is_home", False)
+    state.ot_initial_coin_toss_winner_is_home = save_data.get(
+        "ot_initial_coin_toss_winner_is_home", state.ot_coin_toss_winner_is_home
+    )
+    state.ot_initial_toss_winner_deferred = save_data.get(
+        "ot_initial_toss_winner_deferred", False
+    )
     state.ot_coin_toss_resolved = save_data.get("ot_coin_toss_resolved", True)
+    state.ot_decision_type = save_data.get("ot_decision_type")
+    if state.ot_decision_type is None and state.is_overtime and not state.ot_coin_toss_resolved:
+        state.ot_decision_type = "toss"
+    state.ot_choice_team_home = save_data.get("ot_choice_team_home")
     state.ot_receiving_home = save_data.get("ot_receiving_home")
+    if "ot_first_possession_team_home" in save_data:
+        state.ot_first_possession_team_home = save_data["ot_first_possession_team_home"]
+    elif state.is_overtime:
+        first_possession = state.ot_receiving_home
+        if (
+            first_possession is None
+            and state.ot_coin_toss_resolved
+            and state.ot_coin_toss_winner_is_home is not None
+        ):
+            rules = engine.get_overtime_rules()
+            first_possession = (
+                state.ot_coin_toss_winner_is_home
+                if rules.coin_toss_winner_receives
+                else not state.ot_coin_toss_winner_is_home
+            )
+        state.ot_first_possession_team_home = first_possession
+    else:
+        state.ot_first_possession_team_home = None
+    if state.is_overtime and state.ot_first_possession_complete and state.ot_first_possession_team_home is None:
+        raise ValueError("Overtime save does not identify the first possession team")
     state.is_playoff = save_data.get("is_playoff", False)
     state.untimed_down_pending = save_data.get("untimed_down_pending", False)
     engine._last_play_start_quarter = save_data.get(

@@ -141,7 +141,9 @@ the first half over (after any outstanding try or penalty decision), and the tea
 kickoff kicks off the second half. If regulation ends tied, an **OVERTIME** announcement appears
 once any outstanding try or penalty decision is resolved. It states the governing rules for the game
 (the home team's season rules, even in a cross-season matchup): the period length, whether sudden
-death or modified sudden death applies, and whether a tied overtime period ends the game as a tie.
+death, modified sudden death, or both-possession rules apply, and whether a tied overtime period
+ends the game as a tie. In 2025+ overtime, a first-possession touchdown does not end the game;
+the Try, kickoff, and the opponent's possession follow.
 Call the overtime coin toss with **HEADS** or **TAILS**. If you win, choose **RECEIVE** or
 **KICK OFF**; if the CPU wins, it elects to receive and **CONTINUE** opens the kickoff. The toss and
 every overtime play are written to the play log, labelled `OT1`, `OT2`, and so on. A game saved at

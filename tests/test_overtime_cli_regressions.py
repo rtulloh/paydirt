@@ -26,6 +26,151 @@ def prepare_overtime(game: PaydirtGameEngine, offense_home: bool, score_type: st
     game.state.possession_team.peripheral.fumble_recovered_range = (10, 32)
 
 
+class _StopLoop(Exception):
+    """Stop the CLI before it executes a scrimmage play."""
+
+
+@pytest.mark.parametrize(
+    ("decision_type", "ot_period", "choice_team_home"),
+    [("choice", 3, True), ("toss", 5, None)],
+)
+def test_resume_cli_resolves_pending_overtime_decision_before_next_play(
+    game, monkeypatch, capsys, decision_type: str, ot_period: int,
+    choice_team_home: bool | None,
+) -> None:
+    """A human overtime choice is prompted before the kickoff and next snap."""
+    game.state.is_playoff = True
+    game.state.is_overtime = True
+    game.state.quarter = 4 + ot_period
+    game.state.ot_period = ot_period
+    game.state.time_remaining = 15
+    game.state.home_score = game.state.away_score = 16
+    game.state.ot_coin_toss_resolved = False
+    game.state.ot_decision_type = decision_type
+    game.state.ot_choice_team_home = choice_team_home
+    game.state.ot_initial_coin_toss_winner_is_home = True
+    game.state.ot_coin_toss_winner_is_home = True
+    game.state.ot_first_possession_team_home = True
+    game.state.ot_first_possession_complete = True
+    game.state.ot_second_possession_started = True
+    game.state.ot_second_possession_complete = True
+
+    calls: list[tuple[str, object]] = []
+    kickoff_outcome = PlayOutcome(
+        PlayType.KICKOFF, DefenseType.STANDARD, PlayResult(ResultType.YARDS),
+        description="Overtime kickoff",
+    )
+
+    def kickoff(kicking_home: bool = True, kickoff_spot: int = 35) -> PlayOutcome:
+        calls.append(("kickoff", kicking_home))
+        return kickoff_outcome
+
+    def stop_before_play(*args, **kwargs):
+        calls.append(("play", None))
+        raise _StopLoop
+
+    monkeypatch.setattr(game, "kickoff", kickoff)
+    monkeypatch.setattr(cli, "get_human_offense_play", stop_before_play)
+    monkeypatch.setattr(cli, "get_human_defense_play", stop_before_play)
+    monkeypatch.setattr(cli, "_offer_record_to_standings", lambda **kwargs: None)
+    monkeypatch.setattr(cli, "clear_screen", lambda: None)
+    inputs = iter(["R", "K"])
+    prompts: list[str] = []
+
+    def read_input(prompt: str) -> str:
+        prompts.append(prompt)
+        return next(inputs)
+
+    monkeypatch.setattr("builtins.input", read_input)
+    monkeypatch.setattr(cli, "get_save_info", lambda _: {
+        "saved_at": "test", "away_team": "CIN", "home_team": "BAL",
+        "away_score": 16, "home_score": 16, "quarter": 4 + ot_period,
+        "time_remaining": 15,
+    })
+    monkeypatch.setattr(cli, "load_game", lambda _: (game, False, True, None))
+    monkeypatch.setattr("paydirt.game_engine.random.random", lambda: 0.0)
+
+    with pytest.raises(_StopLoop):
+        cli.resume_game("test-save.json", compact=True)
+
+    assert calls == [("kickoff", True), ("play", None)]
+    assert game.state.ot_coin_toss_resolved is True
+    assert game.state.ot_receiving_home is False
+    assert len(prompts) == 2
+    assert "overtime" in prompts[1].lower()
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    ("decision_type", "ot_period", "choice_team_home"),
+    [("choice", 3, True), ("toss", 5, None)],
+)
+def test_resume_cli_auto_resolves_cpu_owned_overtime_decision(
+    game, monkeypatch, capsys, decision_type: str, ot_period: int,
+    choice_team_home: bool | None,
+) -> None:
+    """When the CPU owns the decision, the CLI must not prompt the human."""
+    game.state.is_playoff = True
+    game.state.is_overtime = True
+    game.state.quarter = 4 + ot_period
+    game.state.ot_period = ot_period
+    game.state.time_remaining = 15
+    game.state.home_score = game.state.away_score = 16
+    game.state.ot_coin_toss_resolved = False
+    game.state.ot_decision_type = decision_type
+    game.state.ot_choice_team_home = choice_team_home
+    game.state.ot_initial_coin_toss_winner_is_home = True
+    game.state.ot_coin_toss_winner_is_home = True
+    game.state.ot_first_possession_team_home = True
+    game.state.ot_first_possession_complete = True
+    game.state.ot_second_possession_started = True
+    game.state.ot_second_possession_complete = True
+
+    calls: list[tuple[str, object]] = []
+    kickoff_outcome = PlayOutcome(
+        PlayType.KICKOFF, DefenseType.STANDARD, PlayResult(ResultType.YARDS),
+        description="Overtime kickoff",
+    )
+
+    def kickoff(kicking_home: bool = True, kickoff_spot: int = 35) -> PlayOutcome:
+        calls.append(("kickoff", kicking_home))
+        return kickoff_outcome
+
+    def stop_before_play(*args, **kwargs):
+        calls.append(("play", None))
+        raise _StopLoop
+
+    prompts: list[str] = []
+
+    def read_input(prompt: str) -> str:
+        prompts.append(prompt)
+        if len(prompts) > 1:
+            raise AssertionError("CPU-owned overtime decision prompted the human")
+        return "R"
+
+    monkeypatch.setattr(game, "kickoff", kickoff)
+    monkeypatch.setattr(cli, "get_human_offense_play", stop_before_play)
+    monkeypatch.setattr(cli, "get_human_defense_play", stop_before_play)
+    monkeypatch.setattr(cli, "_offer_record_to_standings", lambda **kwargs: None)
+    monkeypatch.setattr(cli, "clear_screen", lambda: None)
+    monkeypatch.setattr("builtins.input", read_input)
+    monkeypatch.setattr(cli, "get_save_info", lambda _: {
+        "saved_at": "test", "away_team": "CIN", "home_team": "BAL",
+        "away_score": 16, "home_score": 16, "quarter": 4 + ot_period,
+        "time_remaining": 15,
+    })
+    monkeypatch.setattr(cli, "load_game", lambda _: (game, True, False, None))
+    monkeypatch.setattr("paydirt.game_engine.random.random", lambda: 0.0)
+
+    with pytest.raises(_StopLoop):
+        cli.resume_game("test-save.json", compact=True)
+
+    assert calls == [("kickoff", False), ("play", None)]
+    assert game.state.ot_coin_toss_resolved is True
+    assert len(prompts) == 1
+    capsys.readouterr()
+
+
 @pytest.mark.parametrize("entry_point", ["resume", "new"])
 @pytest.mark.parametrize("offense_home", [False, True])
 @pytest.mark.parametrize("score_type", ["field-goal", "safety"])

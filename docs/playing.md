@@ -281,6 +281,9 @@ future game outcomes.
 ## Game Rules
 
 - Four 15-minute regulation quarters; overtime follows the home team's season rules.
+- In 2025+ overtime both teams get an opportunity to possess the ball; a
+  first-possession touchdown is followed by the Try, kickoff, and the opponent's
+  possession. The 10-minute regular-season period can still end in a tie.
 - Four downs to gain ten yards, or reach the goal line in goal-to-go situations.
 - Failing on fourth down turns over possession. Offsetting penalties replay the same down without
   changing possession; a replayed fourth down is not a turnover on downs. A nullified

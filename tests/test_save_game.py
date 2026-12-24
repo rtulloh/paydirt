@@ -9,6 +9,7 @@ import pytest
 
 from paydirt.chart_loader import load_team_chart
 from paydirt.game_engine import PaydirtGameEngine, ScoringPlay
+from paydirt.overtime_rules import OvertimeFormat
 from paydirt.save_game import get_save_info, load_game, save_game
 
 
@@ -285,3 +286,85 @@ def test_cli_rejects_capture_context_without_resumable_engine_choice(game, temp_
     with open(temp_save_file, "w") as target: json.dump(data, target)
     with pytest.raises(ValueError, match="no resumable pending"):
         load_game(temp_save_file)
+
+
+@pytest.mark.parametrize("receiving_present", [True, False])
+def test_legacy_overtime_save_restores_first_possession_team(
+    game, temp_save_file, receiving_present,
+):
+    """Legacy saves without both-possession tracking still know who received first."""
+    game.state.is_overtime = True
+    game.state.quarter = 5
+    game.state.ot_period = 1
+    game.state.is_playoff = True
+    game.state.ot_coin_toss_winner_is_home = not receiving_present
+    game.state.ot_coin_toss_resolved = True
+    game.state.ot_receiving_home = True if receiving_present else None
+    game.state.is_home_possession = True
+    save_game(game, filepath=temp_save_file)
+
+    with open(temp_save_file) as source:
+        data = json.load(source)
+    data.pop("ot_first_possession_team_home", None)
+    if not receiving_present:
+        data.pop("ot_receiving_home", None)
+    with open(temp_save_file, "w") as target:
+        json.dump(data, target)
+
+    loaded, *_ = load_game(temp_save_file)
+
+    assert loaded.state.ot_first_possession_team_home is True
+
+
+def test_overtime_decision_state_round_trips(game, temp_save_file):
+    """Later-period choice state survives a CLI save/load cycle."""
+    game.state.is_overtime = True
+    game.state.is_playoff = True
+    game.state.ot_period = 3
+    game.state.quarter = 7
+    game.state.ot_coin_toss_winner_is_home = True
+    game.state.ot_initial_coin_toss_winner_is_home = True
+    game.state.ot_initial_toss_winner_deferred = True
+    game.state.ot_coin_toss_resolved = False
+    game.state.ot_decision_type = "choice"
+    game.state.ot_choice_team_home = True
+    save_game(game, filepath=temp_save_file)
+
+    loaded, *_ = load_game(temp_save_file)
+
+    assert loaded.state.ot_initial_coin_toss_winner_is_home is True
+    assert loaded.state.ot_initial_toss_winner_deferred is True
+    assert loaded.state.ot_decision_type == "choice"
+    assert loaded.state.ot_choice_team_home is True
+
+
+def test_save_preserves_the_games_overtime_rule_snapshot(game, temp_save_file):
+    """A restored save keeps the rules the game started with."""
+    game.season_rules.overtime.timeouts_regular = 1
+    game.season_rules.overtime.period_length_minutes_playoff = 12.5
+
+    save_game(game, filepath=temp_save_file)
+    loaded, *_ = load_game(temp_save_file)
+
+    assert loaded.season_rules.overtime.timeouts_regular == 1
+    assert loaded.season_rules.overtime.period_length_minutes_playoff == 12.5
+
+
+def test_legacy_save_without_rules_snapshot_keeps_pre_295_overtime(game, temp_save_file):
+    """Older CLI saves must not silently resume under a new overtime format."""
+    game.state.is_overtime = True
+    save_game(game, filepath=temp_save_file)
+    with open(temp_save_file) as source:
+        data = json.load(source)
+    data.pop("overtime_rules", None)
+    with open(temp_save_file, "w") as target:
+        json.dump(data, target)
+
+    loaded, *_ = load_game(temp_save_file)
+    rules = loaded.get_overtime_rules()
+
+    assert rules.format == OvertimeFormat.MODIFIED_SUDDEN_DEATH
+    assert rules.get_format(True) == OvertimeFormat.MODIFIED_SUDDEN_DEATH
+    assert rules.get_period_length_minutes(True) == 10.0
+    assert rules.get_timeouts(False) == 3
+    assert rules.get_timeouts(True) == 3

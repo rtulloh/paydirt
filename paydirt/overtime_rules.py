@@ -15,6 +15,7 @@ class OvertimeFormat(Enum):
     """Types of overtime formats used in NFL history."""
     SUDDEN_DEATH = "sudden_death"  # First score wins (pre-2010)
     MODIFIED_SUDDEN_DEATH = "modified_sudden_death"  # TD on first possession wins, FG allows response (2010+)
+    BOTH_POSSESSION = "both_possession"  # Both teams get an opportunity to possess (2025 regular season; 2022+ playoffs)
 
 
 @dataclass
@@ -27,10 +28,30 @@ class OvertimeRules:
     can_end_in_tie_regular: bool  # Can regular season games end in tie?
     can_end_in_tie_playoff: bool  # Can playoff games end in tie? (always False)
     coin_toss_winner_receives: bool  # Does coin toss winner receive the ball?
+    format_playoff: OvertimeFormat | None = None
+    period_length_minutes_playoff: float | None = None
+    timeouts_regular: int = 3
+    timeouts_playoff: int = 3
 
     def get_max_periods(self, is_playoff: bool) -> int:
         """Get max OT periods based on game type."""
         return self.max_periods_playoff if is_playoff else self.max_periods_regular
+
+    def get_format(self, is_playoff: bool) -> OvertimeFormat:
+        """Get the format used for a regular-season or playoff game."""
+        if is_playoff and self.format_playoff is not None:
+            return self.format_playoff
+        return self.format
+
+    def get_period_length_minutes(self, is_playoff: bool) -> float:
+        """Get the length of each overtime period for a game type."""
+        if is_playoff and self.period_length_minutes_playoff is not None:
+            return self.period_length_minutes_playoff
+        return self.period_length_minutes
+
+    def get_timeouts(self, is_playoff: bool) -> int:
+        """Get the number of overtime timeouts available to each team."""
+        return self.timeouts_playoff if is_playoff else self.timeouts_regular
 
 
 # Overtime rules by year range
@@ -73,6 +94,7 @@ OVERTIME_RULES_BY_YEAR = {
     2017: OvertimeRules(
         format=OvertimeFormat.MODIFIED_SUDDEN_DEATH,
         period_length_minutes=10.0,
+        period_length_minutes_playoff=15.0,
         max_periods_regular=1,
         max_periods_playoff=0,
         can_end_in_tie_regular=True,
@@ -80,11 +102,29 @@ OVERTIME_RULES_BY_YEAR = {
         coin_toss_winner_receives=True
     ),
 
-    # 2022+: Both teams get possession in playoffs
-    # (For simplicity, we'll treat this as modified sudden death with guaranteed possession)
+    # 2022-2024: Playoffs guarantee both teams a possession; regular season
+    # remains modified sudden death with a 10-minute period.
     2022: OvertimeRules(
         format=OvertimeFormat.MODIFIED_SUDDEN_DEATH,
         period_length_minutes=10.0,
+        format_playoff=OvertimeFormat.BOTH_POSSESSION,
+        period_length_minutes_playoff=15.0,
+        max_periods_regular=1,
+        max_periods_playoff=0,
+        can_end_in_tie_regular=True,
+        can_end_in_tie_playoff=False,
+        coin_toss_winner_receives=True
+    ),
+
+    # 2025+: Both teams get an opportunity to possess in regular season and
+    # postseason. Regular-season periods remain 10 minutes; playoffs are 15.
+    2025: OvertimeRules(
+        format=OvertimeFormat.BOTH_POSSESSION,
+        period_length_minutes=10.0,
+        format_playoff=OvertimeFormat.BOTH_POSSESSION,
+        period_length_minutes_playoff=15.0,
+        timeouts_regular=2,
+        timeouts_playoff=3,
         max_periods_regular=1,
         max_periods_playoff=0,
         can_end_in_tie_regular=True,
@@ -124,7 +164,10 @@ def check_overtime_winner(home_score: int, away_score: int,
                           is_playoff: bool,
                           first_possession_team_scored: bool,
                           first_possession_was_td: bool,
-                          ot_period: int) -> str | None:
+                          ot_period: int,
+                          *,
+                          both_possessions_complete: bool = False,
+                          period_ended: bool = False) -> str | None:
     """
     Check if there's an overtime winner based on the rules.
     
@@ -136,10 +179,26 @@ def check_overtime_winner(home_score: int, away_score: int,
         first_possession_team_scored: Whether the team with first possession scored
         first_possession_was_td: Whether the first possession score was a TD
         ot_period: Current OT period number (1, 2, etc.)
+        both_possessions_complete: Whether both teams have completed their
+            required overtime opportunity.
+        period_ended: Whether the current overtime period has expired.
     
     Returns:
         "home", "away", "tie", or None (game continues)
     """
+    fmt = rules.get_format(is_playoff)
+
+    if fmt == OvertimeFormat.BOTH_POSSESSION:
+        if home_score != away_score:
+            if both_possessions_complete or (period_ended and not is_playoff):
+                return "home" if home_score > away_score else "away"
+            return None
+
+        if period_ended and not is_playoff and rules.can_end_in_tie_regular:
+            return "tie"
+
+        return None
+
     if home_score == away_score:
         # Still tied - check if we've exceeded max periods
         max_periods = rules.get_max_periods(is_playoff)
@@ -148,11 +207,11 @@ def check_overtime_winner(home_score: int, away_score: int,
         return None  # Game continues
 
     # Someone is ahead
-    if rules.format == OvertimeFormat.SUDDEN_DEATH:
+    if fmt == OvertimeFormat.SUDDEN_DEATH:
         # Any score wins
         return "home" if home_score > away_score else "away"
 
-    elif rules.format == OvertimeFormat.MODIFIED_SUDDEN_DEATH:
+    elif fmt == OvertimeFormat.MODIFIED_SUDDEN_DEATH:
         # TD on first possession wins immediately
         # FG on first possession allows other team to respond
         if first_possession_team_scored and first_possession_was_td:

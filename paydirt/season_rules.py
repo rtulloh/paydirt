@@ -6,13 +6,13 @@ defining era-appropriate rules such as two-point conversion availability
 and overtime format. An optional ai_behavior.yaml file can customize
 CPU AI pace-of-play and strategic decisions for the era.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from .overtime_rules import OvertimeFormat, OvertimeRules
+from .overtime_rules import OvertimeFormat, OvertimeRules, get_overtime_rules
 
 
 @dataclass
@@ -58,13 +58,17 @@ class AIBehavior:
 class OvertimeConfig:
     """Overtime configuration for a season."""
     enabled: bool
-    format: str  # "sudden_death" | "modified_sudden_death"
+    format: str  # "sudden_death" | "modified_sudden_death" | "both_possession"
     period_length_minutes: float
     max_periods_regular: int
     max_periods_playoff: int
     can_end_in_tie_regular: bool
     can_end_in_tie_playoff: bool
     coin_toss_winner_receives: bool
+    format_playoff: str | None = None
+    period_length_minutes_playoff: float | None = None
+    timeouts_regular: int = 3
+    timeouts_playoff: int = 3
 
 
 @dataclass
@@ -106,7 +110,6 @@ class SeasonRules:
             return 20
         spot = kick_position if self.season >= 1994 else scrimmage_position
         return max(20, 100 - max(1, spot))
-
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for API consumption."""
         return {
@@ -117,6 +120,10 @@ class SeasonRules:
                 "enabled": self.overtime.enabled,
                 "format": self.overtime.format,
                 "period_length_minutes": self.overtime.period_length_minutes,
+                "format_playoff": self.overtime.format_playoff,
+                "period_length_minutes_playoff": self.overtime.period_length_minutes_playoff,
+                "timeouts_regular": self.overtime.timeouts_regular,
+                "timeouts_playoff": self.overtime.timeouts_playoff,
                 "max_periods_regular": self.overtime.max_periods_regular,
                 "max_periods_playoff": self.overtime.max_periods_playoff,
                 "can_end_in_tie_regular": self.overtime.can_end_in_tie_regular,
@@ -149,6 +156,29 @@ class SeasonRules:
                 },
             },
         }
+
+
+def legacy_overtime_config(overtime: OvertimeConfig) -> OvertimeConfig:
+    """Return pre-#295 overtime semantics for a legacy save or checkpoint.
+
+    Before #295, season files had no separate playoff format, period length,
+    or timeout allotment. In particular, 2025-2026 games used modified sudden
+    death and a 10-minute playoff period, and every overtime period began with
+    three timeouts. Keep accepted legacy sessions on those rules instead of
+    silently resuming them under the new both-possession format.
+    """
+    return replace(
+        overtime,
+        format=(
+            "modified_sudden_death"
+            if overtime.format == "both_possession"
+            else overtime.format
+        ),
+        format_playoff=None,
+        period_length_minutes_playoff=None,
+        timeouts_regular=3,
+        timeouts_playoff=3,
+    )
 
 
 def _era_ai_behavior(year: int) -> AIBehavior:
@@ -432,12 +462,33 @@ def _parse_season_rules(
                 f"Missing required field 'overtime.{f}' in {yaml_path}"
             )
 
+    valid_ot_formats = ("sudden_death", "modified_sudden_death", "both_possession")
     ot_format = ot_data["format"]
-    if ot_format not in ("sudden_death", "modified_sudden_death"):
+    if ot_format not in valid_ot_formats:
         raise ValueError(
             f"Invalid overtime format '{ot_format}' in {yaml_path}. "
-            f"Must be 'sudden_death' or 'modified_sudden_death'"
+            f"Must be one of: {', '.join(valid_ot_formats)}"
         )
+
+    ot_format_playoff = ot_data.get("format_playoff")
+    if ot_format_playoff is not None and ot_format_playoff not in valid_ot_formats:
+        raise ValueError(
+            f"Invalid overtime playoff format '{ot_format_playoff}' in {yaml_path}. "
+            f"Must be one of: {', '.join(valid_ot_formats)}"
+        )
+
+    era_overtime = get_overtime_rules(year)
+    if ot_format_playoff is None:
+        ot_format_playoff = "both_possession" if year >= 2022 else ot_format
+    ot_period_playoff = ot_data.get("period_length_minutes_playoff")
+    if ot_period_playoff is None:
+        ot_period_playoff = era_overtime.get_period_length_minutes(True)
+    ot_timeouts_regular = ot_data.get("timeouts_regular")
+    if ot_timeouts_regular is None:
+        ot_timeouts_regular = era_overtime.get_timeouts(False)
+    ot_timeouts_playoff = ot_data.get("timeouts_playoff")
+    if ot_timeouts_playoff is None:
+        ot_timeouts_playoff = era_overtime.get_timeouts(True)
 
     overtime = OvertimeConfig(
         enabled=bool(ot_data["enabled"]),
@@ -448,6 +499,12 @@ def _parse_season_rules(
         can_end_in_tie_regular=bool(ot_data["can_end_in_tie_regular"]),
         can_end_in_tie_playoff=bool(ot_data["can_end_in_tie_playoff"]),
         coin_toss_winner_receives=bool(ot_data["coin_toss_winner_receives"]),
+        format_playoff=ot_format_playoff,
+        period_length_minutes_playoff=(
+            float(ot_period_playoff) if ot_period_playoff is not None else None
+        ),
+        timeouts_regular=int(ot_timeouts_regular),
+        timeouts_playoff=int(ot_timeouts_playoff),
     )
 
     out_of_bounds_stops_clock = data.get("out_of_bounds_stops_clock")
@@ -479,14 +536,25 @@ def season_rules_to_overtime_rules(rules: SeasonRules) -> OvertimeRules:
     Returns:
         OvertimeRules instance matching the season configuration
     """
-    if rules.overtime.format == "sudden_death":
-        fmt = OvertimeFormat.SUDDEN_DEATH
-    else:
-        fmt = OvertimeFormat.MODIFIED_SUDDEN_DEATH
+    formats = {
+        "sudden_death": OvertimeFormat.SUDDEN_DEATH,
+        "modified_sudden_death": OvertimeFormat.MODIFIED_SUDDEN_DEATH,
+        "both_possession": OvertimeFormat.BOTH_POSSESSION,
+    }
+    fmt = formats[rules.overtime.format]
+    fmt_playoff = (
+        formats[rules.overtime.format_playoff]
+        if rules.overtime.format_playoff is not None
+        else None
+    )
 
     return OvertimeRules(
         format=fmt,
         period_length_minutes=rules.overtime.period_length_minutes,
+        format_playoff=fmt_playoff,
+        period_length_minutes_playoff=rules.overtime.period_length_minutes_playoff,
+        timeouts_regular=rules.overtime.timeouts_regular,
+        timeouts_playoff=rules.overtime.timeouts_playoff,
         max_periods_regular=rules.overtime.max_periods_regular,
         max_periods_playoff=rules.overtime.max_periods_playoff,
         can_end_in_tie_regular=rules.overtime.can_end_in_tie_regular,
@@ -503,6 +571,8 @@ def scaffold_season_rules(year: int) -> str:
     - Two-point conversion introduced in 1994
     - Modified sudden death introduced in 2010
     - Overtime period reduced to 10 minutes in 2017
+    - Playoffs guarantee both teams a possession from 2022
+    - Regular season and postseason both guarantee possession from 2025
 
     CPU AI behavior defaults are handled by a separate ai_behavior.yaml
     file (optional) in the season directory. Era-appropriate defaults are
@@ -517,8 +587,21 @@ def scaffold_season_rules(year: int) -> str:
     """
     two_point = year >= 1994
     out_of_bounds_stops_clock = year < 1990
-    ot_format = "modified_sudden_death" if year >= 2010 else "sudden_death"
+    if year >= 2025:
+        ot_format = "both_possession"
+    elif year >= 2010:
+        ot_format = "modified_sudden_death"
+    else:
+        ot_format = "sudden_death"
+    ot_format_playoff = (
+        "both_possession"
+        if year >= 2022
+        else ("modified_sudden_death" if year >= 2010 else "sudden_death")
+    )
     period_length = 10.0 if year >= 2017 else 15.0
+    period_length_playoff = 15.0
+    timeouts_regular = 2 if year >= 2025 else 3
+    timeouts_playoff = 3
 
     return f"""season: {year}
 two_point_conversion: {"true" if two_point else "false"}
@@ -526,7 +609,11 @@ out_of_bounds_stops_clock: {"true" if out_of_bounds_stops_clock else "false"}
 overtime:
   enabled: true
   format: {ot_format}
+  format_playoff: {ot_format_playoff}
   period_length_minutes: {period_length}
+  period_length_minutes_playoff: {period_length_playoff}
+  timeouts_regular: {timeouts_regular}
+  timeouts_playoff: {timeouts_playoff}
   max_periods_regular: 1
   max_periods_playoff: 0
   can_end_in_tie_regular: true

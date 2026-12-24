@@ -2963,6 +2963,77 @@ def _run_kickoff_after_score(
     return outcome
 
 
+def _prompt_overtime_receive_choice(team_name: str) -> bool:
+    """Ask the human overtime captain whether to receive or kick off."""
+    print(f"\n  {team_name} owns the overtime decision.")
+    print("    [R] Receive the ball")
+    print("    [K] Kick off")
+    print("  [Enter] = Receive (default)")
+    while True:
+        choice = input(
+            "  Your overtime choice (R or K, Enter for receive): "
+        ).strip().upper()
+        if choice in {"", "R", "RECEIVE"}:
+            return True
+        if choice in {"K", "KICK"}:
+            return False
+        print("  Enter R or K")
+
+
+def _resolve_pending_overtime_decision(
+    game: PaydirtGameEngine,
+    human_is_home: bool,
+    cpu_ai: ComputerAI | None = None,
+) -> PlayOutcome | None:
+    """Resolve a restored later-overtime toss/choice and take its kickoff."""
+    if not game.overtime_decision_pending():
+        return None
+
+    if game.state.ot_decision_type == "choice":
+        choice_team_home = game.state.ot_choice_team_home
+        if choice_team_home == human_is_home:
+            team_name = (
+                game.state.home_chart if human_is_home
+                else game.state.away_chart
+            ).peripheral.short_name
+            description = game.resolve_overtime_coin_toss(
+                winner_receives=_prompt_overtime_receive_choice(team_name)
+            )
+        else:
+            description = game.resolve_overtime_coin_toss(winner_receives=True)
+    elif game.state.ot_decision_type == "toss":
+        winner_is_home = game.state.ot_coin_toss_winner_is_home
+        if winner_is_home is None:
+            winner_is_home = random.random() < 0.5
+        if winner_is_home == human_is_home:
+            team_name = (
+                game.state.home_chart if human_is_home
+                else game.state.away_chart
+            ).peripheral.short_name
+            winner_receives = _prompt_overtime_receive_choice(team_name)
+        else:
+            winner_receives = True
+        description = game.resolve_overtime_coin_toss(
+            coin_toss_winner_is_home=winner_is_home,
+            winner_receives=winner_receives,
+        )
+    else:
+        description = game.resolve_pending_overtime_decision()
+    print(f"\n  {description}")
+    kicking_home = game.overtime_kicking_home()
+    kicking_team = (
+        game.state.home_chart if kicking_home else game.state.away_chart
+    ).peripheral.short_name
+    print(f"\n  {kicking_team} kicks off to start overtime...")
+    outcome = game.kickoff(kicking_home=kicking_home)
+    if outcome.pending_penalty_decision and outcome.penalty_choice:
+        outcome = handle_penalty_decision(
+            game, outcome, kicking_home != human_is_home, human_is_home
+        )
+    print(f"  {outcome.description}")
+    return _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai)
+
+
 def _offer_record_to_standings(
     year: int, home_team: str, home_score: int, away_team: str, away_score: int, week: int = 0
 ):
@@ -3177,6 +3248,13 @@ def resume_game(
     while not game.state.game_over:
         play_num += 1
 
+        pending_ot_outcome = _resolve_pending_overtime_decision(
+            game, human_is_home, cpu_ai
+        )
+        if pending_ot_outcome is not None:
+            last_quarter = game.state.quarter
+            continue
+
         # Check if quarter changed
         if game.state.quarter != last_quarter:
             if last_quarter == 2 and game.state.quarter == 3:
@@ -3238,9 +3316,10 @@ def resume_game(
                     print(f"\n  {ot_msg}")
 
                     rules = game.get_overtime_rules()
-                    print(f"  Overtime period: {rules.period_length_minutes:.0f} minutes")
+                    period_length = rules.get_period_length_minutes(game.state.is_playoff)
+                    print(f"  Overtime period: {period_length:.0f} minutes")
 
-                    kicking_home = not game.state.ot_coin_toss_winner_is_home
+                    kicking_home = game.overtime_kicking_home()
                     kicking_team = (
                         home_chart.peripheral.short_name
                         if kicking_home
@@ -3975,6 +4054,13 @@ def run_interactive_game(
     while not game.state.game_over:
         play_num += 1
 
+        pending_ot_outcome = _resolve_pending_overtime_decision(
+            game, human_is_home, cpu_ai
+        )
+        if pending_ot_outcome is not None:
+            last_quarter = game.state.quarter
+            continue
+
         # Check if quarter changed (game engine advances quarter automatically in _use_time)
         if game.state.quarter != last_quarter:
             # Quarter changed - handle transitions
@@ -4045,13 +4131,19 @@ def run_interactive_game(
                     print(f"\n  {ot_msg}")
 
                     rules = game.get_overtime_rules()
-                    print(f"  Overtime period: {rules.period_length_minutes:.0f} minutes")
+                    period_length = rules.get_period_length_minutes(game.state.is_playoff)
+                    print(f"  Overtime period: {period_length:.0f} minutes")
+                    format_labels = {
+                        "sudden_death": "Sudden Death",
+                        "modified_sudden_death": "Modified Sudden Death",
+                        "both_possession": "Both Possession",
+                    }
                     print(
-                        f"  Format: {'Sudden Death' if rules.format.value == 'sudden_death' else 'Modified Sudden Death'}"
+                        f"  Format: {format_labels[rules.get_format(game.state.is_playoff).value]}"
                     )
 
                     # OT kickoff
-                    kicking_home = not game.state.ot_coin_toss_winner_is_home
+                    kicking_home = game.overtime_kicking_home()
                     kicking_team = (
                         home_chart.peripheral.short_name
                         if kicking_home
