@@ -385,6 +385,22 @@ failing behavior test; run applicable existing checks instead.
 - Use `unittest.mock.patch` for mocking dice rolls
 - Test file naming: `test_<module>.py`
 
+## Code Review
+
+Use an independent LLM review as an additional check on nontrivial changes. It
+does not replace self-review, test-first regressions, local validation, CI or
+owner review. Follow [docs/code-review.md](docs/code-review.md) for the standard
+workflow, reusable prompts and data boundaries.
+
+- `codex --profile review-mistral` - fast, low-cost routine or daily review pass.
+- `codex --profile review-kimi` - ongoing diff and pull-request review.
+- `codex --profile review-opus` - deep analysis or high-risk review only.
+- Keep reviewer runs read-only and request severity-ranked findings with
+  file/line references. Verify every finding before acting, and rerun the
+  affected checks after fixes.
+- Never include private charts, raw source data, credentials or ignored local
+  audits in a review prompt or diff.
+
 ## Issue Tracking
 
 - Create and maintain issues in [GitHub Issues](https://github.com/rtulloh/paydirt/issues)

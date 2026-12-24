@@ -24,6 +24,7 @@ Published builds include generated 1977, 1983 and 2024 charts plus the fictional
 ## Development
 
 - [Development guide](development.md): architecture, testing, packaging, and release entry points.
+- [Code review](code-review.md): independent LLM review profiles, prompts, triage, and data boundaries.
 - [GitHub issue migration](github-issue-migration.md): preview and import all local tickets, including closed history; reuse with another repository.
 - [Web setup](../paydirt-web/README.md): frontend and backend development.
 - [Published application checks](release-testing.md): native runtime acceptance of actual release-page downloads.
