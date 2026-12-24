@@ -68,6 +68,10 @@ describe('KickoffPlay', () => {
     
     // Should have a continue button
     expect(screen.getByText('CONTINUE')).toBeDefined()
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      game_id: 'test123',
+      onside: false,
+    })
   })
 
   it('shows touchdown result when applicable', async () => {
@@ -160,5 +164,16 @@ describe('KickoffPlay', () => {
     
     // Component should render without crashing
     expect(screen.getByText('ONSIDE KICK')).toBeDefined()
+  })
+
+  it('shows the server reason when an onside kick is ineligible', async () => {
+    mockFetch({ detail: 'Onside kick is only eligible in the fourth quarter while trailing in this season' }, false)
+
+    render(<KickoffPlay homeTeam={{ name: 'Home', short_name: 'HOM' }} awayTeam={{ name: 'Away', short_name: 'AWY' }} playerOffense={true} gameId="test123" onComplete={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'ONSIDE KICK' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/Error: Onside kick is only eligible/)).toBeDefined()
+    }, { timeout: 5000 })
   })
 })

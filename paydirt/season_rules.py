@@ -72,12 +72,74 @@ class OvertimeConfig:
 
 
 @dataclass
+class KickoffConfig:
+    """Kickoff and onside-kick rules for a season."""
+    kickoff_spot: int = 35
+    dynamic: bool = False
+    landing_zone_start: int = 20
+    direct_end_zone_touchback_spot: int = 20
+    landing_zone_touchback_spot: int = 20
+    short_of_landing_zone_spot: int = 40
+    out_of_bounds_spot: int = 40
+    onside_eligibility: str = "legacy"  # legacy | q4_trailing | trailing | any
+    touchback_from_50_spot: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert to dictionary for API consumption."""
+        return {
+            "kickoff_spot": self.kickoff_spot,
+            "dynamic": self.dynamic,
+            "landing_zone_start": self.landing_zone_start,
+            "direct_end_zone_touchback_spot": self.direct_end_zone_touchback_spot,
+            "landing_zone_touchback_spot": self.landing_zone_touchback_spot,
+            "short_of_landing_zone_spot": self.short_of_landing_zone_spot,
+            "out_of_bounds_spot": self.out_of_bounds_spot,
+            "onside_eligibility": self.onside_eligibility,
+            "touchback_from_50_spot": self.touchback_from_50_spot,
+        }
+
+
+def default_kickoff_config(year: int) -> KickoffConfig:
+    """Return the NFL kickoff rules in effect for a season."""
+    if year >= 2026:
+        return KickoffConfig(
+            dynamic=True,
+            direct_end_zone_touchback_spot=35,
+            landing_zone_touchback_spot=20,
+            short_of_landing_zone_spot=40,
+            out_of_bounds_spot=40,
+            onside_eligibility="any",
+            touchback_from_50_spot=20,
+        )
+    if year >= 2025:
+        return KickoffConfig(
+            dynamic=True,
+            direct_end_zone_touchback_spot=35,
+            landing_zone_touchback_spot=20,
+            short_of_landing_zone_spot=40,
+            out_of_bounds_spot=40,
+            onside_eligibility="trailing",
+        )
+    if year >= 2024:
+        return KickoffConfig(
+            dynamic=True,
+            direct_end_zone_touchback_spot=30,
+            landing_zone_touchback_spot=20,
+            short_of_landing_zone_spot=40,
+            out_of_bounds_spot=40,
+            onside_eligibility="q4_trailing",
+        )
+    return KickoffConfig()
+
+
+@dataclass
 class SeasonRules:
     """Complete season rules configuration."""
     season: int
     two_point_conversion: bool
     overtime: OvertimeConfig
     ai_behavior: AIBehavior = field(default_factory=AIBehavior)
+    kickoff: KickoffConfig = field(default_factory=KickoffConfig)
     out_of_bounds_stops_clock: bool | None = None
 
     def out_of_bounds_clock_stops_all_game(self) -> bool:
@@ -130,6 +192,7 @@ class SeasonRules:
                 "can_end_in_tie_playoff": self.overtime.can_end_in_tie_playoff,
                 "coin_toss_winner_receives": self.overtime.coin_toss_winner_receives,
             },
+            "kickoff": self.kickoff.to_dict(),
             "ai_behavior": {
                 "two_minute_drill": {
                     "q2_hurry_when_trailing_by": self.ai_behavior.two_minute_drill.q2_hurry_when_trailing_by,
@@ -424,6 +487,91 @@ def load_season_rules(season_dir: Path) -> SeasonRules:
     return _parse_season_rules(data, year, yaml_path, season_dir)
 
 
+def _parse_kickoff_config(
+    data: Any, year: int, yaml_path: Path
+) -> KickoffConfig:
+    """Parse optional kickoff settings, defaulting to the season's NFL rules."""
+    base = default_kickoff_config(year)
+    if data is None:
+        return base
+    if not isinstance(data, dict):
+        raise ValueError(  # noqa: TRY004 - malformed YAML is reported as a rules error
+            f"Invalid 'kickoff' section in {yaml_path}: expected a mapping"
+        )
+
+    valid_onside = ("legacy", "q4_trailing", "trailing", "any")
+    onside_eligibility = data.get("onside_eligibility", base.onside_eligibility)
+    if onside_eligibility not in valid_onside:
+        raise ValueError(
+            f"Invalid kickoff onside_eligibility '{onside_eligibility}' in {yaml_path}. "
+            f"Must be one of: {', '.join(valid_onside)}"
+        )
+
+    dynamic = data.get("dynamic", base.dynamic)
+    if not isinstance(dynamic, bool):
+        raise ValueError(  # noqa: TRY004 - malformed YAML is reported as a rules error
+            f"Invalid 'kickoff.dynamic' in {yaml_path}: expected true or false"
+        )
+
+    def read_int(name: str, default: int | None, *, allow_none: bool = False) -> int | None:
+        if name not in data:
+            return default
+        value = data[name]
+        if value is None and allow_none:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(  # noqa: TRY004 - malformed YAML is reported as a rules error
+                f"Invalid 'kickoff.{name}' in {yaml_path}: expected an integer"
+            )
+        if not 0 <= value <= 100:
+            raise ValueError(
+                f"Invalid 'kickoff.{name}' in {yaml_path}: expected 0..100"
+            )
+        return value
+
+    kickoff_spot = read_int(
+        "kickoff_spot",
+        read_int("spot", base.kickoff_spot),
+    )
+    return KickoffConfig(
+        kickoff_spot=kickoff_spot or 0,
+        dynamic=dynamic,
+        landing_zone_start=read_int("landing_zone_start", base.landing_zone_start),
+        direct_end_zone_touchback_spot=read_int(
+            "direct_end_zone_touchback_spot", base.direct_end_zone_touchback_spot
+        ),
+        landing_zone_touchback_spot=read_int(
+            "landing_zone_touchback_spot", base.landing_zone_touchback_spot
+        ),
+        short_of_landing_zone_spot=read_int(
+            "short_of_landing_zone_spot", base.short_of_landing_zone_spot
+        ),
+        out_of_bounds_spot=read_int("out_of_bounds_spot", base.out_of_bounds_spot),
+        onside_eligibility=onside_eligibility,
+        touchback_from_50_spot=read_int(
+            "touchback_from_50_spot", base.touchback_from_50_spot, allow_none=True
+        ),
+    )
+
+
+def parse_kickoff_snapshot(data: Any, year: int) -> KickoffConfig:
+    """Validate a saved kickoff snapshot for checkpoint restore.
+
+    A checkpoint written before the kickoff snapshot existed restores the
+    legacy kickoff configuration rather than inheriting the current season's
+    rules.
+    """
+    if data is None:
+        return KickoffConfig()
+    if not isinstance(data, dict):
+        raise ValueError(  # noqa: TRY004 - checkpoint validation reports data errors
+            "Invalid kickoff rules in checkpoint"
+        )
+    if set(data) != set(KickoffConfig.__dataclass_fields__):
+        raise ValueError("Invalid kickoff rules in checkpoint")
+    return _parse_kickoff_config(data, int(year), Path(f"{year}.yaml"))
+
+
 def _parse_season_rules(
     data: dict[str, Any], year: int, yaml_path: Path, season_dir: Path
 ) -> SeasonRules:
@@ -515,11 +663,14 @@ def _parse_season_rules(
             "expected true, false, or null"
         )
 
+    kickoff = _parse_kickoff_config(data.get("kickoff"), year, yaml_path)
+
     return SeasonRules(
         season=year,
         two_point_conversion=two_point,
         overtime=overtime,
         ai_behavior=load_ai_behavior(season_dir, year),
+        kickoff=kickoff,
         out_of_bounds_stops_clock=out_of_bounds_stops_clock,
     )
 
@@ -602,6 +753,11 @@ def scaffold_season_rules(year: int) -> str:
     period_length_playoff = 15.0
     timeouts_regular = 2 if year >= 2025 else 3
     timeouts_playoff = 3
+    kickoff = default_kickoff_config(year)
+    touchback_from_50 = (
+        "null" if kickoff.touchback_from_50_spot is None
+        else str(kickoff.touchback_from_50_spot)
+    )
 
     return f"""season: {year}
 two_point_conversion: {"true" if two_point else "false"}
@@ -619,6 +775,16 @@ overtime:
   can_end_in_tie_regular: true
   can_end_in_tie_playoff: false
   coin_toss_winner_receives: true
+kickoff:
+  kickoff_spot: {kickoff.kickoff_spot}
+  dynamic: {"true" if kickoff.dynamic else "false"}
+  landing_zone_start: {kickoff.landing_zone_start}
+  direct_end_zone_touchback_spot: {kickoff.direct_end_zone_touchback_spot}
+  landing_zone_touchback_spot: {kickoff.landing_zone_touchback_spot}
+  short_of_landing_zone_spot: {kickoff.short_of_landing_zone_spot}
+  out_of_bounds_spot: {kickoff.out_of_bounds_spot}
+  onside_eligibility: {kickoff.onside_eligibility}
+  touchback_from_50_spot: {touchback_from_50}
 
 # NOTE: CPU AI behavior can be configured in seasons/{year}/ai_behavior.yaml
 # See paydirt/season_rules.py for the schema.

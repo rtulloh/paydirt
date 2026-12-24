@@ -13,7 +13,7 @@ from typing import Optional
 from .ai_save import save_ai_data
 from .chart_loader import load_team_chart
 from .game_engine import PaydirtGameEngine, ScoringPlay, TeamStats
-from .season_rules import OvertimeConfig, legacy_overtime_config
+from .season_rules import KickoffConfig, OvertimeConfig, legacy_overtime_config
 
 DEFAULT_SAVE_FILE = "paydirt_save.json"
 
@@ -82,6 +82,7 @@ def save_game(engine: PaydirtGameEngine, filepath: str = DEFAULT_SAVE_FILE,
         "ot_choice_team_home": state.ot_choice_team_home,
         "ot_receiving_home": state.ot_receiving_home,
         "overtime_rules": engine.season_rules.to_dict()["overtime"],
+        "kickoff_rules": engine.season_rules.kickoff.to_dict(),
         "is_playoff": state.is_playoff,
         "untimed_down_pending": state.untimed_down_pending,
         # Team stats
@@ -216,6 +217,18 @@ def load_game(filepath: str = DEFAULT_SAVE_FILE) -> tuple | None:
             engine.season_rules.overtime = OvertimeConfig(**saved_overtime)
         except TypeError as exc:
             raise ValueError("Invalid overtime rules in save") from exc
+    saved_kickoff = save_data.get("kickoff_rules")
+    if saved_kickoff is None:
+        # Pre-#296 saves did not carry a kickoff snapshot. Preserve the
+        # legacy kickoff behavior that was in effect when they were written.
+        engine.season_rules.kickoff = KickoffConfig()
+    else:
+        if not isinstance(saved_kickoff, dict):
+            raise ValueError("Invalid kickoff rules in save")
+        try:
+            engine.season_rules.kickoff = KickoffConfig(**saved_kickoff)
+        except TypeError as exc:
+            raise ValueError("Invalid kickoff rules in save") from exc
     state = engine.state
     engine.restore_offensive_call_history(save_data.get("offensive_call_history", []))
     engine.home_end_zone_interception_return = save_data.get("home_end_zone_interception_return", False)

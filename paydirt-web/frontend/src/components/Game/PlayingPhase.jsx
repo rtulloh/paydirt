@@ -74,6 +74,8 @@ const PlayingPhase = () => {
     showPenaltyChoice,
     pendingPenaltyData,
     isKickoff,
+    kickoffOnsideEligible,
+    kickoffOnsideReason,
     halftimePending,
     overtimePending,
     otCoinTossPending,
@@ -374,7 +376,7 @@ const PlayingPhase = () => {
     prevScoresRef.current = { homeScore, awayScore };
   }, [homeScore, awayScore]);
 
-  const handleKickoff = async () => {
+  const handleKickoff = async (onside = false) => {
     if (!gameId || localExecuting || localShowEndZoneChoice || localShowPenaltyChoice ||
         showHalftime || (halftimePending && !halftimeAcknowledgedRef.current)) return;
     setLocalExecuting(true);
@@ -416,7 +418,7 @@ const PlayingPhase = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           game_id: gameId,
-          kickoff_spot: 35,
+          onside,
         })
       });
       
@@ -456,7 +458,7 @@ const PlayingPhase = () => {
         // Log the kickoff
         // Uses shared deriveKickoffTeams — if this function is removed, tests will fail
         const { kickingTeam, receivingTeam } = deriveKickoffTeams(
-          data.game_state.possession, homeTeam, awayTeam
+          data.game_state.possession, homeTeam, awayTeam, possession
         );
         const logTeams = derivePlayLogTeams({
           possession: data.game_state.possession,
@@ -470,9 +472,9 @@ const PlayingPhase = () => {
           timeRemaining: data.game_state.time_remaining,
           down: 1,
           yardsToGo: 10,
-          ballPosition: 35,
-          lineOfScrimmage: 35,
-          fieldPosition: '35 yard line', // Kickoff spot
+          ballPosition,
+          lineOfScrimmage: ballPosition,
+          fieldPosition,
           offenseTeam: kickingTeam,
           defenseTeam: receivingTeam,
           homeTeamAbbrev: logTeams.homeTeamAbbrev,
@@ -1340,11 +1342,22 @@ const PlayingPhase = () => {
               }
             </div>
             <button
-              onClick={handleKickoff}
+              onClick={() => handleKickoff(false)}
               className="px-10 py-4 bg-white text-blue-700 rounded-lg font-bold text-xl hover:bg-blue-100 transition-all shadow-md"
             >
               KICK OFF
             </button>
+            {playerOffense && kickoffOnsideEligible && (
+              <button
+                onClick={() => handleKickoff(true)}
+                className="ml-3 px-8 py-4 bg-red-600 text-white rounded-lg font-bold text-xl hover:bg-red-700 transition-all shadow-md"
+              >
+                ONSIDE KICK
+              </button>
+            )}
+            {playerOffense && !kickoffOnsideEligible && kickoffOnsideReason && (
+              <div className="text-sm text-blue-100 mt-3">{kickoffOnsideReason}</div>
+            )}
           </div>
         )}
 

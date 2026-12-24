@@ -506,6 +506,22 @@ describe('Kickoff handler team label derivation', () => {
     expect(receivingTeam).toBe("DEN '83");
     expect(kickingTeam).toBe("SF '83");
   })
+
+  it('successful onside recovery keeps the pre-kick kicking team', () => {
+    const { kickingTeam, receivingTeam } = deriveKickoffTeams(
+      'home', homeTeam, awayTeam, 'home'
+    );
+    expect(kickingTeam).toBe("SF '83");
+    expect(receivingTeam).toBe("DEN '83");
+  })
+
+  it('away onside recovery keeps the away kicker even when home has post-kick possession', () => {
+    const { kickingTeam, receivingTeam } = deriveKickoffTeams(
+      'home', homeTeam, awayTeam, 'away'
+    );
+    expect(kickingTeam).toBe("DEN '83");
+    expect(receivingTeam).toBe("SF '83");
+  })
 })
 
 describe('Play-log team label derivation', () => {

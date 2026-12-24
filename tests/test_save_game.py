@@ -11,6 +11,7 @@ from paydirt.chart_loader import load_team_chart
 from paydirt.game_engine import PaydirtGameEngine, ScoringPlay
 from paydirt.overtime_rules import OvertimeFormat
 from paydirt.save_game import get_save_info, load_game, save_game
+from paydirt.season_rules import KickoffConfig
 
 
 @pytest.fixture
@@ -368,3 +369,31 @@ def test_legacy_save_without_rules_snapshot_keeps_pre_295_overtime(game, temp_sa
     assert rules.get_period_length_minutes(True) == 10.0
     assert rules.get_timeouts(False) == 3
     assert rules.get_timeouts(True) == 3
+
+
+def test_save_round_trips_the_games_kickoff_rule_snapshot(game, temp_save_file):
+    game.season_rules.kickoff = KickoffConfig(
+        kickoff_spot=40,
+        dynamic=True,
+        direct_end_zone_touchback_spot=32,
+        landing_zone_touchback_spot=18,
+        onside_eligibility="trailing",
+    )
+
+    save_game(game, filepath=temp_save_file)
+    loaded, *_ = load_game(temp_save_file)
+
+    assert loaded.season_rules.kickoff == game.season_rules.kickoff
+
+
+def test_legacy_save_without_kickoff_snapshot_keeps_legacy_kickoffs(game, temp_save_file):
+    save_game(game, filepath=temp_save_file)
+    with open(temp_save_file) as source:
+        data = json.load(source)
+    data.pop("kickoff_rules", None)
+    with open(temp_save_file, "w") as target:
+        json.dump(data, target)
+
+    loaded, *_ = load_game(temp_save_file)
+
+    assert loaded.season_rules.kickoff == KickoffConfig()

@@ -37,13 +37,19 @@ export function KickoffPlay({ homeTeam, awayTeam, playerOffense, gameId, onCompl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           game_id: gameId,
-          kickoff_spot: isOnside ? 35 : 35,  // Onside kick still from 35
           onside: onside,
         })
       })
       
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`)
+        let detail = `HTTP ${res.status}`
+        try {
+          const body = await res.json()
+          if (body?.detail) detail = body.detail
+        } catch {
+          // Keep the HTTP fallback when the server did not return JSON.
+        }
+        throw new Error(detail)
       }
       
       const data = await res.json()

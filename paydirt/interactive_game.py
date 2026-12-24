@@ -1130,7 +1130,10 @@ def get_human_offense_play_for_conversion(game: PaydirtGameEngine) -> PlayType:
 
 
 def get_kickoff_choice(
-    game: PaydirtGameEngine, is_human_kicking: bool, ai: ComputerAI = None
+    game: PaydirtGameEngine,
+    is_human_kicking: bool,
+    ai: ComputerAI = None,
+    kicking_home: bool | None = None,
 ) -> bool:
     """
     Get kickoff choice - regular or onside.
@@ -1139,22 +1142,37 @@ def get_kickoff_choice(
         game: The game engine
         is_human_kicking: True if human is the kicking team
         ai: Computer AI for CPU decisions
+        kicking_home: True if the home team is kicking; inferred if omitted
 
     Returns:
         True for onside kick, False for regular kickoff
     """
+    if kicking_home is None:
+        kicking_home = game.state.is_home_possession
     if is_human_kicking:
         # Human chooses
+        reason = game.onside_kick_eligibility_reason(kicking_home)
         print("\n  *** KICKOFF ***")
         print("  " + "-" * 40)
         print("    [K] Regular kickoff - DEFAULT")
-        print("    [O] Onside kick (risky - recover on roll 13-20)")
+        if reason is None:
+            print("    [O] Onside kick (risky - recover on roll 13-20)")
+        else:
+            print(f"    Onside kick unavailable: {reason}.")
 
-        choice = input("\n  Your choice (K or O, Enter for regular): ").strip().upper()
-        return choice == "O"
+        while True:
+            choice = input("\n  Your choice (K or O, Enter for regular): ").strip().upper()
+            if choice in ("", "K"):
+                return False
+            if choice == "O":
+                if reason is None:
+                    return True
+                print(f"  {reason}.")
+                continue
+            print("  Invalid choice. Enter K or O.")
     else:
         # CPU decides - only attempt onside kick in desperation
-        return cpu_should_onside_kick(game, ai)
+        return cpu_should_onside_kick(game, ai, kicking_home=kicking_home)
 
 
 def _show_easy_mode_helper(helper, game: PaydirtGameEngine, is_offense: bool):
@@ -2809,7 +2827,14 @@ def handle_safety_free_kick(
         else game.state.away_chart.peripheral.short_name
     )
     print(f"\n  {kicking_team} free kick after safety...")
-    outcome = game.safety_free_kick(use_punt=False)
+    onside = get_kickoff_choice(
+        game, kicking_home == human_is_home, cpu_ai, kicking_home
+    )
+    if onside:
+        print(f"  {kicking_team} attempts an ONSIDE KICK!")
+        outcome = game.safety_free_kick(use_punt=False, onside=True)
+    else:
+        outcome = game.safety_free_kick(use_punt=False)
     print(f"  {outcome.description}")
     if outcome.pending_penalty_decision and outcome.penalty_choice:
         # Kickoff penalties use the receiving team as "offense" (engine convention).
@@ -2946,7 +2971,7 @@ def _run_kickoff_after_score(
     kicking_team = (
         game.state.home_chart if kicking_home else game.state.away_chart
     ).peripheral.short_name
-    onside = get_kickoff_choice(game, kicking_home == human_is_home, cpu_ai)
+    onside = get_kickoff_choice(game, kicking_home == human_is_home, cpu_ai, kicking_home)
     if onside:
         print(f"\n  {kicking_team} attempts an ONSIDE KICK!")
         outcome = game.onside_kick(kicking_home=kicking_home)
@@ -3020,17 +3045,9 @@ def _resolve_pending_overtime_decision(
     else:
         description = game.resolve_pending_overtime_decision()
     print(f"\n  {description}")
-    kicking_home = game.overtime_kicking_home()
-    kicking_team = (
-        game.state.home_chart if kicking_home else game.state.away_chart
-    ).peripheral.short_name
-    print(f"\n  {kicking_team} kicks off to start overtime...")
-    outcome = game.kickoff(kicking_home=kicking_home)
-    if outcome.pending_penalty_decision and outcome.penalty_choice:
-        outcome = handle_penalty_decision(
-            game, outcome, kicking_home != human_is_home, human_is_home
-        )
-    print(f"  {outcome.description}")
+    outcome = _run_kickoff_after_score(
+        game, game.overtime_kicking_home(), human_is_home, cpu_ai
+    )
     return _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai)
 
 
@@ -3272,7 +3289,9 @@ def resume_game(
                     else away_chart.peripheral.short_name
                 )
                 is_human_kicking = second_half_kicking_home == human_is_home
-                onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+                onside = get_kickoff_choice(
+                    game, is_human_kicking, cpu_ai, second_half_kicking_home
+                )
 
                 if onside:
                     print(f"\n  {kicking_team} attempts an ONSIDE KICK to start the 2nd half!")
@@ -3319,22 +3338,9 @@ def resume_game(
                     period_length = rules.get_period_length_minutes(game.state.is_playoff)
                     print(f"  Overtime period: {period_length:.0f} minutes")
 
-                    kicking_home = game.overtime_kicking_home()
-                    kicking_team = (
-                        home_chart.peripheral.short_name
-                        if kicking_home
-                        else away_chart.peripheral.short_name
+                    outcome = _run_kickoff_after_score(
+                        game, game.overtime_kicking_home(), human_is_home, cpu_ai
                     )
-                    print(f"\n  {kicking_team} kicks off to start overtime...")
-                    outcome = game.kickoff(kicking_home=kicking_home)
-
-                    if outcome.pending_penalty_decision and outcome.penalty_choice:
-                        is_human_offense = kicking_home != human_is_home
-                        outcome = handle_penalty_decision(
-                            game, outcome, is_human_offense, human_is_home
-                        )
-
-                    print(f"  {outcome.description}")
                     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                     print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
                     continue
@@ -3564,7 +3570,7 @@ def resume_game(
             )
 
             is_human_kicking = kicking_home == human_is_home
-            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai, kicking_home)
 
             if onside:
                 print(f"\n  {kicking_team} attempts an ONSIDE KICK!")
@@ -4024,7 +4030,7 @@ def run_interactive_game(
     )
     # Allow kickoff choice (regular or onside) - even on opening kickoff!
     is_human_kicking = first_half_kicking_home == human_is_home
-    onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+    onside = get_kickoff_choice(game, is_human_kicking, cpu_ai, first_half_kicking_home)
 
     if onside:
         print(f"\n  {kicking_team} attempts an ONSIDE KICK!")
@@ -4082,7 +4088,9 @@ def run_interactive_game(
                 )
                 # Allow kickoff choice at halftime too
                 is_human_kicking = second_half_kicking_home == human_is_home
-                onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+                onside = get_kickoff_choice(
+                    game, is_human_kicking, cpu_ai, second_half_kicking_home
+                )
 
                 if onside:
                     print(f"\n  {kicking_team} attempts an ONSIDE KICK to start the 2nd half!")
@@ -4143,23 +4151,9 @@ def run_interactive_game(
                     )
 
                     # OT kickoff
-                    kicking_home = game.overtime_kicking_home()
-                    kicking_team = (
-                        home_chart.peripheral.short_name
-                        if kicking_home
-                        else away_chart.peripheral.short_name
+                    outcome = _run_kickoff_after_score(
+                        game, game.overtime_kicking_home(), human_is_home, cpu_ai
                     )
-                    print(f"\n  {kicking_team} kicks off to start overtime...")
-                    outcome = game.kickoff(kicking_home=kicking_home)
-
-                    # Handle kickoff penalty decision if applicable
-                    if outcome.pending_penalty_decision and outcome.penalty_choice:
-                        is_human_offense = kicking_home != human_is_home
-                        outcome = handle_penalty_decision(
-                            game, outcome, is_human_offense, human_is_home
-                        )
-
-                    print(f"  {outcome.description}")
                     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
                     print(f"  {game.state.possession_team.peripheral.short_name} will start at {game.state.field_position_str()}")
                     continue
@@ -4440,7 +4434,7 @@ def run_interactive_game(
             )
 
             is_human_kicking = kicking_home == human_is_home
-            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai)
+            onside = get_kickoff_choice(game, is_human_kicking, cpu_ai, kicking_home)
 
             if onside:
                 print(f"\n  {kicking_team} attempts an ONSIDE KICK!")

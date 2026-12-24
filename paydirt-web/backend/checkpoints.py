@@ -75,18 +75,29 @@ RECORD_DEFAULTS = {
     },
 }
 
-# The 2025+ overtime metadata added in #295 changes these season-rule files.
+# The #295 overtime and #296 kickoff metadata changed these season-rule files.
 # Existing portable sessions may carry the exact prior bytes, so accept only
 # these reviewed old hashes when the current file still matches its replacement.
 LEGACY_RULES_HASH_EQUIVALENTS = {
     '2025': {
         'dc68deb60e928843f7fe6d18485341632284a5e0d42ff9cf442bd8b93cca8adb':
-            '258801bb3dedfbb9a3ea12a818b26f80f27a131b05ea921f2c81acfb448d51bd',
+            '28b6523aea7d6b193297415725b5e0005fa69c5e7f801151bae353456a5c7e74',
+        '258801bb3dedfbb9a3ea12a818b26f80f27a131b05ea921f2c81acfb448d51bd':
+            '28b6523aea7d6b193297415725b5e0005fa69c5e7f801151bae353456a5c7e74',
     },
     '2026': {
         '01f00149a7e8673d57cfb3162dfa71bdc579e7c4b974a4367eb5513c3be1568a':
-            '80257073ddddb4d0cdc05b469840388b03e50e12419d31b94ce97f0c10470f1e',
+            'f49b8d2876f1cf80fcaed34144bc17f5c0423565a6493a61ff73eaa7196815f6',
+        '80257073ddddb4d0cdc05b469840388b03e50e12419d31b94ce97f0c10470f1e':
+            'f49b8d2876f1cf80fcaed34144bc17f5c0423565a6493a61ff73eaa7196815f6',
     },
+}
+
+# Pre-#295 rules bytes predate the both-possession overtime format. Only these
+# hashes should restore the legacy overtime interpretation.
+LEGACY_PRE_295_RULES_HASHES = {
+    '2025': {'dc68deb60e928843f7fe6d18485341632284a5e0d42ff9cf442bd8b93cca8adb'},
+    '2026': {'01f00149a7e8673d57cfb3162dfa71bdc579e7c4b974a4367eb5513c3be1568a'},
 }
 
 OBJECT_TYPES = {
@@ -234,7 +245,7 @@ def restored_season_rules(
     """Recover the governing overtime rules for an accepted legacy checkpoint."""
     if (
         isinstance(saved_hash, str)
-        and saved_hash in LEGACY_RULES_HASH_EQUIVALENTS.get(str(season), {})
+        and saved_hash in LEGACY_PRE_295_RULES_HASHES.get(str(season), set())
     ):
         return replace(
             current,

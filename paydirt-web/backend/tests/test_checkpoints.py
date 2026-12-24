@@ -1,6 +1,7 @@
 """Portable sessions preserve engine state rather than reconstructing display text."""
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from main import app
 
 from paydirt.overtime_rules import OvertimeFormat
+from paydirt.season_rules import KickoffConfig
 
 
 @pytest.fixture
@@ -35,7 +37,38 @@ def _legacy_rule_checkpoint(client, *, old_hash):
     for side in ('home', 'away'):
         raw['teams'][side]['hashes']['rules'] = old_hash
     raw['rules']['sha256'] = old_hash
+    raw['rules'].pop('kickoff', None)
     return raw
+
+
+def test_checkpoint_export_round_trips_kickoff_rules(client):
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    engine.season_rules.kickoff = replace(
+        engine.season_rules.kickoff,
+        kickoff_spot=37,
+        direct_end_zone_touchback_spot=33,
+    )
+
+    raw = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+
+    assert raw['rules']['kickoff'] == engine.season_rules.kickoff.to_dict()
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(raw)})
+    assert restored.status_code == 200, restored.text
+    restored_engine = routes.games[restored.json()['game_id']]['engine']
+    assert restored_engine.season_rules.kickoff == engine.season_rules.kickoff
+
+
+def test_legacy_checkpoint_without_kickoff_snapshot_uses_legacy_kickoff(client):
+    game_id = new_game(client)
+    raw = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    raw['rules'].pop('kickoff', None)
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(raw)})
+
+    assert restored.status_code == 200, restored.text
+    engine = routes.games[restored.json()['game_id']]['engine']
+    assert engine.season_rules.kickoff == KickoffConfig()
 
 
 def test_checkpoint_accepts_known_pre_overtime_rules_hash(client):

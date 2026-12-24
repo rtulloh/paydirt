@@ -294,6 +294,16 @@ overtime:
   can_end_in_tie_regular: true
   can_end_in_tie_playoff: false
   coin_toss_winner_receives: true
+kickoff:
+  kickoff_spot: 35
+  dynamic: true
+  landing_zone_start: 20
+  direct_end_zone_touchback_spot: 35
+  landing_zone_touchback_spot: 20
+  short_of_landing_zone_spot: 40
+  out_of_bounds_spot: 40
+  onside_eligibility: any
+  touchback_from_50_spot: 20
 ```
 
 Formats supported here are `sudden_death`, `modified_sudden_death`, and
@@ -308,6 +318,25 @@ periods means unlimited. `timeouts_regular` and `timeouts_playoff` set the
 per-team overtime timeout allotment (2025+ regular season: two; playoffs:
 three).
 Use CLI `--playoff-game` to select playoff rather than regular-season overtime limits.
+
+The optional `kickoff` block selects the kickoff rules. When it is omitted, the season year
+supplies the era default: 2024-2026 use the dynamic kickoff with a 30-yard direct end-zone
+touchback in 2024 and a 35-yard direct end-zone touchback in 2025-2026. A 2026 kick from the
+50-yard line places all touchbacks at the 20. In all three seasons, a kick that lands in the
+receiving team's 20-to-goal-line landing zone is live; a return tackled in the end zone is a
+safety, while a kick short of the landing zone or out of bounds is dead at the 40. Pre-2024
+seasons keep the legacy 20-yard touchback and 40-yard out-of-bounds spots.
+
+`onside_eligibility` accepts `legacy` (always offered, used before 2024), `q4_trailing` (2024),
+`trailing` (2025), or `any` (2026). `direct_end_zone_touchback_spot` is used when a kick lands
+directly in the end zone and is not returned. `landing_zone_touchback_spot` is the generic
+touchback spot (20 in these seasons), including generic `TB` chart cells. `touchback_from_50_spot`
+overrides the touchback spot for kicks from the 50; set it to `null` to disable that override.
+The engine models the resulting spots and eligibility, not player alignment. Generic chart `TB`
+cells use `landing_zone_touchback_spot`, while `OB` cells use `out_of_bounds_spot`; numerical
+kick distances determine the actual landing zone. A `TB` cell on the kickoff return chart marks
+a kick downed in the end zone and uses the landing-zone or direct end-zone touchback spot for
+the kick's classification.
 
 ### CPU Behavior
 
@@ -366,7 +395,8 @@ The command refuses to overwrite existing rules unless `--force` is supplied. Ba
 The scaffold's era defaults are: no two-point conversions before 1994; sudden death before 2010;
 modified sudden death from 2010; both teams guaranteed a possession in the playoffs from 2022 and
 in all overtime games from 2025; 15-minute playoff periods; and 15-minute regular-season periods
-before 2017 falling to ten minutes from 2017.
+before 2017 falling to ten minutes from 2017. The scaffold also emits the era's `kickoff` block
+using the same year defaults described above.
 Natural out-of-bounds plays stop the clock throughout the game before 1990 and only in the final
 windows from 1990 onward.
 These are defaults provided by the tool, not an exhaustive history of NFL rules. Review the generated YAML.

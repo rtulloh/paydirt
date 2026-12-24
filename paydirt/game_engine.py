@@ -57,7 +57,12 @@ from .play_resolver import (
     roll_chart_dice,
     roll_white_dice,
 )
-from .season_rules import SeasonRules, load_season_rules, season_rules_to_overtime_rules
+from .season_rules import (
+    SeasonRules,
+    default_kickoff_config,
+    load_season_rules,
+    season_rules_to_overtime_rules,
+)
 from .team_stats import add as add_team_stat
 from .team_stats import capture_team_play, empty_extended_team_stats, record_return
 from .utils import (
@@ -265,6 +270,7 @@ class PaydirtGameEngine:
             self.season_rules = SeasonRules(
                 season=year,
                 two_point_conversion=two_point,
+                kickoff=default_kickoff_config(year),
                 overtime=OvertimeConfig(
                     enabled=True,
                     format=era_overtime.format.value,
@@ -647,19 +653,107 @@ class PaydirtGameEngine:
                 "final_position": landing_spot,
             }
 
+    def _kickoff_touchback_spot(self, kickoff_spot: int, *, direct_end_zone: bool) -> int:
+        """Return the season's touchback spot for a kick from this yard line."""
+        config = self.season_rules.kickoff
+        if config.touchback_from_50_spot is not None and kickoff_spot == 50:
+            return config.touchback_from_50_spot
+        if direct_end_zone:
+            return config.direct_end_zone_touchback_spot
+        return config.landing_zone_touchback_spot
+
+    def _kickoff_kind(self, ko_result: str, kickoff_spot: int, ko_yards: int) -> str:
+        """Classify a kickoff result for the current season's kickoff rules."""
+        upper = ko_result.upper()
+        if "OB" in upper or "OUT" in upper:
+            return "out_of_bounds"
+        if "TB" in upper:
+            return "touchback"
+        if not self.season_rules.kickoff.dynamic and ko_yards >= 75:
+            return "touchback"
+
+        landing_spot = 100 - (kickoff_spot + ko_yards)
+        if landing_spot <= -10:
+            return "end_line"
+        if landing_spot <= 0:
+            return "direct_end_zone"
+        landing_zone_start = self.season_rules.kickoff.landing_zone_start
+        if self.season_rules.kickoff.dynamic and landing_spot > landing_zone_start:
+            return "short"
+        return "landing_zone"
+
+    def _kickoff_resolution(
+        self, ko_result: str, kickoff_spot: int, ko_yards: int
+    ) -> tuple[str, int, int | None]:
+        """Return (kind, dead-ball spot, landing spot) for a kickoff."""
+        kind = self._kickoff_kind(ko_result, kickoff_spot, ko_yards)
+        config = self.season_rules.kickoff
+        if kind == "out_of_bounds":
+            return kind, config.out_of_bounds_spot, None
+        if kind == "touchback":
+            return kind, self._kickoff_touchback_spot(kickoff_spot, direct_end_zone=False), None
+        if kind == "end_line":
+            return kind, self._kickoff_touchback_spot(kickoff_spot, direct_end_zone=True), None
+
+        landing_spot = 100 - (kickoff_spot + ko_yards)
+        if kind == "short":
+            return kind, config.short_of_landing_zone_spot, landing_spot
+        if kind == "direct_end_zone":
+            touchback_spot = self._kickoff_touchback_spot(
+                kickoff_spot, direct_end_zone=True
+            )
+            return kind, touchback_spot, landing_spot
+        return kind, landing_spot, landing_spot
+
+    def can_attempt_onside_kick(self, kicking_home: bool | None = None) -> bool:
+        """Return whether the kicking team may legally declare an onside kick."""
+        if kicking_home is None:
+            kicking_home = self.state.is_home_possession
+        eligibility = self.season_rules.kickoff.onside_eligibility
+        if eligibility in {"legacy", "any"}:
+            return True
+        if eligibility == "q4_trailing" and self.state.quarter != 4:
+            return False
+        if eligibility in {"q4_trailing", "trailing"}:
+            kicking_score = (
+                self.state.home_score if kicking_home else self.state.away_score
+            )
+            opponent_score = (
+                self.state.away_score if kicking_home else self.state.home_score
+            )
+            return kicking_score < opponent_score
+        return True
+
+    def onside_kick_eligibility_reason(self, kicking_home: bool | None = None) -> str | None:
+        """Return why an onside kick is unavailable, or None when it is eligible."""
+        if self.can_attempt_onside_kick(kicking_home):
+            return None
+        eligibility = self.season_rules.kickoff.onside_eligibility
+        if eligibility == "q4_trailing":
+            return (
+                "Onside kick is only eligible in the fourth quarter while trailing "
+                "in this season"
+            )
+        if eligibility == "trailing":
+            return "Onside kick is only eligible while trailing in this season"
+        return "Onside kick is not eligible in this situation"
+
     @capture_team_play
-    def kickoff(self, kicking_home: bool = True, kickoff_spot: int = 35) -> PlayOutcome:
+    def kickoff(self, kicking_home: bool = True, kickoff_spot: int | None = None) -> PlayOutcome:
         """
         Perform a kickoff.
 
         Args:
             kicking_home: True if home team is kicking
-            kickoff_spot: Yard line to kick from (default 35, use 20 for safety free kick)
+            kickoff_spot: Yard line to kick from (default season kickoff spot;
+                use 20 for a safety free kick)
         """
         self._reject_pending_end_zone_snap()
         self._reject_pending_overtime_decision()
         self._record_play_start()
         self._record_opening_kicker(kicking_home)
+        if kickoff_spot is None:
+            kickoff_spot = self.season_rules.kickoff.kickoff_spot
         kicking_chart = self.state.home_chart if kicking_home else self.state.away_chart
         receiving_chart = self.state.away_chart if kicking_home else self.state.home_chart
 
@@ -677,12 +771,6 @@ class PaydirtGameEngine:
         return_roll = 0
         ret_result = ""
         ret_parsed = parse_result_string("")
-
-        def returnable(result: str, yards: int) -> bool:
-            upper = result.upper()
-            if "OB" in upper or "OUT" in upper or "TB" in upper or yards >= 75:
-                return False
-            return 100 - (kickoff_spot + yards) > -10
 
         def roll_return() -> None:
             nonlocal return_roll, ret_result, ret_parsed
@@ -758,6 +846,10 @@ class PaydirtGameEngine:
                         # Out of bounds on re-roll - use that result
                         ko_yards = 0  # Will be handled as OB below
                         ko_result = reroll_result
+                    elif "TB" in reroll_result.upper():
+                        # A touchback marker is terminal; do not consume another roll.
+                        ko_yards = 0
+                        ko_result = reroll_result
                     else:
                         try:
                             ko_yards = int(reroll_result)
@@ -766,7 +858,9 @@ class PaydirtGameEngine:
 
                 if ko_yards is None:
                     ko_yards = 65  # Fallback
-                if returnable(ko_result, ko_yards):
+                if self._kickoff_kind(ko_result, kickoff_spot, ko_yards) in (
+                    "direct_end_zone", "landing_zone"
+                ):
                     roll_return()
 
                 # Check for double foul BEFORE offering penalty choice
@@ -900,36 +994,32 @@ class PaydirtGameEngine:
         except ValueError:
             ko_yards = 65
 
-        is_touchback = False
-        landing_spot = None
+        kickoff_kind, return_position, landing_spot = self._kickoff_resolution(
+            ko_result, kickoff_spot, ko_yards
+        )
+        is_touchback = kickoff_kind in {"touchback", "end_line"}
         chain = None
-        if "OB" in ko_result or "OUT" in ko_result.upper():
-            # Out of bounds - ball at 40
-            return_position = 40
-        elif "TB" in ko_result.upper() or ko_yards >= 75:
-            # Touchback
-            return_position = 20  # Touchback at 20
-            is_touchback = True
-        else:
+        if kickoff_kind in {"direct_end_zone", "landing_zone"}:
             # Where the ball lands from the receiver's perspective. Per VI-12-F,
             # <= 0 is in the end zone (0 is the goal line) and a return may be
             # attempted unless the ball is at or beyond the end line (<= -10).
-            landing_spot = 100 - (kickoff_spot + ko_yards)
-            return_position = 20
-            if landing_spot <= -10:
-                is_touchback = True
-            else:
-                roll_return()
-                chain = self._resolve_return_chain(
-                    not kicking_home, landing_spot,
-                    receiving_chart.special_teams.kickoff_return, "RT",
-                    first=(return_roll, ret_result),
-                    end_rule=lambda yards: self._kickoff_return_spot(landing_spot, yards),
-                )
-                if chain.offsetting:
-                    # Offsetting fouls nullify the kick: ten seconds, then re-kick.
-                    self._use_time(10, defensive_penalty=True)
-                    return self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
+            roll_return()
+            touchback_spot = self._kickoff_touchback_spot(
+                kickoff_spot, direct_end_zone=kickoff_kind == "direct_end_zone"
+            )
+            chain = self._resolve_return_chain(
+                not kicking_home, landing_spot,
+                receiving_chart.special_teams.kickoff_return, "RT",
+                first=(return_roll, ret_result),
+                end_rule=lambda yards: self._kickoff_return_spot(
+                    landing_spot, yards, touchback_spot=touchback_spot,
+                    downed=ret_result.strip().upper() == "TB",
+                ),
+            )
+            if chain.offsetting:
+                # Offsetting fouls nullify the kick: ten seconds, then re-kick.
+                self._use_time(10, defensive_penalty=True)
+                return self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
 
         ctx = {
             "kicking_home": kicking_home,
@@ -937,6 +1027,7 @@ class PaydirtGameEngine:
             "dice_roll": dice_roll,
             "ko_result": ko_result,
             "ko_yards": ko_yards,
+            "kickoff_kind": kickoff_kind,
             "landing_spot": landing_spot,
             "is_touchback": is_touchback,
             "return_position": return_position,
@@ -1096,8 +1187,14 @@ class PaydirtGameEngine:
                 if spot <= 0:
                     # Kick/interception momentum may make this a touchback rather
                     # than a safety; only the original return has that end rule.
-                    chain.touchback = end_rule is not None and end_rule(yards)[1]
-                    chain.spot = 20 if chain.touchback else 0
+                    if end_rule is not None:
+                        end_spot, chain.touchback = end_rule(yards)
+                    else:
+                        end_spot, chain.touchback = None, False
+                    chain.spot = (
+                        end_spot if chain.touchback and end_spot is not None
+                        else 20 if chain.touchback else 0
+                    )
                     chain.notes.append("TOUCHBACK" if chain.touchback else "SAFETY")
                 elif spot >= 100:
                     chain.spot = 100
@@ -1306,17 +1403,31 @@ class PaydirtGameEngine:
             f"replay the down ({' | '.join(chain.trace)})"
         )
 
-    @staticmethod
-    def _kickoff_return_spot(landing_spot: int, ret_yards: int) -> tuple[int, bool]:
+    def _kickoff_return_spot(
+        self,
+        landing_spot: int,
+        ret_yards: int,
+        *,
+        touchback_spot: int | None = None,
+        downed: bool = False,
+    ) -> tuple[int, bool]:
         """Field position after a return from landing_spot (<= 0 is yards deep in the end zone).
+
+        A ``TB`` return cell represents a kick downed in the end zone. The
+        supplied touchback_spot preserves the distinction between a landing-zone
+        kick and a direct end-zone kick.
 
         Returns (position, is_touchback); 100 is a return touchdown.
         """
+        if downed:
+            return (touchback_spot if touchback_spot is not None else 20), True
         if landing_spot <= 0:
             yards_deep = -landing_spot
             if ret_yards > yards_deep:
                 return min(100, ret_yards - yards_deep), False
-            return 20, True
+            return (touchback_spot if touchback_spot is not None else 20), True
+        if self.season_rules.kickoff.dynamic:
+            return max(0, min(100, landing_spot + ret_yards)), False
         return max(1, min(100, landing_spot + ret_yards)), False
 
     @staticmethod
@@ -1333,12 +1444,14 @@ class PaydirtGameEngine:
         kicker = (self.state.home_chart if kicking_home else self.state.away_chart).peripheral.short_name
         receiver = (self.state.away_chart if kicking_home else self.state.home_chart).peripheral.short_name
         distance = pending["ko_yards"]
-        landing = 100 - (pending["kickoff_spot"] + distance)
-        if "OB" in pending["ko_result"].upper() or "OUT" in pending["ko_result"].upper():
-            spot, touchback = 40, False
-        elif distance >= 75 or landing <= -10:
-            spot, touchback = 20, True
+        kickoff_spot = pending["kickoff_spot"]
+        kind, spot, landing = self._kickoff_resolution(
+            pending["ko_result"], kickoff_spot, distance
+        )
+        if kind in {"out_of_bounds", "short", "touchback", "end_line"}:
+            touchback = kind in {"touchback", "end_line"}
         else:
+            assert landing is not None
             cell = pending["ret_result"]
             result = parse_result_string(cell)
             if result.result_type in (ResultType.PENALTY_OFFENSE, ResultType.PENALTY_DEFENSE):
@@ -1346,11 +1459,24 @@ class PaydirtGameEngine:
             if result.result_type == ResultType.FUMBLE:
                 return f"Kickoff {distance} yards; FUMBLE on the return. Recovery resolved if play retained."
             yards = 100 - landing if result.touchdown else result.yards
-            spot, touchback = self._kickoff_return_spot(landing, yards)
+            spot, touchback = self._kickoff_return_spot(
+                landing,
+                yards,
+                touchback_spot=self._kickoff_touchback_spot(
+                    kickoff_spot, direct_end_zone=kind == "direct_end_zone"
+                ),
+                downed=cell.strip().upper() == "TB",
+            )
+        if spot <= 0:
+            return f"{receiver} is tackled in its own end zone for a SAFETY"
         if spot >= 100:
             return f"{receiver} returns the kickoff for a TOUCHDOWN"
         field = format_field_position_with_team(spot, receiver, kicker)
-        prefix = "Touchback. " if touchback else ""
+        prefix = (
+            "Touchback. " if touchback
+            else "Short of the landing zone. " if kind == "short"
+            else ""
+        )
         return f"{prefix}{receiver} ball, 1st and 10 at {field}"
 
     def _complete_kickoff_return(
@@ -1393,8 +1519,15 @@ class PaydirtGameEngine:
         kick_type = "Safety free kick" if kickoff_spot == 20 else "Kickoff"
         kick_text = f"{kick_type} {ko_yards} yards"
         spot_text = self.state.field_position_str()
-        if "OB" in ko_result or "OUT" in ko_result.upper():
-            description = f"{kick_type} out of bounds! Ball at the 40."
+        kickoff_kind = ctx.get("kickoff_kind", "")
+        if kickoff_kind == "out_of_bounds":
+            description = (
+                f"{kick_type} out of bounds! Ball at the {ctx['return_position']}."
+            )
+        elif kickoff_kind == "short":
+            description = (
+                f"{kick_text} short of the landing zone. Ball at the {ctx['return_position']}."
+            )
         elif is_touchback:
             description = f"{kick_text} into the end zone. Touchback."
         elif accept_choice and chain is not None and chain.choice:
@@ -1527,7 +1660,9 @@ class PaydirtGameEngine:
             pending_penalty_decision=True,
         )
 
-    def onside_kick(self, kicking_home: bool = True) -> PlayOutcome:
+    def onside_kick(
+        self, kicking_home: bool = True, kickoff_spot: int | None = None
+    ) -> PlayOutcome:
         """
         Attempt an onside kickoff per official rules.
 
@@ -1538,39 +1673,49 @@ class PaydirtGameEngine:
 
         Args:
             kicking_home: True if home team is kicking
+            kickoff_spot: Yard line to kick from (default season kickoff spot)
 
         Returns:
             PlayOutcome with recovery result
         """
+        ineligibility = self.onside_kick_eligibility_reason(kicking_home)
+        if ineligibility:
+            raise ValueError(ineligibility)
         self._reject_pending_end_zone_snap()
         self._reject_pending_overtime_decision()
         self._record_play_start()
         self._pending_post_score_action = None
         self._record_opening_kicker(kicking_home)
+        if kickoff_spot is None:
+            kickoff_spot = self.season_rules.kickoff.kickoff_spot
         # Roll offensive dice
         dice_roll, _dice_desc = roll_chart_dice()
 
         # Kicking team recovers on 13-20
         kicking_team_recovers = 13 <= dice_roll <= 20
 
-        # Ball travels 12 yards from the 35 yard line
-        # From kicking team's perspective: 35 + 12 = 47 yard line
-        # From receiving team's perspective: 100 - 47 = 53 yard line
-        ball_position_from_kicker = 47  # Kicking team's 47
+        # The ball travels 12 yards from the kickoff spot. From the receiving
+        # team's perspective the spot is mirrored (100 - kicker position).
+        ball_position_from_kicker = kickoff_spot + 12
+        kicker = (
+            self.state.home_chart if kicking_home else self.state.away_chart
+        ).peripheral.short_name
+        receiver = (
+            self.state.away_chart if kicking_home else self.state.home_chart
+        ).peripheral.short_name
 
         if kicking_team_recovers:
-            # Kicking team gets the ball at their 47
+            # Kicking team gets the ball at the recovered spot.
             self.state.is_home_possession = kicking_home
             self.state.ball_position = ball_position_from_kicker
             description = (
-                f'ONSIDE KICK RECOVERED by kicking team! (ON:{dice_roll}→"REC") Ball at own 47'
+                f'ONSIDE KICK RECOVERED by kicking team! (ON:{dice_roll}→"REC") '
+                f'Ball at own {ball_position_from_kicker}'
             )
         else:
-            # Receiving team gets the ball at their 53 (kicking team's 47)
+            # Receiving team gets the mirrored spot.
             self.state.is_home_possession = not kicking_home
-            self.state.ball_position = 100 - ball_position_from_kicker  # = 53 from receiver's view
-            receiver = (self.state.home_chart if not kicking_home else self.state.away_chart).peripheral.short_name
-            kicker = (self.state.home_chart if kicking_home else self.state.away_chart).peripheral.short_name
+            self.state.ball_position = 100 - ball_position_from_kicker
             receiving_spot = format_field_position_with_team(self.state.ball_position, receiver, kicker)
             description = f'Onside kick FAILED! Receiving team recovers. (ON:{dice_roll}→"FAIL") Ball at {receiving_spot}'
 
@@ -1581,11 +1726,14 @@ class PaydirtGameEngine:
             recovered_by_kicker=kicking_team_recovers,
         )
 
+        result = parse_result_string("")
+        result.dice_roll = dice_roll
         outcome = PlayOutcome(
             play_type=PlayType.KICKOFF,
             defense_type=DefenseType.STANDARD,
-            result=parse_result_string(""),
+            result=result,
             yards_gained=12,
+            turnover=kicking_team_recovers,
             touchdown=False,
             field_position_after=self.state.field_position_str(),
             description=description,
@@ -6520,39 +6668,44 @@ class PaydirtGameEngine:
             dice_roll = state.get("dice_roll", 0)
             receiving_chart = self.state.away_chart if kicking_home else self.state.home_chart
 
-            is_touchback = False
-            landing_spot = None
+            kickoff_kind, return_position, landing_spot = self._kickoff_resolution(
+                ko_result, kickoff_spot, ko_yards
+            )
+            is_touchback = kickoff_kind in {"touchback", "end_line"}
             chain = None
-            return_position = 20
-            if "OB" in ko_result.upper() or "OUT" in ko_result.upper():
-                return_position = 40
-            elif ko_yards >= 75:
-                is_touchback = True
-            else:
-                landing_spot = 100 - (kickoff_spot + ko_yards)
-                if landing_spot <= -10:
-                    is_touchback = True
-                else:
-                    chain = self._resolve_return_chain(
-                        not kicking_home, landing_spot,
-                        receiving_chart.special_teams.kickoff_return, "RT",
-                        first=(return_roll, ret_result),
-                        end_rule=lambda yards: self._kickoff_return_spot(landing_spot, yards),
+            if kickoff_kind in {"direct_end_zone", "landing_zone"}:
+                touchback_spot = self._kickoff_touchback_spot(
+                    kickoff_spot, direct_end_zone=kickoff_kind == "direct_end_zone"
+                )
+                chain = self._resolve_return_chain(
+                    not kicking_home, landing_spot,
+                    receiving_chart.special_teams.kickoff_return, "RT",
+                    first=(return_roll, ret_result),
+                    end_rule=lambda yards: self._kickoff_return_spot(
+                        landing_spot, yards, touchback_spot=touchback_spot,
+                        downed=ret_result.strip().upper() == "TB",
+                    ),
+                )
+                if chain.offsetting:
+                    self._use_time(10)
+                    outcome = self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
+                    full_trace = " | ".join(
+                        filter(None, [state.get("kick_reroll_trace", ""), *chain.trace])
                     )
-                    if chain.offsetting:
-                        self._use_time(10)
-                        outcome = self.kickoff(kicking_home=kicking_home, kickoff_spot=kickoff_spot)
-                        full_trace = " | ".join(filter(None, [state.get("kick_reroll_trace", ""), *chain.trace]))
-                        dice_line = self._kickoff_dice_line(dice_roll, ko_result, full_trace)
-                        outcome.description = f"OFFSETTING PENALTIES on kickoff return; re-kick. {dice_line} " + outcome.description
-                        outcome.result.description = outcome.description
-                        return outcome
+                    dice_line = self._kickoff_dice_line(dice_roll, ko_result, full_trace)
+                    outcome.description = (
+                        "OFFSETTING PENALTIES on kickoff return; re-kick. "
+                        f"{dice_line} " + outcome.description
+                    )
+                    outcome.result.description = outcome.description
+                    return outcome
             ctx = {
                 "kicking_home": kicking_home,
                 "kickoff_spot": kickoff_spot,
                 "dice_roll": dice_roll,
                 "ko_result": ko_result,
                 "ko_yards": ko_yards,
+                "kickoff_kind": kickoff_kind,
                 "landing_spot": landing_spot,
                 "is_touchback": is_touchback,
                 "return_position": return_position,
@@ -7516,7 +7669,7 @@ class PaydirtGameEngine:
 
         Args:
             from_safety: If True, kickoff is from the 20 (safety free kick).
-                        If False, kickoff is from the 35 (normal kickoff).
+                        If False, kickoff is from the season's kickoff spot.
 
         After a score, possession should be switched to the kicking team
         before calling this method, OR this method should be called and
@@ -7525,7 +7678,7 @@ class PaydirtGameEngine:
         if from_safety:
             self.state.ball_position = 20  # Safety free kick from own 20
         else:
-            self.state.ball_position = 35  # Normal kickoff from 35
+            self.state.ball_position = self.season_rules.kickoff.kickoff_spot
         self.state.down = 1
         self.state.yards_to_go = 10
 
@@ -7679,7 +7832,7 @@ class PaydirtGameEngine:
                 was_safety=True,
             )
 
-    def safety_free_kick(self, use_punt: bool = False) -> PlayOutcome:
+    def safety_free_kick(self, use_punt: bool = False, onside: bool = False) -> PlayOutcome:
         """
         Execute the free kick after a safety per official rules.
 
@@ -7689,24 +7842,33 @@ class PaydirtGameEngine:
 
         Args:
             use_punt: If True, punt instead of kickoff
+            onside: If True, attempt an onside kick from the 20
 
         Returns:
             PlayOutcome with the result of the free kick
         """
+        kicking_home = self.state.is_home_possession
+        if onside:
+            if use_punt:
+                raise ValueError("Onside kick cannot be a punt")
+            ineligibility = self.onside_kick_eligibility_reason(kicking_home)
+            if ineligibility:
+                raise ValueError(ineligibility)
+            return self.onside_kick(kicking_home=kicking_home, kickoff_spot=20)
+
         self._reject_pending_end_zone_snap()
         self._record_play_start()
         self._pending_post_score_action = None
-        kicking_home = self.state.is_home_possession
 
         if use_punt:
             # Free kick punt from own 20
             return self._handle_safety_punt(kicking_home)
         else:
-            # Free kick kickoff from own 20 (instead of normal 35)
+            # Free kick kickoff from own 20 (instead of the normal kickoff spot)
             return self._handle_safety_kickoff(kicking_home)
 
     def _handle_safety_kickoff(self, kicking_home: bool) -> PlayOutcome:
-        """Handle kickoff after safety (from own 20 instead of 35)."""
+        """Handle kickoff after safety (from own 20 instead of the usual spot)."""
         # Use the standard kickoff method with kickoff_spot=20
         return self.kickoff(kicking_home=kicking_home, kickoff_spot=20)
 
@@ -8105,7 +8267,7 @@ class PaydirtGameEngine:
         self.state.away_timeouts = timeouts
 
         # Set up for kickoff
-        self.state.ball_position = 35  # Kickoff from 35
+        self.state.ball_position = self.season_rules.kickoff.kickoff_spot
         self.state.down = 1
         self.state.yards_to_go = 10
 

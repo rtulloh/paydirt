@@ -44,6 +44,7 @@ from paydirt.chart_loader import load_team_chart
 from paydirt.computer_ai import (
     cpu_should_accept_penalty,
     cpu_should_attempt_end_zone_return,
+    cpu_should_onside_kick,
     create_computer_ai,
 )
 from paydirt.game_engine import PaydirtGameEngine
@@ -55,7 +56,7 @@ from paydirt.play_presentation import (
     offense_call_line,
 )
 from paydirt.play_resolver import DefenseType, PlayType, is_passing_play
-from paydirt.season_rules import load_season_rules
+from paydirt.season_rules import load_season_rules, parse_kickoff_snapshot
 from paydirt.web_narration import generate_web_narration
 
 registry = OperationRegistry()
@@ -448,6 +449,8 @@ class GameStateResponse(BaseModel):
     is_kickoff: bool = False
     pending_pat: bool = False
     can_go_for_two: bool = False
+    kickoff_onside_eligible: bool = False
+    kickoff_onside_reason: Optional[str] = None
     is_overtime: bool = False
     ot_period: int = 0
     # Engine-owned: overtime has just begun and its opening kickoff is still owed.
@@ -763,6 +766,15 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
     if pending_pat and hasattr(game["engine"], "season_rules"):
         can_go_for_two = game["engine"].season_rules.two_point_conversion
 
+    engine = game["engine"]
+    kicking_home = (
+        engine.second_half_kicking_home()
+        if engine.halftime_pending()
+        else engine.state.is_home_possession
+    )
+    kickoff_onside_reason = engine.onside_kick_eligibility_reason(kicking_home)
+    kickoff_onside_eligible = kickoff_onside_reason is None
+
     # Get team stats if available
     home_stats = None
     away_stats = None
@@ -812,6 +824,8 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         is_kickoff=is_kickoff,
         pending_pat=pending_pat,
         can_go_for_two=can_go_for_two,
+        kickoff_onside_eligible=kickoff_onside_eligible,
+        kickoff_onside_reason=kickoff_onside_reason,
         is_overtime=game["engine"].state.is_overtime,
         overtime_pending=overtime_pending,
         ot_coin_toss_pending=_overtime_toss_pending(game["engine"]),
@@ -2050,7 +2064,8 @@ async def attempt_extra_point(request: GameIdRequest):
 
 class KickoffRequest(BaseModel):
     game_id: str
-    kickoff_spot: int = 35
+    kickoff_spot: Optional[int] = None
+    onside: bool = False
 
 
 @registry.post("/api/game/kickoff")
@@ -2066,9 +2081,29 @@ async def perform_kickoff(request: KickoffRequest):
             status_code=400, detail="Resolve the overtime decision before kicking off"
         )
 
+    # The engine decides who kicks: the opening receiver after halftime, otherwise
+    # the team holding the ball (the scoring team).
+    halftime = engine.halftime_pending()
+    kicking_home = (
+        engine.second_half_kicking_home() if halftime
+        else engine.state.is_home_possession
+    )
+    safety_free_kick = bool(game.get("safety_free_kick", False))
+    human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
+    human_is_kicking = human_is_home == kicking_home
+    onside = (
+        request.onside
+        if human_is_kicking
+        else cpu_should_onside_kick(engine, ai=game.get("ai"), kicking_home=kicking_home)
+    )
+    if onside:
+        ineligibility = engine.onside_kick_eligibility_reason(kicking_home)
+        if ineligibility:
+            raise HTTPException(status_code=400, detail=ineligibility)
+
     # A safety free kick is flagged when the previous score was a safety. The
     # browser sends its normal kickoff spot, so use the kick's own 20 here.
-    safety_free_kick = bool(game.pop("safety_free_kick", False))
+    game.pop("safety_free_kick", None)
 
     # Clear the kickoff flag - we're performing the kickoff now
     game["is_kickoff"] = False
@@ -2077,21 +2112,22 @@ async def perform_kickoff(request: KickoffRequest):
     home_abbrev = game["home_team"].short_name or game["home_team"].id or "HOME"
     away_abbrev = game["away_team"].short_name or game["away_team"].id or "AWAY"
 
-    # The engine decides who kicks: the opening receiver after halftime, otherwise
-    # the team holding the ball (the scoring team).
-    halftime = engine.halftime_pending()
-    kicking_home = engine.second_half_kicking_home() if halftime else engine.state.is_home_possession
     kicking_abbrev = home_abbrev if kicking_home else away_abbrev
-    result = engine.kickoff(
-        kicking_home=kicking_home,
-        kickoff_spot=20 if safety_free_kick else request.kickoff_spot,
-    )
+    if onside:
+        result = engine.onside_kick(
+            kicking_home=kicking_home,
+            kickoff_spot=20 if safety_free_kick else request.kickoff_spot,
+        )
+    else:
+        result = engine.kickoff(
+            kicking_home=kicking_home,
+            kickoff_spot=20 if safety_free_kick else request.kickoff_spot,
+        )
 
     # A penalty on the kick or return is the offended team's choice. Kickoff
     # decisions use the receiving team as "offense" (engine convention).
     penalty_choice_model = None
     if result.pending_penalty_decision and result.penalty_choice:
-        human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
         human_receives = human_is_home != kicking_home
         human_decides = (result.penalty_choice.offended_team == "offense") == human_receives
         if human_decides:
@@ -2118,7 +2154,7 @@ async def perform_kickoff(request: KickoffRequest):
     # A finalized kick can score for either team. Publish its engine-owned try
     # or free-kick obligation just as execute/penalty-decision do.
     scoring, _, _ = _arm_follow_up_state(game, engine, result)
-    possession_changed = not result.pending_penalty_decision
+    possession_changed = not result.pending_penalty_decision and not result.turnover
 
     # Get dice roll from result - decompose into display dice
     # Kickoff roll is 10-39, decompose into: black (tens) + white1 + white2 (ones)
@@ -2548,7 +2584,11 @@ async def checkpoint_game(game_id: str) -> dict:
         if rules_dir is None:
             raise ValueError("Governing rules are unavailable")
         rules_path = rules_dir / f"{rules_year}.yaml"
-        rules = {"season": rules_year, "sha256": hashlib.sha256(rules_path.read_bytes()).hexdigest()}
+        rules = {
+            "season": rules_year,
+            "sha256": hashlib.sha256(rules_path.read_bytes()).hexdigest(),
+            "kickoff": game["engine"].season_rules.kickoff.to_dict(),
+        }
         return {"checkpoint": export_checkpoint(game, identities, rules)}
     except (ValueError, TypeError, RecursionError, OSError) as exc:
         raise HTTPException(status_code=400, detail=f"Cannot save this session: {exc}") from exc
@@ -2610,7 +2650,9 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
             charts[side] = load_team_chart(str(directory / team.id))
         engine = PaydirtGameEngine(charts["home"], charts["away"])
         rules = data['rules']
-        if not isinstance(rules, dict) or set(rules) != {'season', 'sha256'}:
+        if not isinstance(rules, dict) or set(rules) not in (
+            {'season', 'sha256'}, {'season', 'sha256', 'kickoff'},
+        ):
             raise ValueError("Invalid governing rules")
         rules_dir = _find_season_dir(rules['season'])
         if rules_dir is None:
@@ -2627,6 +2669,9 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
             rules['season'],
             rules['sha256'],
             load_season_rules(rules_dir),
+        )
+        engine.season_rules.kickoff = parse_kickoff_snapshot(
+            rules.get('kickoff'), rules['season'],
         )
         # Decode session metadata with a complete, trusted codec before choosing
         # normal AI construction. Nothing enters the active registry yet.
@@ -2810,20 +2855,21 @@ async def load_replay(request: LoadReplayRequest):
     play_history = replay_data.get("play_history", [])
 
     # Check if game is already in kickoff position (no transition needed)
+    kickoff_spot = engine.season_rules.kickoff.kickoff_spot
     saved_ball_position = game_state.get("ball_position", 20)
     saved_down = game_state.get("down", 1)
     saved_yards_to_go = game_state.get("yards_to_go", 10)
     saved_quarter = game_state.get("quarter", 1)
     saved_time = game_state.get("time_remaining", 0)
     is_already_in_kickoff_position = (
-        saved_ball_position == 35 and saved_down == 1 and saved_yards_to_go == 10
+        saved_ball_position == kickoff_spot and saved_down == 1 and saved_yards_to_go == 10
     )
 
     # Check if this is start of 2nd half (Q3, 15:00, kickoff position)
     is_halftime_kickoff = (
         saved_quarter == 3
         and saved_time == 900
-        and saved_ball_position == 35
+        and saved_ball_position == kickoff_spot
         and saved_down == 1
         and saved_yards_to_go == 10
     )
@@ -2873,7 +2919,7 @@ async def load_replay(request: LoadReplayRequest):
 
     if needs_kickoff_transition:
         state.switch_possession()
-        state.ball_position = 35
+        state.ball_position = kickoff_spot
         state.down = 1
         state.yards_to_go = 10
         possession = "home" if state.is_home_possession else "away"

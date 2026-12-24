@@ -69,3 +69,30 @@ def test_safety_free_kick_without_penalty_skips_decision(monkeypatch) -> None:
     assert interactive_game.handle_safety_free_kick(
         game, kicking_home=False, human_is_home=True, cpu_ai=None
     ) is resolved
+
+
+def test_safety_free_kick_uses_human_onside_choice(monkeypatch) -> None:
+    game = make_sample_game()
+    resolved = _outcome("onside free kick", pending=False)
+    calls = []
+
+    def fake_choice(*args, **kwargs):
+        calls.append(("choice", args, kwargs))
+        return True
+
+    def fake_free_kick(*args, **kwargs):
+        calls.append(("free_kick", args, kwargs))
+        return resolved
+
+    monkeypatch.setattr(interactive_game, "get_kickoff_choice", fake_choice)
+    monkeypatch.setattr(game, "safety_free_kick", fake_free_kick)
+    monkeypatch.setattr(
+        interactive_game, "_complete_touchdown_sequence",
+        lambda grant, outcome, human_is_home, cpu_ai: outcome,
+    )
+
+    assert interactive_game.handle_safety_free_kick(
+        game, kicking_home=True, human_is_home=True, cpu_ai=None
+    ) is resolved
+    assert calls[0][0] == "choice"
+    assert calls[1] == ("free_kick", (), {"use_punt": False, "onside": True})

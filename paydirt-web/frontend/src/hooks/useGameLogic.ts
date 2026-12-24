@@ -94,7 +94,6 @@ export function useGameLogic(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           game_id: gameId,
-          kickoff_spot: 35,
         })
       });
       
