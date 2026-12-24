@@ -14,11 +14,23 @@ import pytest
 _OFFENSE_PROFILES = {
     "Alphas": {
         "rushing": {"attempts": 100, "yards": 450},
-        "passing": {"attempts": 100, "completions": 65, "yards": 750},
+        "passing": {
+            "attempts": 100,
+            "completions": 65,
+            "yards": 750,
+            "sacks": 18,
+            "sack_yards": 120,
+        },
     },
     "Betas": {
         "rushing": {"attempts": 104, "yards": 470},
-        "passing": {"attempts": 96, "completions": 61, "yards": 720},
+        "passing": {
+            "attempts": 96,
+            "completions": 61,
+            "yards": 720,
+            "sacks": 17,
+            "sack_yards": 115,
+        },
     },
 }
 

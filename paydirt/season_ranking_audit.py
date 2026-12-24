@@ -1548,6 +1548,8 @@ def load_weekly_source(
     weekly: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     offensive_rows: Counter[str] = Counter()
     defensive_rows: Counter[str] = Counter()
+    offensive_opponents: dict[str, Counter[str]] = defaultdict(Counter)
+    defensive_opponents: dict[str, Counter[str]] = defaultdict(Counter)
     opener = gzip.open if Path(weekly_path).suffix == ".gz" else open
     with opener(Path(weekly_path), "rt", newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
@@ -1557,6 +1559,8 @@ def load_weekly_source(
             opponent = str(row["opponent_team"]).upper()
             offensive_rows[team] += 1
             defensive_rows[opponent] += 1
+            offensive_opponents[team][opponent] += 1
+            defensive_opponents[opponent][team] += 1
             values = {
                 "pass_att": int(_float_field(row, "attempts")),
                 "pass_yds": int(_float_field(row, "passing_yards")),
@@ -1571,6 +1575,15 @@ def load_weekly_source(
                     weekly[side][prefix + key] += value
     errors: list[str] = []
     for folder, abbreviation in sorted(by_folder.items()):
+        scheduled_opponents: Counter[str] = Counter()
+        for game in games:
+            away = str(game["away"])
+            home = str(game["home"])
+            if folder == away:
+                scheduled_opponents[by_folder.get(home, home).upper()] += 1
+            elif folder == home:
+                scheduled_opponents[by_folder.get(away, away).upper()] += 1
+        expected_opponents = dict(sorted(scheduled_opponents.items()))
         scheduled = sum(
             1 for game in games if folder in {str(game["away"]), str(game["home"])}
         )
@@ -1584,6 +1597,16 @@ def load_weekly_source(
                 f"Weekly source {abbreviation} defense rows {defensive_rows[abbreviation]} "
                 f"differ from scheduled games {scheduled}"
             )
+        for side, opponents in (
+            ("offense", offensive_opponents),
+            ("defense", defensive_opponents),
+        ):
+            actual_opponents = dict(sorted(opponents[abbreviation].items()))
+            if actual_opponents != expected_opponents:
+                errors.append(
+                    f"Weekly source {abbreviation} opponents {actual_opponents} "
+                    f"differ from scheduled opponents {expected_opponents} ({side})"
+                )
     total_rows = sum(offensive_rows.values())
     expected_rows = 2 * len(games)
     if total_rows != expected_rows:

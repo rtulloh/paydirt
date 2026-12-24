@@ -39,6 +39,8 @@ def normalized_stats(name: str, code: str) -> dict[str, object]:
                 "attempts": 10,
                 "completions": 6 if alpha_offense else 5,
                 "yards": 70 if alpha_offense else 65,
+                "sacks": 2 if alpha_offense else 3,
+                "sack_yards": 15 if alpha_offense else 22,
             },
         },
         "defense": {
@@ -47,6 +49,8 @@ def normalized_stats(name: str, code: str) -> dict[str, object]:
                 "attempts": 10,
                 "completions": 5 if alpha_offense else 6,
                 "yards": 65 if alpha_offense else 70,
+                "sacks": 3 if alpha_offense else 2,
+                "sack_yards": 22 if alpha_offense else 15,
             },
         },
     }

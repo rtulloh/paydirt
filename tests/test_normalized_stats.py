@@ -19,11 +19,23 @@ def _team(season: int = 2026) -> dict:
         "team_name": "Alphas",
         "offense": {
             "rushing": {"attempts": 10, "yards": 40},
-            "passing": {"attempts": 12, "completions": 7, "yards": 90, "sacks": 2},
+            "passing": {
+                "attempts": 12,
+                "completions": 7,
+                "yards": 90,
+                "sacks": 2,
+                "sack_yards": 14,
+            },
         },
         "defense": {
             "rushing": {"attempts": 9, "yards": 35},
-            "passing": {"attempts": 13, "completions": 8, "yards": 95, "sacks": 1},
+            "passing": {
+                "attempts": 13,
+                "completions": 8,
+                "yards": 95,
+                "sacks": 1,
+                "sack_yards": 7,
+            },
         },
         "special_teams": {"field_goal": {"attempts": 2, "made": 1}},
     }
@@ -135,6 +147,17 @@ def test_stat_errors_reject_empty_and_partial_core_field_objects() -> None:
     assert "Alphas offense.passing.completions: missing core field" in errors
     assert "Alphas offense.passing.yards: missing core field" in errors
     assert "Alphas defense.passing.yards: missing core field" in errors
+
+
+def test_stat_errors_reject_missing_sack_fields() -> None:
+    data = _team()
+    data["offense"]["passing"].pop("sacks")
+    data["defense"]["passing"].pop("sack_yards")
+
+    errors = normalized_stat_errors(data, "Alphas")
+
+    assert "Alphas offense.passing.sacks: missing core field" in errors
+    assert "Alphas defense.passing.sack_yards: missing core field" in errors
 
 
 def test_league_errors_reconcile_sack_yards() -> None:

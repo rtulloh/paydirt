@@ -650,6 +650,60 @@ def test_load_weekly_source_rejects_rows_beyond_scheduled_league_games(tmp_path:
         audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
 
 
+def test_load_weekly_source_rejects_rows_with_wrong_scheduled_opponents(
+    tmp_path: Path,
+) -> None:
+    weekly = tmp_path / "stats_team_week_2026.csv.gz"
+    _write_weekly(
+        weekly,
+        [
+            ["ATL", "ARI", "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "MIA", "REG", 35, 300, 24, 2, -15, 20, 90],
+            ["ARI", "ATL", "REG", 40, 400, 30, 1, -10, 22, 120],
+            ["MIA", "BUF", "REG", 45, 450, 35, 4, -40, 28, 140],
+        ],
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(
+        json.dumps(
+            {
+                "ATL": "Falcons",
+                "BUF": "Bills",
+                "ARI": "Cardinals",
+                "MIA": "Dolphins",
+            }
+        ),
+        encoding="utf-8",
+    )
+    games = [
+        {"phase": "REG", "away": "Falcons", "home": "Bills", "away_score": 21, "home_score": 28},
+        {
+            "phase": "REG",
+            "away": "Cardinals",
+            "home": "Dolphins",
+            "away_score": 17,
+            "home_score": 24,
+        },
+    ]
+
+    with pytest.raises(ValueError) as error:
+        audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
+
+    message = str(error.value)
+    assert (
+        "Weekly source ATL opponents {'ARI': 1} differ from scheduled opponents {'BUF': 1}"
+        in message
+    )
+    assert (
+        "Weekly source ARI opponents {'ATL': 1} differ from scheduled opponents {'MIA': 1}"
+        in message
+    )
+    assert (
+        "Weekly source BUF opponents {'MIA': 1} differ from scheduled opponents {'ATL': 1} "
+        "(defense)" in message
+    )
+
+
 def test_file_and_directory_identity_bind_bytes(tmp_path: Path) -> None:
     file_path = tmp_path / "input.json"
     file_path.write_text("{\"value\": 1}\n", encoding="utf-8")

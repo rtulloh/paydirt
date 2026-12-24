@@ -363,17 +363,18 @@ regression and the complete readiness decision. Both retain noncertification.
   reconciliation explains the exclusions. Saved normalized inputs and complete
   regeneration can also be checked with `scripts/audit_generated_sources.py`.
   The shared normalized-source validator also requires an exact team inventory,
-  valid identities and denominators, complete rushing and passing core lines,
-  rejects a defense that duplicates its own offense for attempts/yards/completions,
-  and requires league offenses and defenses to reconcile for rushing attempts and
+  valid identities and denominators, and complete rushing (attempts, yards) and
+  passing (attempts, completions, yards, sacks, sack yards) core lines. It rejects
+  a defense that duplicates its own offense for attempts/yards/completions and
+  requires league offenses and defenses to reconcile for rushing attempts and
   yards, passing attempts, completions, yards, sacks and sack yards.
   `generate_nflverse_charts.py` runs this gate before writing output;
   `scripts/build_nflverse_normalized_stats.py` builds and validates nflverse
   normalized inputs from opponent weekly rows. Season-ranking audits additionally
   require the configured season to match the schedule and validate normalized
   inventories before building totals; weekly sources must reconcile each team's
-  offense and defense row counts with its scheduled games and the league total with
-  two rows per game.
+  offense and defense row counts and scheduled opponents with its scheduled games,
+  and the league total with two rows per game.
 - **Weighted tactics:** every team's formations are combined with controlled
   offensive inputs through real priority and supplemental resolution, using
   physical dice probability. Declared formation benefits and costs are checked

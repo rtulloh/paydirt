@@ -13,6 +13,10 @@ _CORE_DUPLICATE_FIELDS = (
     ("rushing", ("attempts", "yards")),
     ("passing", ("attempts", "completions", "yards")),
 )
+_CORE_FIELDS = (
+    ("rushing", ("attempts", "yards")),
+    ("passing", ("attempts", "completions", "yards", "sacks", "sack_yards")),
+)
 _RECONCILIATION_FIELDS = (
     ("rushing", "attempts", "rushing attempts"),
     ("rushing", "yards", "rushing yards"),
@@ -75,7 +79,7 @@ def normalized_stat_errors(
             errors.append(f"{name}: {side} source must be an object")
             continue
         if side in {"offense", "defense"}:
-            for unit, fields in _CORE_DUPLICATE_FIELDS:
+            for unit, fields in _CORE_FIELDS:
                 if unit not in units:
                     errors.append(f"{name} {side}.{unit}: missing core source")
                     continue

@@ -32,6 +32,8 @@ def reconciled_stats(
                 "attempts": 100,
                 "completions": 65 if alpha_offense else 60,
                 "yards": 750 if alpha_offense else 700,
+                "sacks": 2 if alpha_offense else 3,
+                "sack_yards": 15 if alpha_offense else 22,
             },
         },
         "defense": {
@@ -40,6 +42,8 @@ def reconciled_stats(
                 "attempts": 100,
                 "completions": 60 if alpha_offense else 65,
                 "yards": 700 if alpha_offense else 750,
+                "sacks": 3 if alpha_offense else 2,
+                "sack_yards": 22 if alpha_offense else 15,
             },
         },
     }
