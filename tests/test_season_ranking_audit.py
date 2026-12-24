@@ -789,6 +789,36 @@ def test_load_weekly_source_rejects_rematch_rows_for_wrong_week(tmp_path: Path) 
     )
 
 
+def test_load_weekly_source_requires_week_for_rows_and_schedule(tmp_path: Path) -> None:
+    weekly = tmp_path / "stats_team_week_2026.csv.gz"
+    _write_weekly(
+        weekly,
+        [
+            ["ATL", "BUF", "", "REG", 30, 250, 20, 3, -20, 25, 110],
+            ["BUF", "ATL", "", "REG", 35, 300, 24, 2, -15, 20, 90],
+        ],
+    )
+    team_map = tmp_path / "team-map.json"
+    team_map.write_text(json.dumps({"ATL": "Falcons", "BUF": "Bills"}), encoding="utf-8")
+    games = [
+        {
+            "phase": "REG",
+            "week": "",
+            "away": "Falcons",
+            "home": "Bills",
+            "away_score": 21,
+            "home_score": 28,
+        }
+    ]
+
+    with pytest.raises(ValueError) as error:
+        audit.load_weekly_source(weekly, audit.load_team_map(team_map), games)
+
+    message = str(error.value)
+    assert "Weekly source has 2 REG rows without a week" in message
+    assert "Weekly source schedule game Falcons-Bills is missing a week" in message
+
+
 def test_file_and_directory_identity_bind_bytes(tmp_path: Path) -> None:
     file_path = tmp_path / "input.json"
     file_path.write_text("{\"value\": 1}\n", encoding="utf-8")

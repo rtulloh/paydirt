@@ -1552,6 +1552,7 @@ def load_weekly_source(
     defensive_opponents: dict[str, Counter[str]] = defaultdict(Counter)
     offensive_matchups: dict[str, Counter[tuple[str, str]]] = defaultdict(Counter)
     defensive_matchups: dict[str, Counter[tuple[str, str]]] = defaultdict(Counter)
+    missing_week_rows = 0
     opener = gzip.open if Path(weekly_path).suffix == ".gz" else open
     with opener(Path(weekly_path), "rt", newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
@@ -1560,6 +1561,8 @@ def load_weekly_source(
             team = str(row["team"]).upper()
             opponent = str(row["opponent_team"]).upper()
             week = str(row.get("week", "")).strip()
+            if not week:
+                missing_week_rows += 1
             offensive_rows[team] += 1
             defensive_rows[opponent] += 1
             offensive_opponents[team][opponent] += 1
@@ -1579,6 +1582,13 @@ def load_weekly_source(
                 for key, value in values.items():
                     weekly[side][prefix + key] += value
     errors: list[str] = []
+    if missing_week_rows:
+        errors.append(f"Weekly source has {missing_week_rows} REG rows without a week")
+    for game in games:
+        if not str(game.get("week", "")).strip():
+            errors.append(
+                f"Weekly source schedule game {game['away']}-{game['home']} is missing a week"
+            )
     for folder, abbreviation in sorted(by_folder.items()):
         scheduled_opponents: Counter[str] = Counter()
         scheduled_matchups: Counter[tuple[str, str]] = Counter()
