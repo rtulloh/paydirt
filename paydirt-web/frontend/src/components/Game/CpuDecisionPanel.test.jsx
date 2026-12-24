@@ -16,6 +16,17 @@ describe('CpuDecisionPanel', () => {
       expect(screen.getByText(/CPU 4TH DOWN DECISION/i)).toBeInTheDocument()
     })
 
+    it('names the opponent in the 4th down decision header', () => {
+      render(<CpuDecisionPanel
+        decision={{ decision: 'punt', play: 'P' }}
+        opponentName="Ravens"
+        onExecute={mockOnExecute}
+        onCancel={mockOnCancel}
+      />)
+      expect(screen.getByText('Ravens 4th Down Decision')).toBeInTheDocument()
+      expect(screen.queryByText(/CPU 4TH DOWN DECISION/i)).not.toBeInTheDocument()
+    })
+
     it('shows go for it text', () => {
       render(<CpuDecisionPanel 
         decision={{ decision: 'go_for_it', play: '1' }} 

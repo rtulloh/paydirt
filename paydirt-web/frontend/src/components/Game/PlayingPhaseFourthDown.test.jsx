@@ -24,7 +24,8 @@ describe('CPU fourth-down request lifecycle', () => {
       ...initialState, gameId: 'fourth-down', gamePhase: 'playing',
       playerOffense: false, humanIsHome: true, down: 4,
       ballPosition: 39, yardsToGo: 7, quarter: 1, timeRemaining: 416,
-      homeTeam: { short_name: 'HOME' }, awayTeam: { short_name: 'AWAY' },
+      homeTeam: { id: 'Bengals', name: 'Bengals', short_name: 'CIN', season: '2024' },
+      awayTeam: { id: 'Ravens', name: 'Ravens', short_name: 'BAL', season: '2024' },
       playLog: [],
     }, true);
     fetchMock = vi.fn(url => {
@@ -74,7 +75,7 @@ describe('CPU fourth-down request lifecycle', () => {
     act(() => useGameStore.setState(change));
     await reply(0);
     expect(useGameStore.getState().pendingCpuFourthDown).toBeNull();
-    expect(screen.queryByText('CPU 4TH DOWN DECISION')).not.toBeInTheDocument();
+    expect(screen.queryByText(/4th Down Decision/i)).not.toBeInTheDocument();
   });
 
   it('ignores a reply after the playing screen unmounts', async () => {
@@ -131,11 +132,113 @@ describe('CPU fourth-down request lifecycle', () => {
   it('uses the completed go-for-it decision without asking for it again', async () => {
     render(<PlayingPhase />);
     await reply(0, 'go_for_it');
-    expect(screen.getByText('CPU IS GOING FOR IT!')).toBeVisible();
+    expect(screen.getByText('Ravens are going for it on 4th down')).toBeVisible();
     fireEvent.click(screen.getByTestId('defense-play-a'));
     await act(async () => {});
     expect(replies).toHaveLength(1);
     expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/cpu-play'))).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      scenario: 'human home',
+      state: {
+        humanIsHome: true,
+        homeTeam: { name: 'Bengals', short_name: 'CIN', season: '2024' },
+        awayTeam: { name: 'Ravens', short_name: 'BAL', season: '2024' },
+      },
+      expected: 'Ravens are going for it on 4th down',
+    },
+    {
+      scenario: 'human away',
+      state: {
+        humanIsHome: false,
+        homeTeam: { name: 'Bengals', short_name: 'CIN', season: '2024' },
+        awayTeam: { name: 'Ravens', short_name: 'BAL', season: '2024' },
+      },
+      expected: 'Bengals are going for it on 4th down',
+    },
+    {
+      scenario: 'mixed seasons with matching names',
+      state: {
+        humanIsHome: true,
+        homeTeam: { name: 'Cardinals', short_name: 'ARI', season: '2024' },
+        awayTeam: { name: 'Cardinals', short_name: 'STL', season: '1983' },
+      },
+      expected: '1983 Cardinals are going for it on 4th down',
+    },
+  ])('banner identifies the opponent for $scenario', async ({ state, expected }) => {
+    useGameStore.setState(state);
+    render(<PlayingPhase />);
+    await reply(0, 'go_for_it');
+    expect(screen.getByText(expected)).toBeVisible();
+    expect(screen.queryByText(/CPU IS GOING FOR IT/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      scenario: 'human home',
+      state: {
+        humanIsHome: true,
+        homeTeam: { name: 'Bengals', short_name: 'CIN', season: '2024' },
+        awayTeam: { name: 'Ravens', short_name: 'BAL', season: '2024' },
+      },
+      expected: 'Ravens 4th Down Decision',
+    },
+    {
+      scenario: 'human away',
+      state: {
+        humanIsHome: false,
+        homeTeam: { name: 'Bengals', short_name: 'CIN', season: '2024' },
+        awayTeam: { name: 'Ravens', short_name: 'BAL', season: '2024' },
+      },
+      expected: 'Bengals 4th Down Decision',
+    },
+    {
+      scenario: 'mixed seasons with matching names',
+      state: {
+        humanIsHome: true,
+        homeTeam: { name: 'Cardinals', short_name: 'ARI', season: '2024' },
+        awayTeam: { name: 'Cardinals', short_name: 'STL', season: '1983' },
+      },
+      expected: '1983 Cardinals 4th Down Decision',
+    },
+  ])('decision panel identifies the opponent for $scenario', async ({ state, expected }) => {
+    useGameStore.setState(state);
+    render(<PlayingPhase />);
+    await reply(0, 'punt');
+    expect(screen.getByText(expected)).toBeVisible();
+    expect(screen.queryByText(/CPU 4TH DOWN DECISION/i)).not.toBeInTheDocument();
+  });
+
+  it('falls back to generic CPU wording when opponent metadata is missing', async () => {
+    useGameStore.setState({ awayTeam: {} });
+    render(<PlayingPhase />);
+    await reply(0, 'go_for_it');
+    expect(screen.getByText('CPU IS GOING FOR IT!')).toBeVisible();
+  });
+
+  it('falls back to the generic decision panel header without opponent metadata', async () => {
+    useGameStore.setState({ awayTeam: {} });
+    render(<PlayingPhase />);
+    await reply(0, 'punt');
+    expect(screen.getByText('CPU 4TH DOWN DECISION')).toBeVisible();
+  });
+
+  it('uses the opponent short name when its display name is blank', async () => {
+    useGameStore.setState({
+      awayTeam: { name: '   ', short_name: ' BAL ', season: '2024' },
+    });
+    render(<PlayingPhase />);
+    await reply(0, 'go_for_it');
+    expect(screen.getByText('BAL are going for it on 4th down')).toBeVisible();
+  });
+
+  it('falls back when the human side is unknown', async () => {
+    useGameStore.setState({ humanIsHome: null });
+    render(<PlayingPhase />);
+    await reply(0, 'go_for_it');
+    expect(screen.getByText('CPU IS GOING FOR IT!')).toBeVisible();
   });
 
   it('allows a defense click to retry a failed decision request', async () => {

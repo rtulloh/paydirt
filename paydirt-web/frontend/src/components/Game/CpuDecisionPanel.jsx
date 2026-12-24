@@ -1,6 +1,11 @@
 import React from 'react';
 
-const CpuDecisionPanel = ({ decision, onExecute, onCancel }) => {
+const CpuDecisionPanel = ({ decision, opponentName, onExecute, onCancel }) => {
+  const opponentLabel = opponentName?.trim();
+  const header = opponentLabel
+    ? `${opponentLabel} 4th Down Decision`
+    : 'CPU 4TH DOWN DECISION';
+
   const getDecisionText = () => {
     switch (decision.decision) {
       case 'go_for_it':
@@ -16,7 +21,7 @@ const CpuDecisionPanel = ({ decision, onExecute, onCancel }) => {
 
   return (
     <div className="bg-yellow-600 rounded-lg px-4 py-4 text-center animate-pulse">
-      <div className="text-lg font-bold text-white mb-1">CPU 4TH DOWN DECISION</div>
+      <div className="text-lg font-bold text-white mb-1">{header}</div>
       <div className="text-2xl font-bold text-white">
         {getDecisionText()}
       </div>

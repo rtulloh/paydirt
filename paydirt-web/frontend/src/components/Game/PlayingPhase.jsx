@@ -28,6 +28,25 @@ const GREEN_DIE = [0, 0, 0, 0, 1, 2];
 const DICE_ROLL_DURATION_MS = 900;
 const randomFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+function fourthDownOpponentLabel(homeTeam, awayTeam, humanIsHome) {
+  if (humanIsHome !== true && humanIsHome !== false) return null;
+  const opponent = humanIsHome ? awayTeam : homeTeam;
+  if (!opponent) return null;
+  const name = typeof opponent.name === 'string' ? opponent.name.trim() : '';
+  const shortName = typeof opponent.short_name === 'string' ? opponent.short_name.trim() : '';
+  const id = typeof opponent.id === 'string' ? opponent.id.trim() : '';
+  const teamName = name || shortName || id;
+  if (!teamName) return null;
+  const homeSeason = homeTeam?.season != null ? String(homeTeam.season).trim() : '';
+  const awaySeason = awayTeam?.season != null ? String(awayTeam.season).trim() : '';
+  const opponentSeason = opponent.season != null ? String(opponent.season).trim() : '';
+  const mixedSeason = homeSeason && awaySeason && homeSeason !== awaySeason;
+  if (mixedSeason && name && opponentSeason) {
+    return `${opponentSeason} ${name}`;
+  }
+  return teamName;
+}
+
 const PlayingPhase = () => {
   const store = useGameStore();
   const {
@@ -1255,6 +1274,7 @@ const PlayingPhase = () => {
       setLocalExecuting(false);
     }
   };
+  const fourthDownOpponent = fourthDownOpponentLabel(homeTeam, awayTeam, humanIsHome);
   return (
     <div className="flex flex-col h-screen bg-gray-900">
       {(homeTeam?.season || awayTeam?.season) && <div className="text-gray-300 text-xs px-4 pt-2" role="note">
@@ -1411,6 +1431,7 @@ const PlayingPhase = () => {
           <div className="px-4 pb-2">
             <CpuDecisionPanel 
               decision={cpuFourthDownDecision} 
+              opponentName={fourthDownOpponent}
               onExecute={handleCpuDecisionExecute} 
               onCancel={() => {
                 clearCpuFourthDownDecision();
@@ -1425,6 +1446,7 @@ const PlayingPhase = () => {
           <div className="px-4 pb-2">
             <CpuDecisionPanel 
               decision={pendingCpuFourthDown} 
+              opponentName={fourthDownOpponent}
               onExecute={handleCpuFourthDownExecute} 
               onCancel={() => {
                 clearPendingCpuFourthDown();
@@ -1519,7 +1541,9 @@ const PlayingPhase = () => {
             <div>
               {cpuGoingForIt && (
                 <div className="mb-2 px-4 py-2 bg-yellow-600 rounded text-white font-bold text-center animate-pulse">
-                  CPU IS GOING FOR IT!
+                  {fourthDownOpponent
+                    ? `${fourthDownOpponent} are going for it on 4th down`
+                    : 'CPU IS GOING FOR IT!'}
                 </div>
               )}
               <DefensePlays

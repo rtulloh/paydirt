@@ -120,9 +120,11 @@ incompletions, out-of-bounds plays and penalties already stop the clock.
 The selection clears after the play is submitted, including when a penalty
 decision is pending. No-huddle, out-of-bounds and spike controls apply on offense.
 Hover over a modifier or the No Huddle button for its effect, cost, and shortcut.
-On fourth down, wait for the CPU's decision. An early formation click waits
-for that decision. If the CPU punts or attempts a field goal, use **EXECUTE PLAY**
-in its decision panel; if it goes for it, choose your defensive formation.
+On fourth down, wait for the opponent's decision. An early formation click waits
+for that decision. The go-for-it banner and decision panel identify the opponent
+team, including the season edition in mixed-season games. If the opponent punts
+or attempts a field goal, use **EXECUTE PLAY** in its decision panel; if it goes
+for it, choose your defensive formation.
 
 ![Defense Formation Selection](images/defense.png)
 
