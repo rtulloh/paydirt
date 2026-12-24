@@ -7,14 +7,13 @@ import hashlib
 import importlib.util
 import json
 import shutil
-from copy import deepcopy
 from contextlib import nullcontext
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
 from paydirt.chart_audit import audit_season
-
 
 _FIXTURE_OFFENSE = {
     "Ironclads": {

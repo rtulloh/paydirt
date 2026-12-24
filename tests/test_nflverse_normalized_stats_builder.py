@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-
 _OFFENSE = {
     "AAA": {
         "attempts": 10,

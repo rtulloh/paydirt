@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-
 _OFFENSE_PROFILES = {
     "Alphas": {
         "rushing": {"attempts": 100, "yards": 450},

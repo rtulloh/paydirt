@@ -14,7 +14,6 @@ from paydirt import season_ranking_audit as audit
 from paydirt.nflverse_fumble_ledger import FumbleLossReview
 from paydirt.pfr_play_by_play import EmpiricalPlay
 
-
 TEAMS = tuple(f"Team{index:02d}" for index in range(1, 13))
 ABBREVIATIONS = tuple(f"T{index:02d}" for index in range(1, 13))
 

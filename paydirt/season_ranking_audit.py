@@ -1082,7 +1082,7 @@ def verify_manifest_projection_code(
     if declared is None:
         declared = {}
     if not isinstance(declared, Mapping):
-        raise ValueError("Generation manifest input_hashes must be a mapping")
+        raise TypeError("Generation manifest input_hashes must be a mapping")
     resolved_root = Path(root).resolve()
     keys = sorted(
         str(key) for key in declared if str(key).startswith("projection_code/")
@@ -1165,7 +1165,7 @@ def verify_manifest_inputs(
     if declared is None:
         declared = {}
     if not isinstance(declared, Mapping):
-        raise ValueError("Generation manifest input_hashes must be a mapping")
+        raise TypeError("Generation manifest input_hashes must be a mapping")
     checked = 0
     matched = 0
     mismatches: list[dict[str, str]] = []
@@ -1237,7 +1237,7 @@ def verify_manifest_inputs(
 
 def _require_mapping(value: object, label: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
-        raise ValueError(f"{label} must be a JSON object")
+        raise TypeError(f"{label} must be a JSON object")
     return value
 
 
@@ -1383,7 +1383,7 @@ def load_audit_config(config_path: Path, *, root: Path | None = None) -> dict[st
         )
         raw_manifest_inputs = entry.get("manifest_inputs", [])
         if not isinstance(raw_manifest_inputs, list):
-            raise ValueError(f"Season {season} manifest_inputs must be a list")
+            raise TypeError(f"Season {season} manifest_inputs must be a list")
         manifest_inputs: list[dict[str, Any]] = []
         seen_prefixes: set[str] = set()
         for index, raw_input in enumerate(raw_manifest_inputs):
@@ -1445,7 +1445,7 @@ def load_schedule(path: Path, expected_season: Any) -> list[dict[str, Any]]:
         )
     raw_games = data.get("games")
     if not isinstance(raw_games, list):
-        raise ValueError("Schedule games must be a list")
+        raise TypeError("Schedule games must be a list")
     games = [
         dict(game)
         for game in raw_games
@@ -1455,7 +1455,7 @@ def load_schedule(path: Path, expected_season: Any) -> list[dict[str, Any]]:
         raise ValueError(f"Schedule has no regular-season games: {path}")
     for game in games:
         if not isinstance(game.get("away"), str) or not isinstance(game.get("home"), str):
-            raise ValueError(f"Schedule game is missing away/home teams: {game}")
+            raise TypeError(f"Schedule game is missing away/home teams: {game}")
         if "away_score" not in game or "home_score" not in game:
             raise ValueError(f"Schedule game is missing scores: {game}")
     return games

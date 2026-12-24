@@ -8,7 +8,6 @@ from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
-
 _CORE_DUPLICATE_FIELDS = (
     ("rushing", ("attempts", "yards")),
     ("passing", ("attempts", "completions", "yards")),
