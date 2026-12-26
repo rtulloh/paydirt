@@ -137,8 +137,12 @@ the engine can project them without another roll.
 After your touchdown, choose **KICK XP (1 PT)** or, when enabled by the season,
 **GO FOR 2!**. The two-point button runs a Line Plunge against Standard defense
 from the two-yard line. Both choices use the engine’s untimed try result;
-a failed two-point attempt scores zero. The same choices apply when you play
-as the home or away team, including a saved game with a pending try. Follow kickoff and halftime prompts to continue; halftime appears once the engine reports
+a failed two-point attempt scores zero. The field stays on the try spot while the
+try result is displayed; the kickoff position, halftime possession swap,
+game-over state, or overtime handoff is applied once the result clears. When
+applicable, the halftime or overtime announcement appears before the next
+kickoff prompt. The same choices apply when you play as the home or away team,
+including a saved game with a pending try. Follow kickoff and halftime prompts to continue; halftime appears once the engine reports
 the first half over (after any outstanding try or penalty decision), and the team that received the opening
 kickoff kicks off the second half. If regulation ends tied, an **OVERTIME** announcement appears
 once any outstanding try or penalty decision is resolved. It states the governing rules for the game
