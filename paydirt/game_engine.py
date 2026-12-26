@@ -6849,10 +6849,20 @@ class PaydirtGameEngine:
                 self.state.yards_to_go = 10
                 description = f"BLOCKED FG! Defense takes over at {self.state.field_position_str()}"
 
-            elif re.match(r"^F\s*[+-]", fg_result, re.IGNORECASE):
-                # Fumble on FG attempt
-                self.state.ball_position = max(1, spot_of_hold)
+            elif (match := re.match(r"^F\s*([+-])\s*(\d+)", fg_result, re.IGNORECASE)):
+                # Fumble on FG attempt: apply the chart yardage from the spot of
+                # hold and charge the lost fumble before switching possession.
+                sign, yards = match.group(1), int(match.group(2))
+                fumble_yards = -yards if sign == "-" else yards
+                recovery_spot = max(1, min(99, spot_of_hold + fumble_yards))
+                self._record_turnover(interception=False)
+                outcome.turnover = True
+                outcome.result.turnover = True
+                outcome.result.fumble_recovered = False
+                outcome.result.fumble_resolved = True
+                outcome.result.fumble_spot = recovery_spot
                 self.state.switch_possession()
+                self.state.ball_position = 100 - recovery_spot
                 self.state.down = 1
                 self.state.yards_to_go = 10
                 description = f"FUMBLED SNAP! Defense recovers at {self.state.field_position_str()}"

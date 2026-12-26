@@ -115,6 +115,13 @@ options do not replace the fumble. Recovery rolls 19 and 39 follow ordinary
 fumble returns here; they do not grant the automatic touchdown used for blocked
 kicks.
 
+A field-goal chart foul followed by a snap-fumble reroll (`F +/- N`) offers the
+offended team the same choice: enforce the foul or keep the fumble. Keeping the
+fumble applies the signed yardage from the 7-yard spot of hold, charges the
+kicking team with a lost fumble and turnover, and gives the defense first and
+ten at the adjusted recovery spot. Enforcing the foul discards the fumble with
+no fumble statistics or possession change.
+
 If a punt-chart foul is followed by a snap-fumble reroll, the offended team
 chooses between enforcing the foul and keeping that fumble. The recovery roll
 happens **before** the choice, so the offer names the completed outcome — who
