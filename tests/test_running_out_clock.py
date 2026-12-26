@@ -12,6 +12,7 @@ import pytest
 
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.play_resolver import DefenseType, PlayResult, PlayType, ResultType
+from tests.game_fixtures import make_sample_game
 
 
 @pytest.fixture
@@ -138,6 +139,127 @@ class TestQbKneelSafety:
         
         assert outcome.safety is False
         assert game.state.ball_position == 1
+
+
+class TestQbKneelDownAndDistance:
+    """A QB kneel's 2-yard loss updates the distance to gain."""
+
+    @pytest.mark.parametrize(
+        ("down", "yards_to_go", "position", "expected_down", "expected_yards_to_go", "expected_position"),
+        [
+            (1, 10, 50, 2, 12, 48),
+            (2, 5, 50, 3, 7, 48),
+            (3, 1, 50, 4, 3, 48),
+            (1, 5, 95, 2, 7, 93),
+            (1, 10, 3, 2, 12, 1),
+        ],
+    )
+    def test_non_safety_kneel_adds_two_to_yards_to_go(
+        self, game, down, yards_to_go, position,
+        expected_down, expected_yards_to_go, expected_position,
+    ):
+        game.state.ball_position = position
+        game.state.down = down
+        game.state.yards_to_go = yards_to_go
+        game.state.is_home_possession = True
+
+        outcome = game.run_play(PlayType.QB_KNEEL, DefenseType.STANDARD)
+
+        assert game.state.ball_position == expected_position
+        assert game.state.down == expected_down
+        assert game.state.yards_to_go == expected_yards_to_go
+        assert outcome.down_before == down
+        assert outcome.down_after == expected_down
+        assert outcome.field_position_after == game.state.field_position_str()
+
+    def test_fourth_down_kneel_switches_possession_at_first_and_ten(self, game):
+        game.state.ball_position = 50
+        game.state.down = 4
+        game.state.yards_to_go = 5
+        game.state.is_home_possession = True
+
+        outcome = game.run_play(PlayType.QB_KNEEL, DefenseType.STANDARD)
+
+        assert outcome.turnover is True
+        assert outcome.turnover_on_downs is True
+        assert outcome.down_after == 1
+        assert game.state.is_home_possession is False
+        assert game.state.ball_position == 52
+        assert game.state.down == 1
+        assert game.state.yards_to_go == 10
+
+    @pytest.mark.parametrize("position", [1, 2])
+    def test_safety_kneel_preserves_down_and_distance(self, game, position):
+        game.state.ball_position = position
+        game.state.down = 2
+        game.state.yards_to_go = 5
+        game.state.is_home_possession = True
+        home_score_before = game.state.home_score
+
+        outcome = game.run_play(PlayType.QB_KNEEL, DefenseType.STANDARD)
+
+        assert outcome.safety is True
+        assert outcome.turnover is False
+        assert game.state.home_score == home_score_before
+        assert game.state.away_score == 2
+        assert game.state.ball_position == 20
+        assert game.state.down == 2
+        assert game.state.yards_to_go == 5
+        assert game.state.is_home_possession is True
+        assert outcome.down_after == 2
+        assert game.pending_post_score_action() == "safety_free_kick"
+
+
+@pytest.fixture
+def sample_game():
+    return make_sample_game()
+
+
+class TestQbKneelWithDefensiveTimeout:
+    """The corrected distance survives a defensive timeout that preserves time."""
+
+    def test_q4_defensive_timeout_preserves_distance(self, sample_game):
+        sample_game.state.ball_position = 50
+        sample_game.state.down = 1
+        sample_game.state.yards_to_go = 10
+        sample_game.state.is_home_possession = True
+        sample_game.state.quarter = 4
+        sample_game.state.time_remaining = 1.0
+        sample_game.state.two_minute_warning_called = True
+        sample_game.state.home_score, sample_game.state.away_score = 21, 7
+
+        outcome = sample_game.run_play_with_penalty_procedure(
+            PlayType.QB_KNEEL, DefenseType.STANDARD, call_defensive_timeout=True,
+        )
+
+        assert outcome.defensive_timeout_used is True
+        assert sample_game.state.quarter == 4
+        assert sample_game.state.time_remaining == pytest.approx(1.0 - 0.167)
+        assert (sample_game.state.down, sample_game.state.yards_to_go) == (2, 12)
+        assert sample_game.state.ball_position == 48
+
+    def test_halftime_timeout_rollback_preserves_distance(self, sample_game):
+        sample_game.state.ball_position = 50
+        sample_game.state.down = 1
+        sample_game.state.yards_to_go = 10
+        sample_game.state.is_home_possession = True
+        sample_game.state.quarter = 2
+        sample_game.state.time_remaining = 0.5
+        sample_game.state.two_minute_warning_called = True
+        sample_game.state.home_score, sample_game.state.away_score = 14, 7
+
+        outcome = sample_game.run_play_with_penalty_procedure(
+            PlayType.QB_KNEEL, DefenseType.STANDARD, call_defensive_timeout=True,
+        )
+
+        assert outcome.defensive_timeout_used is True
+        assert sample_game.state.quarter == 2
+        assert not sample_game.state.game_over
+        assert sample_game.state.time_remaining == pytest.approx(0.5 - 0.167)
+        assert (sample_game.state.down, sample_game.state.yards_to_go) == (2, 12)
+        assert sample_game.state.ball_position == 48
+        assert sample_game.state.away_timeouts == 2
+        assert sample_game.state.home_timeouts == 3
 
 
 class TestInBoundsDesignation:

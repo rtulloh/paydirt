@@ -4932,7 +4932,11 @@ class PaydirtGameEngine:
         QB Kneel is used to run out the clock:
         - Automatic 2-yard loss (no dice rolls or charts used)
         - 40 seconds consumed (unless defense calls timeout)
-        - Advances to next down
+        - Advances to next down; when possession is retained, adds the 2-yard
+          loss to yards to go (a fourth-down kneel turns the ball over at
+          1st and 10)
+        - A kneel from the offense's own 1- or 2-yard line records a safety
+          without the ordinary next-down update
         """
         field_pos_before = self.state.field_position_str()
         down_before = self.state.down
@@ -4950,7 +4954,7 @@ class PaydirtGameEngine:
             self._score_safety()
             new_position = 20  # After safety, other team gets ball
         else:
-            self.state.ball_position = new_position
+            self.state.advance_ball(yards)
 
         # Create the result
         result = PlayResult(

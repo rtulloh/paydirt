@@ -64,7 +64,7 @@ Use `/` to view current statistics.
 | `Q` | QB Sneak | Short-yardage attempt |
 | `H` | Hail Mary | Desperation pass, subject to engine restrictions |
 | `S` | Spike Ball | Standalone clock-stopping play; consumes a down |
-| `K` | QB Kneel | Run clock while conceding yardage |
+| `K` | QB Kneel | Run clock while conceding two yards; the down advances and distance to gain increases by two except on a fourth-down turnover or safety |
 | `P` | Punt | Kick away possession |
 | `F` | Field Goal | Attempt a kick |
 
@@ -286,7 +286,11 @@ choices. Non-scoring breakaways do not guarantee a touchdown.
 
 CLI result output announces each touchdown, safety, made field goal, and first down
 once, while keeping chart evidence in the technical details. An intentional QB kneel
-uses the engine's kneel description rather than ordinary tackled-loss commentary. Goal-to-go
+uses the engine's kneel description rather than ordinary tackled-loss commentary. The
+kneel loses two yards and, when possession is retained, increases the distance to
+gain by two and advances the down; a fourth-down kneel turns the ball over at 1st
+and 10, and a kneel from the offense's own 1- or 2-yard line records a safety without
+the ordinary next-down update. Goal-to-go
 status shows one location, for example `1st & Goal @ AWAY 6`.
 
 Turnover-on-downs results and pass-interference first downs are announced once
