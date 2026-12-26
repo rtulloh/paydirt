@@ -126,31 +126,23 @@ Once the regular schedule is complete, seed the playoffs. Historical campaigns u
 round from campaign results; original historical entrants/winners are not forced. Tied playoff
 finals cannot advance. This is a game competition, not official historical qualification certification.
 
-Browser/hosted campaigns and checkpoints are stored in this browser profile. The installed
-application uses its durable local user-data library instead. **Export season** keeps a portable
+Browser/hosted campaigns and checkpoints are stored in this browser profile. A source backend
+can opt into a durable local user-data library instead (see
+[saved games](saved-games-and-standings.md)). **Export season** keeps a portable
 backup; imports create a separate
-campaign rather than replacing an existing one. Keep all required chart editions installed;
+campaign rather than replacing an existing one. Keep all required chart editions available;
 exports contain saved play state, not chart files. Clearing site data or changing browser origin/profile
 can remove access to browser-owned saves. Export before changing devices or resetting the machine.
 See [saved games](saved-games-and-standings.md) for recovery and compatibility boundaries.
 
 ## Season Data Locations
 
-For a source checkout, put data under the repository's `seasons/` directory. Release builds
-contain numeric `seasons/1977`, `seasons/1983`, `seasons/2024`, `seasons/2025`, and `seasons/2026` directories. The tracked
-1983 charts use `seasons/1983` in both the source tree and packaged application.
-Private comparison charts belong outside `seasons/`, in ignored local audit storage. The separate
-user-data directory is used by bundled applications, not ordinary source runs.
-
-| Bundled platform | Custom seasons directory |
-|------------------|--------------------------|
-| macOS | `~/Library/Application Support/Paydirt/seasons/` |
-| Windows | `%LOCALAPPDATA%\Paydirt\seasons\` |
-| Linux | `~/.local/share/Paydirt/seasons/` |
-
-On Linux, `XDG_DATA_HOME` overrides `~/.local/share`. Create the seasons directory if needed.
-User-installed seasons are searched before bundled seasons; avoid incomplete duplicate season directories.
-Restart the application after installing data if it is not shown.
+For a source checkout, put custom season data under the repository's `seasons/` directory. The
+browser edition and source checkout include numeric `seasons/1977`, `seasons/1983`,
+`seasons/2024`, `seasons/2025`, and `seasons/2026` directories. The tracked 1983 charts use
+`seasons/1983` in both the source tree and browser bundle. Private comparison charts belong
+outside `seasons/`, in ignored local audit storage. The browser edition stays limited to the
+public bundled charts; custom charts are available to source runs.
 
 ## Adding a Season
 
@@ -388,8 +380,8 @@ From a source checkout:
 python -m paydirt --scaffold-season 2027
 ```
 
-This creates a starter file under the checkout's built-in `seasons/` path, **not** the bundled user-seasons path.
-For a bundled installation, prepare the YAML in a source checkout and copy it with the team directories into the user season folder.
+This creates a starter file under the checkout's built-in `seasons/` directory.
+Add the team directories beside it; the source CLI and source web interface both read from that checkout.
 The command refuses to overwrite existing rules unless `--force` is supplied. Back up intentional customizations first.
 
 The scaffold's era defaults are: no two-point conversions before 1994; sudden death before 2010;

@@ -6,8 +6,8 @@ instructions.
 
 Paydirt is a Python 3.10+ simulation of the classic Paydirt football board game.
 Core runtime requires PyYAML; tests use pytest/pytest-cov and linting uses ruff.
-See [docs/development.md](docs/development.md) for setup, architecture, packaging
-and release entry points.
+See [docs/development.md](docs/development.md) for setup, architecture, and
+release entry points.
 
 ## Build, Lint, and Test
 
@@ -63,7 +63,7 @@ shards and combines their branch coverage. Use that report as the coverage
 evidence for the pushed commit. Require green CI and address reported coverage
 gaps before cutting a tag or release. Strict candidate and charted-release
 tooling has its own coverage run. See
-[development.md](docs/development.md) for test-first, browser, packaging, and
+[development.md](docs/development.md) for test-first, browser, and
 hosted-validation details.
 
 ### One-command runner
@@ -77,7 +77,7 @@ unit run from a tracked-files-only export of the candidate work tree; and
 `.ai-audits/full-regression/`. Prefer asking the owner to run this script and
 share the summary instead of running every step in an agent session. It does
 not replace the separate 1977/release-policy gates, per-issue tracker review,
-or published-artifact verification. Ensure the regression interpreter has
+or release verification. Ensure the regression interpreter has
 backend/test dependencies, including test-only `httpx<0.28`, and Chromium; see
 [E2E setup](paydirt-web/frontend/e2e/README.md).
 
@@ -248,8 +248,8 @@ guides; if no update is needed, state why in the change summary. Use
   anchors, and image paths, then run
   `python3 -m pytest tests/test_documentation.py`.
 - Player guides power the offline in-app User Guide. Keep backend `GUIDE_PAGES`,
-  frontend navigation, and packaging specs consistent; run guide/API tests and
-  browser checks when affected.
+  frontend navigation, and the browser staging allowlist consistent; run
+  guide/API tests and browser checks when affected.
 
 ## Architecture Principles
 
@@ -308,13 +308,13 @@ contracts.
 - Tags are immutable: never delete or recreate a failed tag. The release
   workflow triggers on `v*` tags; always use the next unused tag. See
   [development.md](docs/development.md#releases).
-- After publishing, download and verify the actual release artifacts, not a
-  checkout or development server. For every supported platform/architecture,
-  record artifact name/hash, launch result, and verify: launch outside the
-  source checkout; every bundled season exposes its expected team list in UI
-  and API; two bundled teams start a game and load charts; startup/request logs
-  are clean; shutdown is normal. Exercise macOS first-launch security behavior
-  and record signing/notarization or quarantine limitations. If a published
-  asset fails, retain the failed tag as immutable history and use the next
+- After publishing, verify the actual release record and deployed browser
+  edition, not a source checkout or development server: confirm the exact-commit
+  Tests gate and chart-quality check passed, the GitHub Release references the
+  intended immutable tag and lists no desktop installer assets, and the browser
+  edition loads the expected public teams and starts a new game with both chart
+  books. Record any gap; older immutable releases keep their historical desktop
+  assets unchanged and must never be rewritten or deleted. If a new release
+  check fails, retain the failed tag as immutable history and use the next
   unused tag for the correction. This check supplements, never replaces,
   pre-push regression. See [release-testing.md](docs/release-testing.md).

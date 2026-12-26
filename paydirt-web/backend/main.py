@@ -37,7 +37,7 @@ async def health_check():
     return {"status": "healthy", "service": "paydirt-web"}
 
 
-# Serve static files for production (packaged app)
+# Serve static files for production frontend builds
 web_static_dir = Path(__file__).parent / "web_static"
 if web_static_dir.exists():
     # Mount assets directory for JS/CSS

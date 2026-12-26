@@ -55,22 +55,24 @@ change; that route had no implemented comparison, so a gameplay release could no
 pass it at all.
 
 The exact `paydirt-web/backend/tests/` subtree is excluded from gameplay source
-identity after independent review on November 10, 2026: packaging lists only the
-backend production modules, and the launcher imports routes directly. Tests are
-neither packaged nor imported during player games. Similarly named production
+identity after independent review on November 10, 2026: the source launcher
+imports routes directly, and tests are neither bundled nor imported during player
+games. Similarly named production
 paths remain checked. This classification correction permits the launcher test
 repair without waiving production identity. Backend tests remain in readiness
 inventories and the mandatory full regression.
 
 Frontend implementation identity is explicitly not checked by this chart gate.
 The current release boundary is accepted only after the frontend diff is
-reviewed as display/transport/test-port changes and the complete frozen
-real-engine browser regression passes. This is not a permanent exemption for
-UI gameplay behavior: future changes still require relevant review and
-regression of submitted plays, modifiers, penalties, possession and displayed
-engine results. Frontend changes require actual review and browser regression; the receipt cannot establish release readiness by itself. The core
-engine remains authoritative for outcomes and rules. The receipt reports this
-frontend limitation and `release_certified: false`.
+reviewed as display/transport/test-port changes and the complete source
+HTTP-backed real-engine browser regression and browser-edition suites pass.
+This is not a permanent exemption for UI gameplay behavior: future changes
+still require relevant review and regression of submitted plays, modifiers,
+penalties, possession and displayed engine results. Frontend changes require
+actual review and browser regression; the receipt cannot establish release
+readiness by itself. The core engine remains authoritative for outcomes and
+rules. The receipt reports this frontend limitation and
+`release_certified: false`.
 
 The full engine, backend, browser, integration, historical calendar and AI audits
 in AGENTS.md remain required. Exact chart and gameplay identity establishes that
@@ -94,7 +96,7 @@ requirements and unchanged fit tolerances. The owner separately authorized a
 narrow 1977 statistical release exception after finite search and canonical final
 characterization; it must bind exact inputs/reports and disclose every accepted
 fit miss. That exception cannot turn a failed strict result into a pass, and
-waives no source, mechanics, gameplay or native-install requirement. Run the
+waives no source, mechanics, gameplay or release-verification requirement. Run the
 normal generated-chart audit and require all non-exempt source/reproduction and
 nonstatistical checks to pass. Strict fit failures remain recorded failures; only
 the exact reviewed, hash-bound 1977 authorization can accept its documented
@@ -130,7 +132,7 @@ and manifest. This verifies unchanged released data and current chart mechanics;
 it does not claim fresh source reproduction or statistical fit. Changes confined
 to the engine, runtime, backend, frontend, packaging or version metadata do not
 require fresh 1977 statistical acceptance. Full applicable regression, code review
-and downloaded native-install acceptance remain mandatory. Missing original
+and published browser/source release verification remain mandatory. Missing original
 private statistical evidence does not block this route.
 
 New, regenerated or changed 1977 chart data, metadata, rules, provenance or source-
@@ -155,8 +157,8 @@ The public season must contain every canonical gameplay file. Its chart hashes,
 accuracy flag and exact exception list must match independently measured results.
 Private input inventories remain local. Strict failed bounds stay failed in the
 receipt; `passed` describes only the exact reviewed release policy, and
-`release_certified` remains false. Full regression and published native acceptance
-remain separate requirements. A missing or unpinned policy never falls back to
+`release_certified` remains false. Full regression and published browser/source
+acceptance remain separate requirements. A missing or unpinned policy never falls back to
 this route automatically.
 
 ```sh

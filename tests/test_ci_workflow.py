@@ -73,7 +73,7 @@ def test_coverage_upload_keeps_optional_status_and_uses_supported_input(jobs: di
     assert jobs["coverage"]["needs"] == "core"
 
 
-def test_runtime_upgrade_preserves_release_safety_and_artifact_layout(jobs: dict) -> None:
+def test_release_preserves_safety_without_native_build_artifacts(jobs: dict) -> None:
     root = Path(__file__).resolve().parents[1]
     release = yaml.safe_load((root / ".github/workflows/release.yml").read_text())
     release_jobs = release["jobs"]
@@ -81,16 +81,13 @@ def test_runtime_upgrade_preserves_release_safety_and_artifact_layout(jobs: dict
         "github.event_name == 'workflow_dispatch' || "
         "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))"
     )
-    assert len(release_jobs["build"]["strategy"]["matrix"]["include"]) == 4
-    download = release_jobs["release"]["steps"][0]
-    assert download["with"] == {"path": "artifacts"}
-    for job in release_jobs.values():
-        for step in job.get("steps", []):
-            if step.get("uses", "").startswith("actions/upload-artifact@"):
-                assert step.get("with", {}).get("archive", True) is True
-    setup = next(step for step in release_jobs["build"]["steps"]
-                 if step.get("uses", "").startswith("actions/setup-node@"))
-    assert setup["with"] == {"node-version": "24.22.1", "package-manager-cache": False}
+    assert set(release_jobs) == {"verify-ci", "chart-quality", "release"}
+    assert release_jobs["release"]["needs"] == ["verify-ci", "chart-quality"]
+    assert "build" not in release_jobs
+    for step in release_jobs["release"]["steps"]:
+        uses = step.get("uses", "")
+        assert not uses.startswith("actions/upload-artifact@")
+        assert not uses.startswith("actions/download-artifact@")
     browser_setup = next(step for step in jobs["browser-games"]["steps"]
                          if step.get("uses", "").startswith("actions/setup-node@"))
     assert browser_setup["with"] == {

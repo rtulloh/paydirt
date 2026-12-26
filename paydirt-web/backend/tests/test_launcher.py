@@ -1,4 +1,5 @@
-"""Exercise the real launcher using PyInstaller's nested data-file layout."""
+"""Exercise the source launcher and its web/CLI dispatch."""
+
 import shutil
 import sys
 from pathlib import Path
@@ -8,20 +9,17 @@ import uvicorn
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from paydirt import __main__ as launcher
 
 
-@pytest.mark.parametrize("frozen,mode", [(True, "explicit"), (True, "default"),
-    (True, "environment"), (False, "environment"), (False, "explicit"), (False, "disabled")])
-def test_launcher_resolves_models_and_starts_game(tmp_path, monkeypatch, frozen, mode):
+@pytest.mark.parametrize("mode", ["environment", "explicit", "disabled"])
+def test_launcher_resolves_models_and_starts_game(tmp_path, monkeypatch, mode):
     repository = Path(__file__).resolve().parents[3]
-    backend = tmp_path / "paydirt-web" / "backend"
-    (backend / "routes.py").mkdir(parents=True)
-    shutil.copy2(repository / "paydirt-web/backend/routes.py", backend / "routes.py/routes.py")
-    shutil.copy2(repository / "paydirt-web/backend/chart_viewer.py", backend / "chart_viewer.py")
     shutil.copytree(repository / "seasons/2026", tmp_path / "seasons/2026")
-    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
-    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     monkeypatch.setitem(sys.modules, "routes", None)
     monkeypatch.delitem(sys.modules, "routes")
     monkeypatch.setattr(sys, "path", list(sys.path))
@@ -48,7 +46,6 @@ def test_launcher_resolves_models_and_starts_game(tmp_path, monkeypatch, frozen,
     monkeypatch.setattr(launcher.threading, "Thread", ImmediateThread)
     monkeypatch.setattr(launcher.time, "sleep", lambda _: None)
     monkeypatch.setattr(uvicorn, "Server", Server)
-    monkeypatch.setattr(packaging, "get_user_data_path", lambda: tmp_path / "user-data")
     monkeypatch.delenv("PAYDIRT_NATIVE_USER_DATA_DIR", raising=False)
     if mode in {"environment", "explicit"}:
         monkeypatch.setenv("PAYDIRT_NATIVE_USER_DATA_DIR", str(tmp_path / "env-data"))
@@ -93,10 +90,8 @@ def test_launcher_resolves_models_and_starts_game(tmp_path, monkeypatch, frozen,
     assert client.get("/api/teams", params={"season": str(tmp_path)}).status_code == 404
 
 
-@pytest.mark.parametrize("frozen", [False, True])
 @pytest.mark.parametrize("flag", [None, "--web", "-w"])
-def test_main_web_dispatch_uses_requested_port_and_browser_flag(monkeypatch, frozen, flag):
-    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
+def test_main_web_dispatch_uses_requested_port_and_browser_flag(monkeypatch, flag):
     monkeypatch.setattr(sys, "argv", ["paydirt"] + ([flag, "--port", "18470", "--no-browser"] if flag else []))
     calls = []
     monkeypatch.setattr(launcher, "start_web_server", lambda **kwargs: calls.append(kwargs))

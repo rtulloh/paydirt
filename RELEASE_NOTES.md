@@ -1,9 +1,16 @@
 # Paydirt Release Notes
 
 [Play Paydirt in your browser](https://rtulloh.github.io/paydirt/) as the primary
-play option; desktop downloads are optional alternatives. Browser games and
+play option, or run the CLI or web interface from a source checkout. Browser games and
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
+
+## Unreleased — Browser and source-only distribution
+
+- Retired the macOS DMG, Windows NSIS installer, Windows portable executable, and
+  Linux AppImage release assets. Paydirt releases now publish generated notes
+  only; play in the browser or from the source checkout. Already-published
+  releases keep their historical assets unchanged (#315).
 
 ## v1.13.0 — Bowl Bound-style team selection and corrected chart penalties
 

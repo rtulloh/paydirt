@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import posixpath
 import random
 import re
@@ -19,19 +18,8 @@ from operations import FileAsset, OperationRegistry
 from operations import OperationError as HTTPException
 from pydantic import BaseModel, Field
 
-# Handle both development and bundled (PyInstaller) environments
-if getattr(sys, "frozen", False):
-    # Running as bundled executable
-    if hasattr(sys, "_MEIPASS"):
-        # PyInstaller
-        _base_path = Path(sys._MEIPASS)
-    else:
-        # cx_Freeze or similar
-        _base_path = Path(os.path.dirname(sys.executable))
-    sys.path.insert(0, str(_base_path))
-else:
-    # Running in development
-    sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+# Make the repository root importable for source runs.
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from paydirt.packaging import get_all_season_paths, get_builtin_seasons_path
 
@@ -159,18 +147,18 @@ def _assemble_guide(docs_path: Path) -> str:
 
 def _filter_readme_for_guide(content: str) -> str:
     """
-    Filter legacy developer sections and rewrite guide image paths.
+    Filter developer sections and rewrite guide image paths.
 
     Removes:
-    - Project Structure section
-    - Building Standalone Executables section (includes Code Signing)
+    - Architecture and Project Structure section
+    - Release Packaging section
 
     Rewrites:
     - Image paths from docs/images/X.png to /api/docs/images/X.png
     """
     filtered_lines = []
     skip_until_next_h2 = False
-    sections_to_skip = ["## Project Structure", "## Building Standalone Executables"]
+    sections_to_skip = ["## Architecture and Project Structure", "## Release Packaging"]
 
     for line, in_code in _guide_lines(content):
         if in_code:
@@ -206,7 +194,7 @@ class GuideResponse(BaseModel):
 
 @registry.get("/api/guide", response_model=GuideResponse)
 async def get_guide():
-    """Return the complete player manual from the bundled canonical topic files."""
+    """Return the complete player manual from the repository's canonical topic files."""
     docs_path = _get_docs_path()
     if docs_path is None:
         raise HTTPException(status_code=404, detail="Guide not available")
@@ -220,22 +208,8 @@ async def get_guide():
 
 
 def _get_docs_path() -> Optional[Path]:
-    """
-    Get the path to the docs directory.
-
-    In bundled mode, docs is in the same directory as other bundled files.
-    In development mode, it's in the project root.
-    """
-    if getattr(sys, "frozen", False):
-        # Bundled mode
-        if hasattr(sys, "_MEIPASS"):
-            docs_path = Path(sys._MEIPASS) / "docs"
-        else:
-            docs_path = Path(os.path.dirname(sys.executable)) / "docs"
-    else:
-        # Development mode
-        docs_path = Path(__file__).parent.parent.parent / "docs"
-
+    """Get the repository docs directory, or None when it is unavailable."""
+    docs_path = Path(__file__).parent.parent.parent / "docs"
     return docs_path if docs_path.exists() else None
 
 

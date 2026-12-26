@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib
 import json
@@ -49,6 +50,19 @@ def test_builder_cli_exposes_output_option() -> None:
     )
     assert completed.returncode == 0, completed.stderr
     assert "--output" in completed.stdout
+
+
+def test_browser_contains_native_registry_without_sqlite_import_side_effect() -> None:
+    """The shared routes can import, while disabled browser mode needs no sqlite."""
+    module = builder()
+    assert "paydirt-web/backend/native_library_operations.py" in module.PUBLIC_FILES
+    assert "paydirt-web/backend/native_library.py" not in module.PUBLIC_FILES
+    tree = ast.parse((ROOT / "paydirt-web/backend/native_library_operations.py").read_text())
+    top_imports = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))]
+    names = {alias.name for node in top_imports if isinstance(node, ast.Import) for alias in node.names}
+    modules = {node.module for node in top_imports if isinstance(node, ast.ImportFrom)}
+    assert "sqlite3" not in names
+    assert "native_library" not in modules
 
 
 def test_archive_is_exact_public_allowlist_with_verified_manifest(source: Path, tmp_path: Path) -> None:

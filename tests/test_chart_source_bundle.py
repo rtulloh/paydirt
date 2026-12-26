@@ -807,6 +807,32 @@ def test_explicit_source_flags_cannot_overwrite_implementation_files(
     assert destination.read_bytes() == before
 
 
+@pytest.mark.parametrize("name", ["paydirt.spec", "paydirt_runner.py"])
+def test_missing_root_implementation_output_is_rejected_without_receipt(
+    bundle_files: BundleFiles,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    import scripts.audit_generated_charts as cli
+
+    bundle, candidate, _reproduced, project, _calls = bundle_files
+    destination = project / name
+    assert not destination.exists()
+    monkeypatch.setattr(cli, "ROOT", project)
+    monkeypatch.setattr(
+        cli,
+        "run_engine_audit",
+        lambda *_a, **_k: pytest.fail("Reject missing implementation output before games"),
+    )
+    arguments = [
+        "--season-dir", str(candidate),
+        "--contract", str(bundle / "contract.json"),
+        "--output", str(destination),
+    ]
+    assert cli.main(arguments) == 1
+    assert not destination.exists()
+
+
 @pytest.mark.parametrize("generator", ["generate_nflverse_charts.py", "generate_pfr_charts.py"])
 @pytest.mark.parametrize(
     ("declared", "requested", "valid"),

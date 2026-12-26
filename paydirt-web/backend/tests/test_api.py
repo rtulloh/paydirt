@@ -2162,7 +2162,7 @@ def test_get_guide_contains_expected_sections():
     # Should contain user-facing sections
     assert "## Play Without Installing" in content
     assert "https://rtulloh.github.io/paydirt/" in content
-    assert "## Optional Desktop Downloads" in content
+    assert "## Python Installation" in content
     assert "## How to Play" in content
     assert "## Time Management" in content
     assert "## Strategy Tips" in content
@@ -2176,9 +2176,8 @@ def test_get_guide_excludes_developer_sections():
 
     content = data["content"]
     # Should NOT contain developer-only sections
-    assert "## Project Structure" not in content
-    assert "## Building Standalone Executables" not in content
-    assert "## Code Signing" not in content
+    assert "## Architecture and Project Structure" not in content
+    assert "## Release Packaging" not in content
 
 
 def test_filter_readme_helper():
@@ -2190,16 +2189,16 @@ def test_filter_readme_helper():
 ## User Section
 This should stay.
 
-## Project Structure
+## Architecture and Project Structure
 This should be removed.
 More stuff to remove.
 
 ## Another User Section
 This should stay too.
 
-## Building Standalone Executables
+## Release Packaging
 This should be removed.
-Including code signing info.
+Including release-only details.
 
 ## License
 Final section should stay.
@@ -2213,10 +2212,10 @@ Final section should stay.
     assert "This should stay too." in filtered
     assert "## License" in filtered
 
-    assert "## Project Structure" not in filtered
+    assert "## Architecture and Project Structure" not in filtered
     assert "This should be removed." not in filtered
-    assert "## Building Standalone Executables" not in filtered
-    assert "Including code signing info." not in filtered
+    assert "## Release Packaging" not in filtered
+    assert "Including release-only details." not in filtered
 
 
 def test_filter_readme_rewrites_image_paths():

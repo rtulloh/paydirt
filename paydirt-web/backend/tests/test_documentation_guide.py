@@ -1,7 +1,6 @@
-"""Offline guide loading and packaging regressions."""
+"""Offline guide loading and browser staging regressions."""
 
 import ast
-import sys
 from pathlib import Path
 
 import pytest
@@ -67,35 +66,9 @@ def test_missing_guide_content_returns_404_not_an_incomplete_manual(
     assert client.get("/api/guide").status_code == 404
 
 
-@pytest.mark.parametrize("bundle_style", ["meipass", "executable"])
-def test_offline_bundle_loads_its_own_docs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bundle_style: str,
-) -> None:
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    for page in PAGES:
-        (docs / f"{page}.md").write_text(f"# {page}\nOffline {page}.\n")
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    if bundle_style == "meipass":
-        monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
-    else:
-        monkeypatch.delattr(sys, "_MEIPASS", raising=False)
-        monkeypatch.setattr(sys, "executable", str(tmp_path / "paydirt"))
-    response = client.get("/api/guide")
-    assert response.status_code == 200
-    assert "Offline chart-generator." in response.json()["content"]
-
-
-@pytest.mark.parametrize("spec", ["paydirt.spec", "paydirt_dir.spec", "paydirt_onefile.spec", "__main__.spec"])
-def test_packaging_includes_markdown_guides_and_images(spec: str) -> None:
+def test_source_docs_path_points_to_repository_docs() -> None:
     root = Path(__file__).resolve().parents[3]
-    tree = ast.parse((root / spec).read_text())
-    data = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "datas" for t in node.targets) or isinstance(node, ast.keyword) and node.arg == "datas" and isinstance(node.value, ast.List):
-            data.extend(ast.literal_eval(node.value))
-    assert ("docs/*.md", "docs") in data
-    assert ("docs/images", "docs/images") in data
+    assert routes._get_docs_path() == root / "docs"
 
 
 def test_player_guide_includes_priority_reference_and_examples() -> None:

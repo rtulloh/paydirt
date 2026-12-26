@@ -67,7 +67,7 @@ def readiness_file_inventory(root: Path) -> dict[str, str]:
         raise ValueError(f"Missing readiness implementation anchors: {', '.join(missing)}")
     files = {root / name for name in required}
     patterns = (
-        (".", "*.py"), (".", "*.spec"), ("paydirt", "**/*"),
+        (".", "*.py"), ("paydirt", "**/*"),
         ("tests", "**/*.py"), ("scripts", "**/*.py"),
         ("paydirt-web/backend", "*.py"), ("paydirt-web/backend/tests", "**/*.py"),
         ("paydirt-web/backend", "requirements*.txt"),

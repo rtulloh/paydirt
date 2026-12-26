@@ -3,9 +3,8 @@
 [Documentation index](README.md) · [Installation](installation.md)
 
 [Play Paydirt in your browser](https://rtulloh.github.io/paydirt/) without a
-desktop installation. Optional desktop applications start a local web server
-and open the same game interface. Running frontend/backend services from source
-is covered in the [web development guide](../paydirt-web/README.md).
+desktop installation or local game server. Running frontend/backend services
+from source is covered in the [web development guide](../paydirt-web/README.md).
 
 ## Browser Edition
 
@@ -33,14 +32,14 @@ or window. This uses browser storage for chart data only; it does not preserve
 your game. If storage is blocked, continue using the chart viewer in the game tab.
 
 The remaining instructions describe the shared game controls. References to
-installed seasons and backend sessions apply to the optional desktop application;
+locally added seasons and backend sessions apply to the source web application;
 browser-owned saves use the storage boundaries above. Bundled guide content can
 be read after the app loads, but this does not provide offline engine loading.
 
 ## Main Menu
 
 Start a new game or open the User Guide. The guide's player content and screenshots are bundled for offline reading.
-Links to GitHub, releases, and contributor documentation still need an internet connection.
+Links to GitHub, release notes, and contributor documentation still need an internet connection.
 
 ![Main Menu](images/menu.png)
 
@@ -52,9 +51,9 @@ separate choice, and the CPU coaches the other side. **⇄** swaps both complete
 selections; if the two cards share a season, the picker offers the matching team
 edition automatically. Exhibitions use the **HOME** card's season rules; custom
 campaigns use their selected fixed rules year. Larger catalogs search by name, with an
-option to search all seasons. Published builds include generated 1977, 1983, 2024 and
+option to search all seasons. The browser edition includes generated 1977, 1983, 2024 and
 2025 teams plus the fictional 2026 Thunderhawks and Ironclads. Additional teams require
-locally installed charts in the desktop or source application.
+custom charts in a source checkout.
 
 End-zone interception returns are a game-time decision only. There is no pre-game
 return setting. When your team intercepts in its own end zone, the engine pauses

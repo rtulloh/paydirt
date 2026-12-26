@@ -60,12 +60,13 @@ def _cohort_output_collides(args: argparse.Namespace, prepared: Path | None = No
 
 def _implementation_output_collides(output: Path) -> bool:
     output = output.resolve()
+    root = ROOT.resolve()
     roots = ("paydirt", "tests", "scripts", "config", "docs", "paydirt-web", "seasons", ".github", ".git")
-    files = [ROOT / name for name in ("AGENTS.md", "pyproject.toml", "README.md", ".gitignore", ".gitattributes", ".gitmodules")]
-    files.extend(ROOT.glob("*.py"))
-    files.extend(ROOT.glob("*.spec"))
-    return (any(output.is_relative_to((ROOT / name).resolve()) for name in roots)
-            or any(output == path.resolve() for path in files))
+    files = [root / name for name in ("AGENTS.md", "pyproject.toml", "README.md", ".gitignore", ".gitattributes", ".gitmodules")]
+    files.extend(root.glob("*.py"))
+    return (any(output.is_relative_to((root / name).resolve()) for name in roots)
+            or any(output == path.resolve() for path in files)
+            or (output.parent == root and output.suffix in {".py", ".spec"}))
 
 
 def _visual_capture_result(args: argparse.Namespace) -> dict:

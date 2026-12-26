@@ -2,6 +2,7 @@
 import io
 import json
 import runpy
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -16,27 +17,25 @@ def workflow():
     return yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
 
 
-def test_release_dispatch_and_pinned_builds():
+def test_release_dispatch_and_pinned_checks():
     data = workflow()
     trigger = data.get("on", data.get(True))
     assert trigger["workflow_dispatch"]["inputs"]["release_tag"]["required"] is True
     jobs = data["jobs"]
     assert "test" not in jobs
+    assert set(jobs) == {"verify-ci", "chart-quality", "release"}
     assert jobs["verify-ci"]["permissions"] == {"actions": "read", "contents": "read"}
-    for name in ("chart-quality", "build"):
+    for name in ("chart-quality", "release"):
         assert "verify-ci" in jobs[name]["needs"]
-        checkout = next(s for s in jobs[name]["steps"] if s.get("uses", "").startswith("actions/checkout@"))
-        assert checkout["with"]["ref"] == "${{ needs.verify-ci.outputs.sha }}"
-    build = jobs["build"]
-    assert build["env"]["RELEASE_TAG"] == "${{ needs.verify-ci.outputs.tag }}"
-    for platform in ("macos/create_app.sh", "linux/create_appimage.sh"):
-        command = next(s["run"] for s in build["steps"] if platform in s.get("run", ""))
-        assert 'env GITHUB_REF_NAME="$RELEASE_TAG"' in command
+    chart_quality = jobs["chart-quality"]
+    checkout = next(s for s in chart_quality["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["ref"] == "${{ needs.verify-ci.outputs.sha }}"
     release = jobs["release"]
-    assert "verify-ci" in release["needs"]
+    assert "chart-quality" in release["needs"]
     publish = next(s for s in release["steps"] if s.get("uses", "").startswith("softprops/"))
     assert publish["with"]["tag_name"] == "${{ needs.verify-ci.outputs.tag }}"
-    assert len(publish["with"]["files"].splitlines()) == 5
+    assert "files" not in publish["with"]
+    assert "fail_on_unmatched_files" not in publish["with"]
 
 
 @pytest.mark.parametrize("head,status,conclusion,path,accepted", [
@@ -113,6 +112,82 @@ def test_publication_rejects_a_moved_tag(monkeypatch, tmp_path, tag_sha, annotat
             runpy.run_path(str(script), run_name="__main__")
 
 
+def test_publication_refuses_to_replace_an_existing_release(monkeypatch, tmp_path):
+    release = workflow()["jobs"]["release"]
+    steps = release["steps"]
+    publish = next(s for s in steps if s.get("uses", "").startswith("softprops/"))
+    guard = next(s for s in steps if s["name"] == "Refuse to publish over an existing release")
+    assert steps.index(guard) < steps.index(publish)
+    code = guard["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    script = tmp_path / "existing_release_guard.py"
+    script.write_text(code)
+    for key, value in {"GH_REPO": "owner/repo", "GH_TOKEN": "synthetic", "GH_API_URL": "https://api.example", "RELEASE_TAG": "v1.10.4"}.items():
+        monkeypatch.setenv(key, value)
+
+    def request(req, timeout):
+        assert timeout == 30
+        assert req.full_url == "https://api.example/repos/owner/repo/releases/tags/v1.10.4"
+        return io.BytesIO(b'{"id": 1}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", request)
+    with pytest.raises(SystemExit, match="immutable releases cannot be rewritten"):
+        runpy.run_path(str(script), run_name="__main__")
+
+
+@pytest.mark.parametrize("status,allowed", [(404, True), (403, False), (500, False)])
+def test_publication_allows_missing_release_and_rejects_other_api_errors(
+    monkeypatch, tmp_path, status, allowed,
+):
+    guard = next(
+        s for s in workflow()["jobs"]["release"]["steps"]
+        if s["name"] == "Refuse to publish over an existing release"
+    )
+    code = guard["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    script = tmp_path / "release_lookup_guard.py"
+    script.write_text(code)
+    for key, value in {"GH_REPO": "owner/repo", "GH_TOKEN": "synthetic", "GH_API_URL": "https://api.example", "RELEASE_TAG": "v1.10.5"}.items():
+        monkeypatch.setenv(key, value)
+
+    def request(req, timeout):
+        assert timeout == 30
+        raise urllib.error.HTTPError(req.full_url, status, "synthetic", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", request)
+    if allowed:
+        runpy.run_path(str(script), run_name="__main__")
+    else:
+        with pytest.raises(urllib.error.HTTPError) as error:
+            runpy.run_path(str(script), run_name="__main__")
+        assert error.value.code == status
+
+
+def test_hotfix_qualification_runs_source_and_browser_release_checks():
+    data = yaml.safe_load((ROOT / ".github/workflows/hotfix.yml").read_text())
+    steps = data["jobs"]["qualify"]["steps"]
+    install = next(step for step in steps if "pip install" in step.get("run", ""))
+    assert "-r paydirt-web/backend/requirements.txt" in install["run"]
+    assert "pytest" in install["run"] and '"httpx<0.28"' in install["run"]
+    release_run = next(
+        step["run"] for step in steps if "test_release_workflow_gate.py" in step.get("run", "")
+    )
+    for path in (
+        "tests/test_desktop_installer_removal.py",
+        "tests/test_release_workflow_gate.py",
+        "tests/test_cli.py",
+        "tests/test_browser_spike_build.py",
+    ):
+        assert path in release_run
+    staging = next(
+        step["run"] for step in steps if "build_browser_spike.py" in step.get("run", "")
+    )
+    assert "--output .ai-audits/browser-spike/hotfix-staging" in staging
+    backend_run = next(
+        step["run"] for step in steps if "test_launcher.py" in step.get("run", "")
+    )
+    assert "tests/test_launcher.py" in backend_run
+    assert "tests/test_path_confinement.py" in backend_run
+
+
 @pytest.mark.parametrize("event,run_event,head,accepted", [
     ("workflow_dispatch", "workflow_dispatch", SHA, True),
     ("push", "workflow_dispatch", SHA, False),
@@ -148,31 +223,6 @@ def test_manual_hotfix_qualification(monkeypatch, tmp_path, event, run_event, he
         assert not output.exists()
 
 
-def test_release_build_installs_the_tested_backend_runtime_requirements():
-    """Frozen applications must use the same runtime versions as backend CI."""
-    import shlex
-
-    steps = workflow()["jobs"]["build"]["steps"]
-    install = next(step for step in steps if step.get("name") == "Install dependencies")
-    commands = [shlex.split(line) for line in install["run"].splitlines() if line.strip()]
-    requirements = "paydirt-web/backend/requirements.txt"
-    assert any("-r" in words and words[words.index("-r") + 1] == requirements
-               for words in commands), "Native packages must install the backend runtime requirements"
-    runtime = {line.split("==")[0].split("[")[0].lower()
-               for line in (ROOT / requirements).read_text().splitlines()
-               if line.strip() and not line.startswith("#")}
-    for words in commands:
-        if "install" in words:
-            assert not (runtime & {word.lower() for word in words}), "Unbounded runtime overrides the tested pins"
-    assert ["python", "-m", "pip", "check"] in commands
-    assert ["python", "-m", "pip", "freeze", ">", "build-requirements.txt"] in commands
-    evidence = next(step for step in steps if step.get("name") == "Preserve resolved build dependencies")
-    assert evidence["with"]["path"] == "build-requirements.txt"
-    assert evidence["with"]["if-no-files-found"] == "error"
-    build = next(step for step in steps if step.get("name") == "Build executable")
-    assert steps.index(install) < steps.index(build)
-
-
 def test_backend_runtime_manifest_keeps_compatible_fastapi_and_models_pinned():
     requirements = (ROOT / "paydirt-web/backend/requirements.txt").read_text().splitlines()
     assert "fastapi==0.109.0" in requirements
@@ -180,66 +230,12 @@ def test_backend_runtime_manifest_keeps_compatible_fastapi_and_models_pinned():
     assert "uvicorn[standard]==0.27.0" in requirements
 
 
-def test_windows_installer_failures_stop_the_release_build():
-    steps = workflow()["jobs"]["build"]["steps"]
-    for name in ("Install NSIS", "Create Windows installer"):
-        step = next(step for step in steps if step.get("name") == name)
-        assert step.get("continue-on-error", False) is False, f"{name} must fail closed"
-
-
-@pytest.mark.parametrize("defect", [None, "linux", "portable", "installer", "arm64", "intel", "empty", "symlink", "extra-dmg"])
-def test_publication_requires_every_nonempty_exact_version_package(monkeypatch, tmp_path, defect):
-    steps = workflow()["jobs"]["release"]["steps"]
-    guard = next((step for step in steps if step.get("name") == "Verify all five mandatory release packages"), None)
-    assert guard is not None, "Publication needs an explicit five-package completeness gate"
-    publish = next(step for step in steps if step.get("uses", "").startswith("softprops/"))
-    download = next(step for step in steps if step.get("uses", "").startswith("actions/download-artifact@"))
-    assert steps.index(download) < steps.index(guard) < steps.index(publish)
-    assert guard["env"]["RELEASE_TAG"] == "${{ needs.verify-ci.outputs.tag }}"
-    files = {
-        "linux": "paydirt-linux/Paydirt-x86_64.AppImage",
-        "portable": "paydirt-windows/paydirt.exe",
-        "installer": "paydirt-windows/PaydirtSetup.exe",
-        "arm64": "paydirt-macos-arm64/Paydirt-9.9.9-arm64.dmg",
-        "intel": "paydirt-macos-intel/Paydirt-9.9.9-x86_64.dmg",
-    }
-    for relative in files.values():
-        path = tmp_path / "artifacts" / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"synthetic package; never executed")
-    if defect in files:
-        (tmp_path / "artifacts" / files[defect]).unlink()
-    elif defect == "empty":
-        (tmp_path / "artifacts" / files["installer"]).write_bytes(b"")
-    elif defect == "symlink":
-        path = tmp_path / "artifacts" / files["installer"]
-        path.unlink()
-        path.symlink_to(tmp_path / "artifacts" / files["portable"])
-    elif defect == "extra-dmg":
-        (tmp_path / "artifacts/paydirt-macos-arm64/Paydirt-OLD-arm64.dmg").write_bytes(b"stale")
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("RELEASE_TAG", "v9.9.9")
-    code = guard["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
-    script = tmp_path / "package_gate.py"
-    script.write_text(code)
-    if defect is None:
-        runpy.run_path(str(script), run_name="__main__")
-    else:
-        with pytest.raises(SystemExit, match="release package"):
-            runpy.run_path(str(script), run_name="__main__")
-
-
-def test_release_upload_rejects_any_unmatched_mandatory_file():
-    publish = next(step for step in workflow()["jobs"]["release"]["steps"]
-                   if step.get("uses", "").startswith("softprops/"))
-    assert publish["with"].get("fail_on_unmatched_files") is True
-
-
-def test_release_body_prioritizes_browser_play_without_a_security_override():
+def test_release_body_prioritizes_browser_play_and_source_install():
     publish = next(step for step in workflow()["jobs"]["release"]["steps"]
                    if step.get("uses", "").startswith("softprops/"))
     body = publish["with"]["body"]
-    assert body.index("https://rtulloh.github.io/paydirt/") < body.index("Optional desktop downloads")
+    assert body.index("https://rtulloh.github.io/paydirt/") < body.index("Play from source")
     assert "browser profile" in body and "Export" in body
-    assert "not notarized" in body and "first launch" in body
-    assert "xattr" not in body and "spctl --master-disable" not in body
+    assert "Desktop installers are retired" in body
+    assert "Optional desktop downloads" not in body
+    assert "not notarized" not in body and "xattr" not in body and "spctl --master-disable" not in body

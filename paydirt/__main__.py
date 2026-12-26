@@ -12,7 +12,7 @@ import webbrowser
 
 from .packaging import get_all_season_paths, get_seasons_path
 
-# Pre-import uvicorn for PyInstaller bundling
+# Import uvicorn early so web startup can report a missing dependency.
 try:
     import uvicorn
 except ImportError as e:
@@ -20,20 +20,10 @@ except ImportError as e:
 
 
 def get_web_static_path():
-    """Get the path to web static files (works both in development and bundled)."""
-    if getattr(sys, "frozen", False):
-        # Running as bundled executable
-        if hasattr(sys, "_MEIPASS"):
-            # PyInstaller
-            return os.path.join(sys._MEIPASS, "web_static")
-        else:
-            # cx_Freeze or similar
-            return os.path.join(os.path.dirname(sys.executable), "web_static")
-    else:
-        # Running in development
-        return os.path.join(
-            os.path.dirname(os.path.dirname(__file__)), "paydirt-web", "backend", "web_static"
-        )
+    """Get the path to web static files in a source checkout."""
+    return os.path.join(
+        os.path.dirname(os.path.dirname(__file__)), "paydirt-web", "backend", "web_static"
+    )
 
 
 def start_web_server(port=8000, open_browser=True, user_data_dir=None):
@@ -67,35 +57,26 @@ def start_web_server(port=8000, open_browser=True, user_data_dir=None):
 
         # Try to load full backend routes
         try:
-            # Both dev and bundled mode use the same path structure
             backend_path = os.path.join(
-                sys._MEIPASS
-                if getattr(sys, "frozen", False)
-                else os.path.dirname(os.path.dirname(__file__)),
+                os.path.dirname(os.path.dirname(__file__)),
                 "paydirt-web",
                 "backend",
             )
             routes_file = os.path.join(backend_path, "routes.py")
 
             if os.path.exists(routes_file):
-                # PyInstaller bundles files into directories, so routes.py might be
-                # at routes.py/routes.py - check for that case
-                actual_routes_file = routes_file
-                if os.path.isdir(routes_file):
-                    actual_routes_file = os.path.join(routes_file, "routes.py")
-
                 # Add backend path to sys.path for routes.py's own imports
                 if backend_path not in sys.path:
                     sys.path.insert(0, backend_path)
                 # Also add the parent directories for paydirt imports
-                paydirt_root = os.path.dirname(os.path.dirname(actual_routes_file))
+                paydirt_root = os.path.dirname(os.path.dirname(routes_file))
                 if paydirt_root not in sys.path:
                     sys.path.insert(0, paydirt_root)
 
                 # Use importlib to load from file path directly
                 import importlib.util
 
-                spec = importlib.util.spec_from_file_location("routes", actual_routes_file)
+                spec = importlib.util.spec_from_file_location("routes", routes_file)
                 backend_routes = importlib.util.module_from_spec(spec)
                 # Deferred annotations resolve through the owning module's namespace.
                 previous_routes = sys.modules.get("routes")
@@ -105,9 +86,6 @@ def start_web_server(port=8000, open_browser=True, user_data_dir=None):
                     native_directory = user_data_dir
                     if native_directory is None:
                         native_directory = os.environ.get("PAYDIRT_NATIVE_USER_DATA_DIR") or None
-                    if native_directory is None and getattr(sys, "frozen", False):
-                        from paydirt.packaging import get_user_data_path
-                        native_directory = get_user_data_path()
                     if native_directory is not None:
                         from native_library_operations import (
                             configure_native_library,
@@ -177,37 +155,7 @@ def main():
     # -w is the existing week option in interactive/automatic CLI games.
     cli_game = any(arg in sys.argv for arg in ("--play", "-p", "--auto", "-a", "auto"))
     web_requested = "--web" in sys.argv or ("-w" in sys.argv and not cli_game)
-    # For bundled app: if no CLI args, start web mode; if CLI args present, run CLI
-    if getattr(sys, "frozen", False):
-        # Bundled app - check if CLI args are present
-        cli_args = [
-            "--play",
-            "-p",
-            "--auto",
-            "-a",
-            "--teams",
-            "--simulate",
-            "--scaffold-season",
-            "-l",
-            "--load",
-            "--help",
-            "-h",
-        ]
-        has_cli_arg = any(arg in sys.argv for arg in cli_args)
-
-        if not has_cli_arg and not web_requested:
-            # No CLI args - start web mode
-            print("Starting Paydirt Web Interface...")
-            start_web_server(port=8000, open_browser=True)
-            try:
-                while True:
-                    time.sleep(1)
-            except KeyboardInterrupt:
-                print("\nShutting down...")
-            return
-        # Has CLI args - fall through to CLI mode
-
-    # Development mode - check CLI args
+    # Web mode - check CLI args
     if len(sys.argv) == 1 or web_requested:
         port = 8000
         open_browser = True

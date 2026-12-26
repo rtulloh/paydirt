@@ -156,16 +156,16 @@ def test_git_replacement_cannot_rebind_trusted_tree(baseline):
     assert not gate.audit_released_season(root, season=2026)["passed"]
 
 
-def test_cli_cannot_overwrite_protected_launcher(baseline, monkeypatch):
+def test_cli_cannot_overwrite_runtime_source(baseline, monkeypatch):
     root, _ = baseline
-    launcher = root / "paydirt_runner.py"
-    launcher.write_text("original launcher\n")
+    protected = root / "paydirt/game_engine.py"
+    original = protected.read_bytes()
     monkeypatch.setattr(gate, "__file__", str(root / "paydirt/released_chart_regression_audit.py"))
     monkeypatch.setattr(gate, "audit_released_season", lambda *args, **kwargs: {"passed": True})
     with pytest.raises(SystemExit) as error:
-        gate.main(["--season", "2026", "--output", str(launcher)])
+        gate.main(["--season", "2026", "--output", str(protected)])
     assert error.value.code == 2
-    assert launcher.read_text() == "original launcher\n"
+    assert protected.read_bytes() == original
 
 
 def test_symlinked_season_directory_rejected(baseline, tmp_path):
@@ -188,19 +188,19 @@ def test_cli_ignored_directory_cannot_redirect_into_inputs(baseline, monkeypatch
     assert (root / "paydirt/game_engine.py").read_bytes() == original
 
 
-def test_hardlinked_receipt_cannot_overwrite_launcher(baseline, monkeypatch):
+def test_hardlinked_receipt_cannot_overwrite_runtime_source(baseline, monkeypatch):
     import os
     root, _ = baseline
-    launcher = root / "paydirt_runner.py"
-    launcher.write_text("original launcher\n")
+    protected = root / "paydirt/game_engine.py"
+    original = protected.read_bytes()
     destination = root / ".ai-audits/report.json"
     destination.parent.mkdir()
-    os.link(launcher, destination)
+    os.link(protected, destination)
     monkeypatch.setattr(gate, "__file__", str(root / "paydirt/released_chart_regression_audit.py"))
     monkeypatch.setattr(gate, "audit_released_season", lambda *args, **kwargs: {"passed": True})
     with pytest.raises(SystemExit):
         gate.main(["--season", "2026", "--output", str(destination)])
-    assert launcher.read_text() == "original launcher\n"
+    assert protected.read_bytes() == original
 
 
 def test_release_auditor_does_not_change_gameplay_source_identity(tmp_path, monkeypatch):
@@ -357,7 +357,7 @@ def test_metadata_allowance_requires_reviewed_baseline_identity(metadata_baselin
 
 @pytest.mark.parametrize("path", [
     "paydirt-web/backend/routes.py", "paydirt-web/backend/test_rule.py",
-    "paydirt/game_engine.py", "paydirt_runner.py",
+    "paydirt/game_engine.py",
     "paydirt-web/backend/tests_helpers.py", "paydirt-web/backend/tests_runtime/rules.py",
 ])
 def test_gameplay_identity_still_covers_runtime_paths(path):
