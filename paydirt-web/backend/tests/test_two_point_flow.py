@@ -110,6 +110,34 @@ def _touchdown_before_try(client: TestClient, home: bool, quarter: int, seconds:
     return game_id, game
 
 
+@pytest.mark.parametrize(
+    ("offense_play", "offense_call", "engine_token"),
+    [("1", "Line Plunge", "line_plunge"), ("6", "Short Pass", "short_pass")],
+)
+def test_selected_two_point_offense_play_reaches_engine(
+    offense_play: str, offense_call: str, engine_token: str
+) -> None:
+    with TestClient(app) as client:
+        game_id, game = _touchdown_before_try(client, True, quarter=1, seconds=600)
+        state = game["engine"].state
+        try:
+            state.possession_team.offense.line_plunge = {26: "3"}
+            state.possession_team.offense.short_pass = {26: "3"}
+            with (patch("paydirt.play_resolver.roll_chart_dice", return_value=(26, "Try26")),
+                  patch("paydirt.game_engine.roll_chart_dice", return_value=(26, "Return26"))):
+                response = client.post("/api/game/two-point", json={
+                    "game_id": game_id, "offense_play": offense_play, "defense_play": "A",
+                })
+            assert response.status_code == 200
+            result = response.json()
+            assert result["player_play"] == offense_play
+            assert result["offense_call"] == offense_call
+            assert engine_token in result["result"]["description"]
+            assert result["result"]["conversion_success"] is True
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
 @pytest.mark.parametrize("home", [True, False])
 @pytest.mark.parametrize("cell", ["3", "BLACK", "INT 0"])
 def test_actual_two_point_at_halftime_preserves_td_context_and_second_half_kicker(home: bool, cell: str) -> None:

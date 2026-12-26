@@ -65,7 +65,7 @@ Use `/` to view current statistics.
 | `Q` | QB Sneak | Short-yardage attempt |
 | `H` | Hail Mary | Desperation pass, subject to engine restrictions |
 | `S` | Spike Ball | Standalone clock-stopping play; consumes a down |
-| `K` | QB Kneel | Run clock while conceding yardage |
+| `K` | QB Kneel | Run clock while conceding two yards; the down advances and distance to gain increases by two except on a fourth-down turnover or safety |
 | `P` | Punt | Kick away possession |
 | `F` | Field Goal | Attempt a kick |
 
@@ -132,6 +132,13 @@ return penalty awards an automatic first down. Short-drop and coffin-corner
 options do not replace the fumble. Recovery rolls 19 and 39 follow ordinary
 fumble returns here; they do not grant the automatic touchdown used for blocked
 kicks.
+
+A field-goal chart foul followed by a snap-fumble reroll (`F +/- N`) offers the
+offended team the same choice: enforce the foul or keep the fumble. Keeping the
+fumble applies the signed yardage from the 7-yard spot of hold, charges the
+kicking team with a lost fumble and turnover, and gives the defense first and
+ten at the adjusted recovery spot. Enforcing the foul discards the fumble with
+no fumble statistics or possession change.
 
 If a punt-chart foul is followed by a snap-fumble reroll, the offended team
 chooses between enforcing the foul and keeping that fumble. The recovery roll
@@ -297,7 +304,11 @@ choices. Non-scoring breakaways do not guarantee a touchdown.
 
 CLI result output announces each touchdown, safety, made field goal, and first down
 once, while keeping chart evidence in the technical details. An intentional QB kneel
-uses the engine's kneel description rather than ordinary tackled-loss commentary. Goal-to-go
+uses the engine's kneel description rather than ordinary tackled-loss commentary. The
+kneel loses two yards and, when possession is retained, increases the distance to
+gain by two and advances the down; a fourth-down kneel turns the ball over at 1st
+and 10, and a kneel from the offense's own 1- or 2-yard line records a safety without
+the ordinary next-down update. Goal-to-go
 status shows one location, for example `1st & Goal @ AWAY 6`.
 
 Turnover-on-downs results and pass-interference first downs are announced once

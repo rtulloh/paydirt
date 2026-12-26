@@ -91,23 +91,75 @@ describe('Engine-owned two-point eligibility', () => {
     expect(screen.queryByRole('button', { name: 'GO FOR 2!', exact: true })).not.toBeInTheDocument();
   });
 
-  it.each([true, false])('displays engine conversion success=%s and clears the completed try', async success => {
+  it.each([true, false])('sends the selected play and clears a completed try (success=%s)', async success => {
     useGameStore.setState({
       ...initialState, gameId: 'two-point', gamePhase: 'playing', humanIsHome: true,
       playerOffense: true, pendingPat: true, canGoForTwo: true,
       homeTeam: teams.home_team, awayTeam: teams.away_team,
     }, true);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({
       result: { conversion_success: success, description: `Two-point conversion ${success ? 'GOOD' : 'NO GOOD'}!` },
       game_state: { ...teams, pending_pat: false, can_go_for_two: false, is_kickoff: true },
-    }) })));
+    }) }));
+    vi.stubGlobal('fetch', fetchMock);
     render(<PlayingPhase />);
     fireEvent.click(screen.getByRole('button', { name: 'GO FOR 2!', exact: true }));
+    expect(screen.getByText('SELECT TWO-POINT PLAY')).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('two-point-play-6'));
+    fireEvent.click(screen.getByRole('button', { name: 'TRY 2 POINTS', exact: true }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      game_id: 'two-point', offense_play: '6', defense_play: 'A',
+    });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText(success ? 'GOOD!' : 'NO GOOD!', { exact: true })).toBeVisible();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(useGameStore.getState().pendingPat).toBe(false);
     expect(useGameStore.getState().isKickoff).toBe(true);
     expect(screen.queryByRole('button', { name: 'GO FOR 2!', exact: true })).not.toBeInTheDocument();
+  });
+
+  it('returns from two-point selection to the choice without posting or advancing', async () => {
+    useGameStore.setState({
+      ...initialState, gameId: 'two-point', gamePhase: 'playing', humanIsHome: true,
+      playerOffense: true, pendingPat: true, canGoForTwo: true,
+      homeTeam: teams.home_team, awayTeam: teams.away_team,
+    }, true);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PlayingPhase />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'GO FOR 2!', exact: true }));
+    fireEvent.click(screen.getByTestId('two-point-play-6'));
+    fireEvent.click(screen.getByRole('button', { name: 'BACK', exact: true }));
+
+    expect(screen.getByRole('button', { name: 'KICK XP (1 PT)', exact: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'GO FOR 2!', exact: true })).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(useGameStore.getState().pendingPat).toBe(true);
+    expect(useGameStore.getState().gamePhase).toBe('playing');
+  });
+
+  it.each(['1', '6'])('sends explicit offense_play=%s without the ignored play placeholder', async play => {
+    useGameStore.setState({
+      ...initialState, gameId: 'two-point', gamePhase: 'playing', humanIsHome: true,
+      playerOffense: true, pendingPat: true, canGoForTwo: true,
+      homeTeam: teams.home_team, awayTeam: teams.away_team,
+    }, true);
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({
+      result: { conversion_success: true, description: 'Two-point conversion GOOD!' },
+      game_state: { ...teams, pending_pat: false, can_go_for_two: false, is_kickoff: true },
+    }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PlayingPhase />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'GO FOR 2!', exact: true }));
+    fireEvent.click(screen.getByTestId(`two-point-play-${play}`));
+    fireEvent.click(screen.getByRole('button', { name: 'TRY 2 POINTS', exact: true }));
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({ game_id: 'two-point', offense_play: play, defense_play: 'A' });
+    expect(body).not.toHaveProperty('play');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   });
 });

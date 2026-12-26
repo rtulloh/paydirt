@@ -8,7 +8,7 @@ vi.mock('../../runtime/gameFetch',()=>({gameFetch:vi.fn(),browserMode:false,save
 vi.mock('../Scoreboard/Scoreboard',()=>({default:()=>null}));
 vi.mock('../Field/FootballField',()=>({default:()=>null}));
 vi.mock('../Dice/DiceDisplay',()=>({default:({isRolling})=><div>Rolling: {String(isRolling)}</div>}));
-vi.mock('./PATChoicePanel',()=>({default:({onPatKick,onPatTwoPoint})=><><button onClick={onPatKick}>Try kick</button><button onClick={onPatTwoPoint}>Try two</button></>}));
+vi.mock('./PATChoicePanel',()=>({default:({onPatKick,onPatTwoPoint,disabled})=><><button onClick={onPatKick} disabled={disabled}>Try kick</button><button onClick={()=>onPatTwoPoint?.('6')} disabled={disabled}>Try two</button></>}));
 beforeEach(()=>{vi.useFakeTimers();gameFetch.mockReset()});
 afterEach(()=>{cleanup();vi.clearAllTimers();vi.useRealTimers();useGameStore.getState().reset()});
 const state={home_team:{short_name:'H'},away_team:{short_name:'A'},player_offense:true};

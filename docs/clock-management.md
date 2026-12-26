@@ -146,7 +146,7 @@ The five-yard designation adjustment can turn a small gain into a loss.
 | Control | CLI example | Tradeoff |
 |---------|-------------|----------|
 | In-bounds designation | `3-` | Keeps an eligible result in bounds, at the applicable five-yard cost |
-| QB kneel | `K` | Concedes yardage to use time |
+| QB kneel | `K` | Concedes two yards and adds two to the distance to gain; the down advances unless a fourth-down turnover or safety applies |
 | Run | `1`–`4` | Usually keeps time moving, but the actual outcome still governs |
 
 Do not combine `+` and `-` on one call. A play can still end a period or the game before another snap.

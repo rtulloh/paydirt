@@ -3,7 +3,7 @@
 [Documentation index](README.md) · [Development guide](development.md)
 
 Pull-request and release CI validate both committed generated cohorts using only
-public chart files. Release builds depend on this mandatory `chart-quality` job.
+public chart files. Releases depend on this mandatory `chart-quality` job.
 It checks the complete team count, chart structure, loadability, exact mechanics
 and decoder coverage, and preserves its JSON report. It requires no private
 source host, repository URL/SHA variables, network fetch or source archive.
@@ -745,20 +745,22 @@ versus 0.642045, Falcons 0.601726 versus 0.633136. The 2024 Ravens rushing
 YPA absolute error is 0.417273 versus the unchanged 0.4 tolerance. These are
 explicit release limitations, not waived measurements or passing fit assertions.
 
-## Rebuilding an existing release tag
+## Publishing an existing release tag
 
 The release workflow accepts a manual `release_tag` input (for example,
 `gh workflow run release.yml --ref main -f release_tag=v1.10.1`). This uses the
-current orchestrator while preserving the existing immutable tag. The gate
-resolves annotated or lightweight tags to a commit and requires a completed,
-successful `test.yml` run on that exact SHA; a newer unrelated green run cannot
-qualify it. The release does not repeat the full application test suite.
+current release orchestrator while preserving the existing immutable tag. The
+gate resolves annotated or lightweight tags to a commit and requires a completed,
+successful `test.yml` run (or an explicitly dispatched `hotfix.yml` run) on that
+exact SHA; a newer unrelated green run cannot qualify it. The release does not
+repeat the full application test suite.
 
-Public chart checks and all four platform builds check out that verified SHA.
-macOS and Linux packaging receive the verified version tag explicitly, and the
-release publishes all five assets against the same existing tag. Rebuilding
-artifacts does not move, delete, or recreate the tag. Full source reproduction
-remains a local proof, separate from these public chart checks.
+Public chart checks check out that verified SHA. Before publication, the release
+job rechecks that the immutable tag still resolves to the same commit and refuses
+to publish if a GitHub Release already exists. A new release publishes generated
+notes only: it builds no platform packages, uploads no desktop assets, and never
+rewrites a published release. Full source reproduction remains a local proof,
+separate from these public chart checks.
 
 
 The public report's `structure.interception_spots` measures offense/defense catch

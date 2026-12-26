@@ -47,21 +47,19 @@ In **Saved games**, **Protect local saves** asks a supporting browser to protect
 games and seasons from automatic storage cleanup. This happens only when you click it. A refusal
 does not remove your saves; keep exported backups. Protection cannot prevent explicit site-data deletion.
 
-The installed application stores its library in `library.sqlite3` in the platform's Paydirt
-user-data directory: `~/Library/Application Support/Paydirt/` on macOS,
-`%LOCALAPPDATA%\Paydirt\` on Windows, and `~/.local/share/Paydirt/` on Linux (or
-`$XDG_DATA_HOME/Paydirt/`). Its saves survive backend restarts and a change of application port;
-clearing browser site data does not delete this application library. Export remains the portable
-backup route. Only one native backend can own a library at a time; close that application before
-opening another instance. Use the exact `127.0.0.1` URL printed/opened by the launcher.
-
 A source backend uses browser-owned storage by default. To opt into a local application library,
 set `PAYDIRT_NATIVE_USER_DATA_DIR` to a private user-data directory and
 `PAYDIRT_NATIVE_FRONTEND_ORIGIN` to the exact frontend origin (default
-`http://127.0.0.1:8000`). The native library accepts loopback clients only and rejects other
-browser origins before mutations. This local mode does not provide shared hosted accounts or
-remote storage. Do not copy a live SQLite database as your only backup; use Export or stop the
-application before copying its user-data directory.
+`http://127.0.0.1:8000`). The library is stored as `library.sqlite3` in that directory; its saves
+survive backend restarts and a change of application port, and clearing browser site data does
+not delete it. Export remains the portable backup route. Only one backend can own a library at a
+time; close that application before opening another instance. Use the exact `127.0.0.1` URL
+printed/opened by the launcher.
+
+The native library accepts loopback clients only and rejects other browser origins before
+mutations. This local mode does not provide shared hosted accounts or remote storage. Do not copy
+a live SQLite database as your only backup; use Export or stop the application before copying its
+user-data directory.
 
 ## Saving a CLI Game
 

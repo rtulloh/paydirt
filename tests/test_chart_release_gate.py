@@ -189,13 +189,13 @@ def test_workflows_enforce_both_public_generated_cohorts(workflow: str) -> None:
     assert {"directory": "2024", "season": 2024, "teams": 32} in matrix
     assert {"directory": "2025", "season": 2025, "teams": 32} in matrix
     assert "--expected-teams" in text
-    assert "continue-on-error" not in text[text.index("  chart-quality:"):].split("\n  build:")[0]
+    assert "continue-on-error" not in text[text.index("  chart-quality:"):].split("\n  release:")[0]
 
 
-def test_release_builds_wait_for_chart_quality_success() -> None:
+def test_release_waits_for_chart_quality_success() -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / ".github/workflows/release.yml").read_text())
-    assert "chart-quality" in workflow["jobs"]["build"]["needs"]
+    assert "chart-quality" in workflow["jobs"]["release"]["needs"]
 
 
 def test_combined_gate_catches_reintroduced_selected_priority_bug(monkeypatch: pytest.MonkeyPatch) -> None:

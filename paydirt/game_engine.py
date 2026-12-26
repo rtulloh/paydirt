@@ -4932,7 +4932,11 @@ class PaydirtGameEngine:
         QB Kneel is used to run out the clock:
         - Automatic 2-yard loss (no dice rolls or charts used)
         - 40 seconds consumed (unless defense calls timeout)
-        - Advances to next down
+        - Advances to next down; when possession is retained, adds the 2-yard
+          loss to yards to go (a fourth-down kneel turns the ball over at
+          1st and 10)
+        - A kneel from the offense's own 1- or 2-yard line records a safety
+          without the ordinary next-down update
         """
         field_pos_before = self.state.field_position_str()
         down_before = self.state.down
@@ -4950,7 +4954,7 @@ class PaydirtGameEngine:
             self._score_safety()
             new_position = 20  # After safety, other team gets ball
         else:
-            self.state.ball_position = new_position
+            self.state.advance_ball(yards)
 
         # Create the result
         result = PlayResult(
@@ -6849,10 +6853,20 @@ class PaydirtGameEngine:
                 self.state.yards_to_go = 10
                 description = f"BLOCKED FG! Defense takes over at {self.state.field_position_str()}"
 
-            elif re.match(r"^F\s*[+-]", fg_result, re.IGNORECASE):
-                # Fumble on FG attempt
-                self.state.ball_position = max(1, spot_of_hold)
+            elif (match := re.match(r"^F\s*([+-])\s*(\d+)", fg_result, re.IGNORECASE)):
+                # Fumble on FG attempt: apply the chart yardage from the spot of
+                # hold and charge the lost fumble before switching possession.
+                sign, yards = match.group(1), int(match.group(2))
+                fumble_yards = -yards if sign == "-" else yards
+                recovery_spot = max(1, min(99, spot_of_hold + fumble_yards))
+                self._record_turnover(interception=False)
+                outcome.turnover = True
+                outcome.result.turnover = True
+                outcome.result.fumble_recovered = False
+                outcome.result.fumble_resolved = True
+                outcome.result.fumble_spot = recovery_spot
                 self.state.switch_possession()
+                self.state.ball_position = 100 - recovery_spot
                 self.state.down = 1
                 self.state.yards_to_go = 10
                 description = f"FUMBLED SNAP! Defense recovers at {self.state.field_position_str()}"

@@ -6,9 +6,9 @@ See also the [documentation index](../docs/README.md) and [development guide](..
 
 ## Requirements
 
-- Node.js 24.22.1 or a newer patched 24.x release; release builds and browser CI use Node.js 24.22.1.
+- Node.js 24.22.1 or a newer patched 24.x release; browser CI uses Node.js 24.22.1.
 - A Python version compatible with the pinned backend requirements. Python 3.12 is a practical development choice;
-  the release workflow uses Python 3.10. Newer Python versions may lack wheels for pinned dependencies.
+  backend and browser CI use Python 3.12. Newer Python versions may lack wheels for pinned dependencies.
 - The repository checkout, including the generated 1983 and 2024 charts, the public `seasons/2026/` sample, and `docs/`.
 
 ## Install Dependencies
@@ -67,10 +67,10 @@ npm test -- --run
 npm run build
 ```
 
-The build writes `frontend/dist`. The native launcher serves `backend/web_static`;
-the release workflow copies the fresh frontend build there before packaging.
-For source development, use the frontend development server with the backend;
-a frontend build alone does not refresh an older native static bundle.
+The build writes `frontend/dist`. Running `python -m paydirt --web` from the
+repository serves `backend/web_static`; copy a fresh frontend build there when
+using that source launcher. The browser edition builds separately with
+`npm run build:browser` into `dist-browser/`.
 
 The required [full-game browser regression](frontend/e2e/README.md) starts isolated services and needs Chromium.
 If ports 8000 or 5173 are occupied, select free isolated ports with

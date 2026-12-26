@@ -23,7 +23,7 @@ manifest are promoted into `seasons/`.
 The generated season directory must begin with its year: `1983` and named variants such as
 `1983-trial-01` both load `1983.yaml` from their root. The engine rejects a numeric candidate
 directory such as `/000` when its YAML declares season 1983. The examples below use year-only
-directories to keep packaging paths consistent.
+directories to keep browser bundle paths consistent.
 
 ## Phase 1: Generate the Source Baseline
 
@@ -273,7 +273,7 @@ A season is ready for manual playtesting after all of these checks complete:
 8. The selected year directory is copied into its final published location while preserving
    `ATTRIBUTION.md` and the season rules file.
 
-Use numeric season directories in both source and packaged builds: `seasons/1983`
+Use numeric season directories in both the source checkout and browser bundle: `seasons/1983`
 and `seasons/2024`. Keep private comparison charts in ignored local audit storage
 outside `seasons/`. Never promote an intermediate candidate or raw source artifact.
 

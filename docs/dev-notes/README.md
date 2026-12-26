@@ -16,6 +16,7 @@ use the [documentation index](../README.md).
 - [Issue tracker](https://github.com/rtulloh/paydirt/issues): priorities, current status, and resolution/verification history.
 - [2025 team tendencies and coach-assist POC](team-tendencies-2025-poc.md): CLI-first prototype separating team personality from CPU difficulty and player coach assist; research findings, open questions, and deferred pre-PBP work.
 - [Team tendencies manual play-test plan](team-tendencies-manual-playtest.md): 2025 POC game matrix, transcript capture procedure, sample sizes, and audit checklist for human-vs-CPU testing.
+- [v1.14.0 release plan](release-1.14.0-plan.md): #315 retires desktop installers and native package builds while keeping browser and source/CLI play.
 - [v1.11.0 browser-only plan](release-1.11.0-plan.md): FLOW-033 as the sole feature, with runtime feasibility, player comparison and release gates.
 - [v1.10.2 scope and verification](release-1.10.2-scope.md): interception-location audit, fourth-down urgency, faster tests and reliable release publication.
 - [v1.10.3 targeted-fix plan](release-1.10.3-plan.md): current ticket/season scope and retained historical AI investigation.

@@ -1,4 +1,4 @@
-# Development, Testing, and Packaging
+# Development, Testing, and Releases
 
 [Documentation index](README.md) · [Project home](../README.md)
 
@@ -12,12 +12,14 @@ python -m pytest tests/ -q -o addopts= --tb=short
 ```
 
 For browser development, follow the [web setup guide](../paydirt-web/README.md).
-Backend dependencies are separate from core dependencies. The release workflow currently uses Python 3.10 and Node.js 24.22.1;
-use a Python version compatible with the pinned backend packages and available wheels.
+Backend dependencies are separate from core dependencies. CI runs the core suite and Ruff
+on Python 3.10, compatibility checks on Python 3.11 and 3.12, and the backend, browser,
+AI-audit, and chart jobs on Python 3.12 with Node.js 24.22.1. Use a Python version
+compatible with the pinned backend packages and available wheels.
 
 Run `ruff check paydirt/ tests/ paydirt-web/backend/` for Python lint checks.
 The [generated chart release gate](chart-validation.md) must pass for both public
-generated cohorts before release builds. It also runs in pull-request CI and
+generated cohorts before releases. It also runs in pull-request CI and
 retains failed JSON evidence.
 Runtime-inspected API annotations retain Python 3.9-compatible typing for the
 existing local checks; this does not lower the declared Python 3.10+ requirement.
@@ -45,10 +47,10 @@ npm run test:e2e:browser
 stages an allowlisted Python archive and manifest under `dist-browser/browser/`.
 The staging receipt lives in ignored `.ai-audits/browser-spike/staging/`. The
 archive contains only reviewed application files, the unchanged public 1977,
-1983, 2024 and 2026 charts with attribution/disclosures, and bundled guide content.
-It must never include private charts, source inventories, audits, standings or
-saved games. The worker verifies the archive's SHA-256 and size before mounting
-it at `/app` and importing `browser_bridge`.
+1983, 2024, 2025 and 2026 charts with attribution/disclosures, and bundled guide
+content. It must never include private charts, source inventories, audits,
+standings or saved games. The worker verifies the archive's SHA-256 and size
+before mounting it at `/app` and importing `browser_bridge`.
 
 The browser must support module Web Workers and WebAssembly. Startup downloads
 pinned **Pyodide 0.27.7**, Pydantic and PyYAML from
@@ -155,39 +157,31 @@ changes, local checks, CI and owner review; they do not replace them. Review
 prompts and diffs must exclude private data, credentials and ignored local
 audits.
 
-## Building Standalone Applications
+## Release Packaging
 
-Use [.github/workflows/release.yml](../.github/workflows/release.yml) as the current build recipe,
-not an assumed list of platform/signing tools. It builds the frontend, copies it to backend `web_static/`,
-installs PyInstaller and backend dependencies, then runs:
+Paydirt no longer builds desktop installers or standalone executables. Releases are
+distributed as the browser edition, a source tag, and a GitHub Release with generated
+notes only. The browser edition is the Pyodide build described above, staged by
+`scripts/build_browser_spike.py` and deployed by the
+[Browser spike workflow](../.github/workflows/browser-spike.yml) after all browser-game
+shards pass.
 
-```sh
-pyinstaller paydirt.spec --clean
-```
-
-Prepare the frontend assets and Python dependencies first, following the workflow.
-The spec includes the runtime-loaded routes and their local chart viewer helper.
-Keep these helper modules directly in the bundled backend import directory,
-and declare their core dependencies as hidden imports when the entry point does not import them.
-Do not add `--onefile` when using the spec file; the spec defines executable packaging.
-Platform packaging uses NSIS for the Windows installer, `create-dmg` and
-`packaging/macos/create_app.sh` on macOS, and `packaging/linux/create_appimage.sh` on Linux.
-Build on the target platform. The workflow does not currently implement the certificate-secret signing recipe
-previously shown in the README; do not assume a build is signed.
-
-The specs bundle generated 1983 and 2024 charts, the public 2026 sample, the chart attribution,
-Markdown guides, and documentation images. Source and release builds use the same
-numeric season directories: `1977`, `1983`, `2024`, and `2026`.
-The backend assembles the offline User Guide from the canonical player files in `docs/`.
-Relative links between those player guides become in-app anchors; contributor-only documents link to GitHub.
-No separately maintained copy of the player manual is needed.
+The browser bundle stages the canonical player files from `docs/` through the explicit
+public allowlist in `scripts/build_browser_spike.py`; the backend assembles the offline
+User Guide from those files at runtime. Relative links between player guides become
+in-app anchors; contributor-only documents link to GitHub. No separately maintained
+copy of the player manual is needed.
 
 ## Releases
 
-The workflow builds releases on `v*` tags and also supports manual dispatch.
+The [release workflow](../.github/workflows/release.yml) triggers on `v*` tags and also
+supports manual dispatch. It requires a successful exact-commit Tests run, revalidates
+the committed public charts, rechecks the immutable tag, and creates a GitHub Release
+with generated notes and no desktop installer assets.
 Tags are immutable: always choose a new, increasing version; never delete and recreate a failed release tag.
 Before creating or pushing a release, follow all [required validation](../AGENTS.md#local-checks-and-full-regression)
-and the project's versioning instructions. [Release notes](../RELEASE_NOTES.md) remain separate from the user manual.
+and the project's versioning instructions. See [release verification](release-testing.md)
+for post-publication checks. [Release notes](../RELEASE_NOTES.md) remain separate from the user manual.
 
 ## Project Background
 
@@ -296,7 +290,7 @@ from the job summary. Local macOS success does not prove hosted Linux setup.
 
 ## GitHub Actions runtimes
 
-Both workflows use reviewed Node 24-native action releases: checkout 7.0.1,
+The CI, release, and browser workflows use reviewed Node 24-native action releases: checkout 7.0.1,
 setup-python/setup-node 7.1.0, upload-artifact 7.0.2, download-artifact 8.0.2,
 and action-gh-release 3.0.3. Codecov 7.1.1 is a composite action whose nested
 github-script v8 uses Node 24; its coverage input is now `files`.
@@ -306,14 +300,13 @@ authenticated Git operations inside Docker actions require 2.329.0 or newer.
 The current workflows use GitHub-hosted runners, not Docker actions.
 
 Checkout retains its default credential handling (now stored under RUNNER_TEMP);
-neither workflow uses privileged fork-checkout triggers. Browser npm caching
-keeps its explicit frontend lockfile; standalone builds explicitly disable new
-automatic package-manager caching to retain their previous behavior. Artifact
-uploads retain the default zipped format and named download directories, keeping
-release asset paths unchanged. Manual dispatch with `release_tag` can build and publish an existing immutable
-version tag after the same exact-commit successful Tests gate as a tag push. Verify upstream tests and all four
-standalone platform builds before any release. These runtime upgrades do not
-remediate frontend dependency vulnerabilities.
+none of the workflows uses privileged fork-checkout triggers. Browser npm caching
+keeps its explicit frontend lockfile. Artifact uploads retain the default zipped
+format and named download directories for chart-quality and browser evidence.
+Manual dispatch with `release_tag` can publish an existing immutable version tag
+after the same exact-commit successful Tests gate as a tag push. Verify upstream
+tests and the public chart gate before any release. These runtime upgrades do
+not remediate frontend dependency vulnerabilities.
 
 ## Required hosted validation
 
@@ -333,7 +326,7 @@ artifacts. This does not remove existing standings or change persistence behavio
 ### Hosted Python test coverage
 
 The Tests workflow runs the complete core suite once with coverage on Python 3.10,
-the standalone release build interpreter. Python 3.11 and 3.12 run compatibility
+the primary core-suite interpreter. Python 3.11 and 3.12 run compatibility
 checks covering game setup, save/load, season rules, chart loading and the CLI;
 these smaller checks do not establish full-suite coverage on those interpreters.
 Backend, browser, public AI and chart-quality jobs remain required separately.
@@ -351,5 +344,5 @@ resolves to the exact tested/build commit. It then omits `target_commitish` from
 the release API request: GitHub can require workflow-write permission for an
 explicit older target whose workflows differ from the default branch, and the
 automatic GITHUB_TOKEN cannot obtain that permission. The verified existing tag
-still determines released source. Platform builds and chart checks remain pinned
-to its SHA; no token scope expansion or tag recreation is needed.
+still determines released source. Chart checks remain pinned to its SHA; no token
+scope expansion or tag recreation is needed.

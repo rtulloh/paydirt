@@ -1,11 +1,11 @@
 # Paydirt Documentation
 
-[Play in your browser](https://rtulloh.github.io/paydirt/) · [Project home](../README.md) · [Optional desktop downloads](https://github.com/rtulloh/paydirt/releases) · [Release notes](../RELEASE_NOTES.md)
+[Play in your browser](https://rtulloh.github.io/paydirt/) · [Project home](../README.md) · [Installation guide](installation.md) · [Release notes](../RELEASE_NOTES.md)
 
 ## Start Playing
 
-1. [Play Paydirt in your browser](https://rtulloh.github.io/paydirt/), with no desktop installation.
-2. Read the [browser controls](web-interface.md), or choose an [optional desktop installation](installation.md) or [terminal play](playing.md).
+1. [Play Paydirt in your browser](https://rtulloh.github.io/paydirt/), with no installation.
+2. Read the [browser controls](web-interface.md), or set up [Python/CLI installation](installation.md) and [terminal play](playing.md).
 3. Choose [CPU difficulty and coaching](ai-difficulty.md).
 4. Learn [clock management](clock-management.md) and [saving games and standings](saved-games-and-standings.md).
 5. Use the [priority chart reference](priority-chart.md) to understand combined results, with worked examples.
@@ -18,16 +18,16 @@
 - [Two-phase chart generation workflow](chart-generation-workflow.md): generate, train, validate, promote, and prepare a season for playtesting.
 - [Calibration process and reference profiles](chart-calibration.md): controls, paired experiments, sample sizes, and verified released starting values.
 
-Published builds include generated 1977, 1983 and 2024 charts plus the fictional 2026 sample. See the
+The browser edition and source checkout include generated 1977, 1983, 2024 and 2025 charts plus the fictional 2026 sample. See the
 [chart attribution](../CHART_ATTRIBUTION.md); keep original charts, source workbooks, raw data, and historical logs local.
 
 ## Development
 
-- [Development guide](development.md): architecture, testing, packaging, and release entry points.
+- [Development guide](development.md): architecture, testing, and release entry points.
 - [Code review](code-review.md): independent LLM review profiles, prompts, triage, and data boundaries.
 - [GitHub issue migration](github-issue-migration.md): preview and import all local tickets, including closed history; reuse with another repository.
 - [Web setup](../paydirt-web/README.md): frontend and backend development.
-- [Published application checks](release-testing.md): native runtime acceptance of actual release-page downloads.
+- [Release verification](release-testing.md): browser and source release gates, publication checks, and older-asset boundaries.
 - [Browser regression](../paydirt-web/frontend/e2e/README.md): two full real-engine games.
 - [AI audit harness](ai-auditing.md): reproducible game/season play-selection and play-balance testing.
 - [Historical season runner](historical-seasons.md): selected-year actual calendars/results, generated charts and distinct postseason modes.

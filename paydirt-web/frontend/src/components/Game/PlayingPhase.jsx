@@ -573,6 +573,18 @@ const PlayingPhase = () => {
     }
   };
 
+  const commitTryOutcome = async (gameState, isKickoff, sessionGameId) => {
+    if (!gameState || !sessionGameId || useGameStore.getState().gameId !== sessionGameId) return;
+    useGameStore.setState((state) => ({
+      homeScore: gameState.home_score ?? state.homeScore,
+      awayScore: gameState.away_score ?? state.awayScore,
+    }));
+    await new Promise(r => setTimeout(r, 2000));
+    if (useGameStore.getState().gameId !== sessionGameId) return;
+    updateGameState(gameState);
+    if (typeof isKickoff === 'boolean') setIsKickoff(isKickoff);
+  };
+
   const handlePatKick = async () => {
     if (!gameId || localExecuting || localShowEndZoneChoice) return;
     setLocalExecuting(true);
@@ -594,9 +606,7 @@ const PlayingPhase = () => {
           success: data.success,
           description: data.description,
         });
-        updateGameState(data.game_state);
-        setIsKickoff(data.is_kickoff);
-        await new Promise(r => setTimeout(r, 2000));
+        await commitTryOutcome(data.game_state, data.is_kickoff, gameId);
         setLocalPatResult(null);
         setLocalShowPatChoice(false);
         setLocalLastResult(null);
@@ -609,8 +619,8 @@ const PlayingPhase = () => {
     }
   };
 
-  const handlePatTwoPoint = async () => {
-    if (!gameId || localExecuting || localShowEndZoneChoice) return;
+  const handlePatTwoPoint = async (play) => {
+    if (!gameId || localExecuting || localShowEndZoneChoice || !/^[1-9]$/.test(play || '')) return;
     setLocalExecuting(true);
     setActionError(null);
     try {
@@ -619,7 +629,8 @@ const PlayingPhase = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           game_id: gameId,
-          play: '2PT',
+          offense_play: play,
+          defense_play: 'A',
         })
       });
       if (!res.ok) throw new Error(await res.text());
@@ -630,8 +641,7 @@ const PlayingPhase = () => {
           success: data.result.conversion_success,
           description: data.result.description,
         });
-        updateGameState(data.game_state);
-        await new Promise(r => setTimeout(r, 2000));
+        await commitTryOutcome(data.game_state, undefined, gameId);
         setLocalPatResult(null);
         setLocalLastResult(null);
         setLocalShowPatChoice(false);
@@ -658,6 +668,7 @@ const PlayingPhase = () => {
     // CPU scored — auto-attempt extra point, show result then kickoff
     if (!gid || localShowEndZoneChoice || localShowPenaltyChoice || sessionPersistence.getFailure()) return;
     let acknowledged = false;
+    setLocalExecuting(true);
     setActionError(null);
     try {
       const res = await gameFetch(`${API_BASE}/api/game/extra-point`, {
@@ -672,6 +683,7 @@ const PlayingPhase = () => {
       acknowledged = true;
       if (res.ok) {
         const data = await res.json();
+        if (useGameStore.getState().gameId !== gid) return;
         setLocalPatResult({
           type: 'extra_point',
           success: data.success,
@@ -711,9 +723,7 @@ const PlayingPhase = () => {
           scoreChange: data.success ? `SCORE! ${data.new_score_home}-${data.new_score_away}` : null,
         });
 
-        updateGameState(data.game_state);
-        setIsKickoff(data.is_kickoff);
-        await new Promise(r => setTimeout(r, 2000));
+        await commitTryOutcome(data.game_state, data.is_kickoff, gid);
         setLocalPatResult(null);
         setLocalLastResult(null);
       }
@@ -721,6 +731,8 @@ const PlayingPhase = () => {
       if (!acknowledged) cpuPatInFlightRef.current = false;
       console.error('Failed to auto-attempt CPU extra point:', err);
       setActionError(err.message || 'The automatic try failed. Please retry after resolving the error.');
+    } finally {
+      setLocalExecuting(false);
     }
   };
 
@@ -1571,6 +1583,7 @@ const PlayingPhase = () => {
               canGoForTwo={canGoForTwo}
               cpuShouldGoForTwo={cpuShouldGoForTwo}
               scoringTeamIsPlayer={scoringTeamIsPlayer}
+              disabled={localExecuting}
               onPatKick={handlePatKick}
               onPatTwoPoint={handlePatTwoPoint}
               onCpuPat={handleCpuPat}

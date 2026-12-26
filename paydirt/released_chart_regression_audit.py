@@ -48,7 +48,7 @@ def _runtime_path(name: str) -> bool:
     # Reviewed pytest-only subtree: not packaged or imported by player runtime.
     return (
         name.endswith(".py")
-        and (name.startswith(("paydirt/", "paydirt-web/backend/")) or name == "paydirt_runner.py")
+        and name.startswith(("paydirt/", "paydirt-web/backend/"))
         and not name.startswith("paydirt-web/backend/tests/")
         and name not in GENERATION_VALIDATION_ONLY
     )
@@ -128,8 +128,6 @@ def _gameplay_identity(root: Path, commit: str) -> dict[str, Any]:
         for path in directory.rglob("*.py")
         if _runtime_path(str(path.relative_to(root)))
     }
-    if (root / "paydirt_runner.py").exists():
-        current_runtime.add("paydirt_runner.py")
     # Ignore bytecode/test cache directories, never arbitrary new runtime modules.
     current_runtime = {name for name in current_runtime if "/__pycache__/" not in name}
     added = sorted(current_runtime - runtime)

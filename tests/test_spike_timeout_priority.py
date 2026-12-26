@@ -299,3 +299,4 @@ def test_defensive_timeout_still_works_for_core_special_play_bypass(
     assert game.state.offense_timeouts == 3
     assert game.state.time_remaining == pytest.approx(1 - .167)
     assert game.state.down == 2
+    assert game.state.yards_to_go == 12
