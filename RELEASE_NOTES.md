@@ -5,7 +5,7 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
-## Unreleased — Browser and source-only distribution
+## v1.14.0 — Browser and source-only distribution
 
 - Retired the macOS DMG, Windows NSIS installer, Windows portable executable, and
   Linux AppImage release assets. Paydirt releases now publish generated notes

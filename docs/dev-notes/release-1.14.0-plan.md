@@ -2,7 +2,7 @@
 
 Status: implemented for issue
 [#315](https://github.com/rtulloh/paydirt/issues/315), retiring desktop
-installers and native package builds; release publication remains pending.
+installers and native package builds; release prepared for v1.14.0.
 
 ## Scope
 
@@ -23,4 +23,5 @@ installers and native package builds; release publication remains pending.
   `paydirt-web/backend/tests/test_launcher.py`.
 - Run focused tests and documentation checks, then the applicable full
   regression, frontend build, Ruff, and browser checks before cutting a tag.
-- No version bump or `v1.14.0` tag is created by this ticket's implementation.
+- The #315 implementation commit did not create a version bump or tag; release
+  preparation bumps metadata to `1.14.0`.
