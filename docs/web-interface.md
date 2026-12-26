@@ -135,9 +135,11 @@ The dialog shows engine-provided previews of the retained play and available
 penalties, including their resulting down, distance and field position when
 the engine can project them without another roll.
 After your touchdown, choose **KICK XP (1 PT)** or, when enabled by the season,
-**GO FOR 2!**. The two-point button runs a Line Plunge against Standard defense
-from the two-yard line. Both choices use the engine’s untimed try result;
-a failed two-point attempt scores zero. The field stays on the try spot while the
+**GO FOR 2!**. Choosing **GO FOR 2!** opens a try-play selector with the legal
+run and pass calls (keys 1–9). Pick a play and select **TRY 2 POINTS**, or
+**BACK** to return to the try choice without consuming it. The engine runs the
+selected call against Standard defense from the two-yard line. Both choices use
+the engine’s untimed try result; a failed two-point attempt scores zero. The field stays on the try spot while the
 try result is displayed; the kickoff position, halftime possession swap,
 game-over state, or overtime handoff is applied once the result clears. When
 applicable, the halftime or overtime announcement appears before the next

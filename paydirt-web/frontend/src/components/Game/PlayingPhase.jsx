@@ -583,8 +583,8 @@ const PlayingPhase = () => {
     }
   };
 
-  const handlePatTwoPoint = async () => {
-    if (!gameId || localExecuting || localShowEndZoneChoice) return;
+  const handlePatTwoPoint = async (play) => {
+    if (!gameId || localExecuting || localShowEndZoneChoice || !/^[1-9]$/.test(play || '')) return;
     setLocalExecuting(true);
     setActionError(null);
     try {
@@ -593,7 +593,8 @@ const PlayingPhase = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           game_id: gameId,
-          play: '2PT',
+          offense_play: play,
+          defense_play: 'A',
         })
       });
       if (!res.ok) throw new Error(await res.text());
@@ -1487,6 +1488,7 @@ const PlayingPhase = () => {
               canGoForTwo={canGoForTwo}
               cpuShouldGoForTwo={cpuShouldGoForTwo}
               scoringTeamIsPlayer={scoringTeamIsPlayer}
+              disabled={localExecuting}
               onPatKick={handlePatKick}
               onPatTwoPoint={handlePatTwoPoint}
               onCpuPat={handleCpuPat}

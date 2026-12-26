@@ -161,6 +161,8 @@ describe('PAT field state during the try-result display', () => {
 
     render(<PlayingPhase />);
     fireEvent.click(screen.getByRole('button', { name: 'GO FOR 2!', exact: true }));
+    fireEvent.click(screen.getByTestId('two-point-play-6'));
+    fireEvent.click(screen.getByRole('button', { name: 'TRY 2 POINTS', exact: true }));
     await advance(0);
 
     expect(fieldState()).toBe(`2|98|${possession}`);

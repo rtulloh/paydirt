@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from paydirt.game_state import ScoringPlay
+from paydirt.play_resolver import CHART_PLAY_TYPES
 
 
 class TryFixtureRequest(BaseModel):
@@ -27,7 +28,8 @@ def install_try_fixture(app: FastAPI) -> None:
         state = engine.state
         if not game.get("pending_pat"):
             raise HTTPException(status_code=400, detail="Fixture requires a saved pending try")
-        state.possession_team.offense.line_plunge = dict.fromkeys(range(10, 40), request.cell)
+        for play_type in CHART_PLAY_TYPES:
+            setattr(state.possession_team.offense, play_type.value, dict.fromkeys(range(10, 40), request.cell))
         state.defense_team.defense.modifiers = {}
         state.possession_team.peripheral.fumble_recovered_range = (10, 10)
         state.defense_team.special_teams.interception_return = dict.fromkeys(range(10, 40), "0")
