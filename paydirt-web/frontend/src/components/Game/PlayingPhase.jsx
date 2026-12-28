@@ -975,7 +975,7 @@ const PlayingPhase = () => {
 
   const handleOffensePlay = (play) => {
     if (blocksNormalPlay()) return;
-    if (localShowEndZoneChoice || localShowPenaltyChoice) return;
+    if (localShowEndZoneChoice || localShowPenaltyChoice || showPuntOptions) return;
     // Check if it's a punt - show punt options panel
     if (play === 'P' && playerOffense) {
       setPendingPuntPlay(play);
@@ -1540,7 +1540,7 @@ const PlayingPhase = () => {
         <PlayModifiers
           selectedPlay={humanPlaySelected}
           disabled={!gameId || localExecuting || isKickoff || pendingPat || gameOver ||
-            halftimePending || showHalftime || localShowPatChoice || localShowPenaltyChoice || localShowEndZoneChoice}
+            halftimePending || showHalftime || showPuntOptions || localShowPatChoice || localShowPenaltyChoice || localShowEndZoneChoice}
         />
       }>
           {playerOffense ? (
@@ -1548,7 +1548,7 @@ const PlayingPhase = () => {
               selectedPlay={humanPlaySelected}
               onSelectPlay={handleOffensePlay}
               isHumanTurn={true}
-              disabled={normalPlayBlocked || localExecuting || localShowPenaltyChoice || localShowEndZoneChoice}
+              disabled={normalPlayBlocked || localExecuting || showPuntOptions || localShowPenaltyChoice || localShowEndZoneChoice}
             />
           ) : (
             <div>

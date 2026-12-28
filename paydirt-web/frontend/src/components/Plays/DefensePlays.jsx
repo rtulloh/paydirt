@@ -13,6 +13,11 @@ export function DefensePlays({ selectedPlay, onSelectPlay, disabled = false, isH
   const handleKeyPress = useCallback((event) => {
     // Ignore if disabled, not human's turn, or modifier keys are pressed (Ctrl/Cmd for copy/paste)
     if (disabled || !isHumanTurn || event.ctrlKey || event.metaKey || event.altKey) return
+    const editableAttribute = event.target?.getAttribute?.('contenteditable')
+    if ((event.target?.tagName === 'INPUT' && event.target.type !== 'checkbox')
+        || event.target?.tagName === 'TEXTAREA' || event.target?.tagName === 'SELECT'
+        || event.target?.isContentEditable
+        || (editableAttribute != null && editableAttribute.toLowerCase() !== 'false')) return
     
     const key = event.key.toUpperCase()
     const formation = DEFENSIVE_FORMATIONS.find(f => f.key === key)
