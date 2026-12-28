@@ -16,6 +16,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from paydirt.nflverse_play_by_play import is_onside_kickoff
 from paydirt.normalized_stats import normalized_league_errors, normalized_stat_errors
 
 
@@ -199,7 +200,9 @@ def build_normalized_stats(
         kickoffs = [
             row
             for row in pbp
-            if row.get("defteam") == abbreviation and row.get("play_type") == "kickoff"
+            if row.get("defteam") == abbreviation
+            and row.get("play_type") == "kickoff"
+            and not is_onside_kickoff(row)
         ]
         interception_returns = [
             row

@@ -583,6 +583,61 @@ def test_kickoff_oob_penalty_uses_the_illegal_kick_procedure() -> None:
     assert [(p.chart,p.result) for p in season.plays] == [('kickoff','OB')]
 
 
+def test_onside_kickoffs_do_not_supply_normal_kickoff_or_return_samples() -> None:
+    season = classify_nflverse_rows([
+        _row(
+            play_id=1,
+            play_type="kickoff",
+            posteam="BUF",
+            defteam="ARI",
+            desc=(
+                "Kicker kicks onside 8 yards from ARI 35 to ARI 43. "
+                "RECOVERED by ARI-84-Receiver at ARI 43."
+            ),
+            kick_distance=8,
+            return_yards=0,
+        ),
+        _row(
+            play_id=2,
+            play_type="kickoff",
+            posteam="BUF",
+            defteam="ARI",
+            desc=(
+                "Kicker kicks onside 8 yards from ARI 35 to ARI 43. "
+                "Returner to ARI 36 for 7 yards."
+            ),
+            kick_distance=8,
+            return_team="BUF",
+            return_yards=7,
+        ),
+        _row(
+            play_id=3,
+            play_type="kickoff",
+            posteam="BUF",
+            defteam="ARI",
+            desc="Kicker kicks onside 8 yards from ARI 35, out of bounds.",
+            kick_distance=8,
+            kickoff_out_of_bounds=1,
+        ),
+        _row(
+            play_id=4,
+            play_type="kickoff",
+            posteam="BUF",
+            defteam="ARI",
+            desc="Kicker kicks 65 yards from ARI 35, returned by Returner for 20 yards.",
+            kick_distance=65,
+            return_team="BUF",
+            return_yards=20,
+        ),
+    ])
+
+    assert [(play.chart, play.result) for play in season.plays] == [
+        ("kickoff", "65"),
+        ("kickoff_return", "20"),
+    ]
+    assert season.diagnostics["kickoff_onside"] == 3
+
+
 def test_qb_scramble_foul_is_not_a_supplemental_penalty_sample():
     row = {"season_type": "REG", "game_id": "2026-TEST", "play_id": "17",
            "posteam": "AAA", "defteam": "BBB", "play_type": "run", "qb_scramble": "1",

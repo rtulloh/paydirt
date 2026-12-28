@@ -28,19 +28,20 @@
     "inferred_primary_rushing_fumble_family": 14,
     "interception_return_fumbles": 5,
     "interceptions": 380,
-    "kickoff_out_of_bounds": 41,
+    "kickoff_onside": 52,
+    "kickoff_out_of_bounds": 38,
     "not_applicable_two_point_flags": 1444,
     "offsetting_penalties": 1,
     "ordered_primary_fumble_credits": 446,
     "sacks": 1287,
     "sacks_with_retained_penalty": 7,
-    "special_teams_penalties": 461,
+    "special_teams_penalties": 457,
     "structured_two_point_flags": 45008,
     "supplemental_penalties_as_primary": 118,
     "unattributed_rows": 2584,
     "unclassified_penalties": 18
   },
-  "empirical_outcomes": 44238,
+  "empirical_outcomes": 44141,
   "field_goal_attempts": 1088,
   "fumble_gain_model": {
     "basis_counts": {
@@ -58,45 +59,45 @@
     "fumble_review_evidence/2025_14_PHI_LAC.pdf": "a85488cf06341d8bfd07b694ce25b504557cfbf261b3cff41ab6c7664f099fc8",
     "fumble_review_evidence/2025_17_SEA_CAR.pdf": "b050c320eee8e69bbe6f51caaa547ab31e184443300479c2745a351d102f0ba1",
     "fumble_reviews/loss-reviews.json": "f3e5e16cb039b73bc7e087edde7d9235fb1fc6e78d25be6fa80666eceee645c7",
-    "normalized_stats/49ers.json": "90c3372304bb3047132df9e6375f7e158b8358f4ff0cf5f7a663e21ab7adfb9c",
-    "normalized_stats/Bears.json": "c0967c2c5e36ffbc0a6e41573eac3095b1e1f55351d74e491f08ed7d03573be3",
-    "normalized_stats/Bengals.json": "62ceccc011db3e525daf4dca04029ea454ac14ce232c0f00c86483d343a033e2",
-    "normalized_stats/Bills.json": "0ea40020f34462b9f88a43e0ad0708e2ab80115419f0fb26bb1df33a9dc2beb4",
+    "normalized_stats/49ers.json": "0483fe96f039b617f964f492667ac9b5b858626eadd080710fbe5b8692f5ecf2",
+    "normalized_stats/Bears.json": "d36d85d84883ae5065f9e4478efb45e41d189da14d9cdd4279ad58b70d9dcff1",
+    "normalized_stats/Bengals.json": "aebc96018e21c26cc2817dbfb543789c0e1bdbe9c28365cc82feafb2c8171b4b",
+    "normalized_stats/Bills.json": "074d2ba1b6c1e80cf2d87500bb7626a6e239e217ab0bb0837a0e6dcd31f1a846",
     "normalized_stats/Broncos.json": "05271ee652cd61fddd4c0930f8b400c1b0fcb01ca9e313d656b8f3a0ff176077",
-    "normalized_stats/Browns.json": "e6077d24b8e7478a5fb6b43bfe4b9cbb0991752007a1affd715ff8ef32c8a336",
-    "normalized_stats/Buccaneers.json": "71ea0726f38ad9ae3fe209aa459c6607b37853f7cf18e75a8c7cf637f0d70bb8",
-    "normalized_stats/Cardinals.json": "cde9a620c22630c5dbee7200bf29e1adb73261f32b50ea3f68e2a068e2876e79",
+    "normalized_stats/Browns.json": "7a61aa828ed4c29e892af1c6e11fe2e6d451f2a7e498345abefd72593e1cc7a2",
+    "normalized_stats/Buccaneers.json": "10c97e838c0a8d33c922711b63fbbdd3965fff9fa36eadd835fc79bb7ccaf7a0",
+    "normalized_stats/Cardinals.json": "f8e93f65f71c0ac806b3742203308ca92a0711ef444f03212b76c4d448efe027",
     "normalized_stats/Chargers.json": "5a1cc3d186adb02fa7591b73d6d8206b64dd5e672fbeac7a7f6a3613c706b246",
-    "normalized_stats/Chiefs.json": "9021f210c41fb66f57edf5447f8162b7518c10d1fc567716335719657b669eee",
-    "normalized_stats/Colts.json": "b0710aba73aa6749f0d9c0be4e0f0cfa14d8ac9951dc284116c64771e8ebc7e6",
-    "normalized_stats/Commanders.json": "334d92cb8ae9cb93319d7000a4bf713dfa5b3b62b7c0d9aad6cc48b1f2325384",
-    "normalized_stats/Cowboys.json": "7aa21ee8591814c0e553b5dbc483987eedd5822efbba061d2f4f602e7b161703",
-    "normalized_stats/Dolphins.json": "8a5f818c8499bffbc38041935dea7223d468e669b21c7704a5816c719b96e462",
-    "normalized_stats/Eagles.json": "a837f12927e3c3849a6abb685e5edaa469c81523996195b249600dc65187557e",
-    "normalized_stats/Falcons.json": "010befdbf676c2ab6f441d64330281abdc6f917f285f007c3902fc093e5b997e",
-    "normalized_stats/Giants.json": "0e52438ea7238de06f19934176e4ac96cf04b6bcb4ff983398cb19a32f9e88b8",
-    "normalized_stats/Jaguars.json": "bf240346e12894b2d8e4070e3ff066a548515a274cd9b96102b60851e9f266ad",
-    "normalized_stats/Jets.json": "1be1887554c520449387f444c478a1ad1721ccd23a412f5d508274f95e4dbbe1",
-    "normalized_stats/Lions.json": "a3c07ea477ae875dc8da2ce1ea88f70e10df53436312bbd3c34e50f96af10d2b",
+    "normalized_stats/Chiefs.json": "54161e176bc58b248a526612fe57dfdb880a2491e31d3847616b97acdd81eafb",
+    "normalized_stats/Colts.json": "b40e4cfe557d74a4e632f5c6983630e3175a48875016b29badf39439186166f7",
+    "normalized_stats/Commanders.json": "439fee2abef1c4fa4f69998c084acd80e915bd89d7631831fdf1aa55f9b45f5b",
+    "normalized_stats/Cowboys.json": "cc2a440ad937b495fe5ad86c5514fd2ee1cc155fe51c1884f82155a1fb1d22c4",
+    "normalized_stats/Dolphins.json": "0536048428dab1a18c3fea5eda61094e65e171ee399369d703dae6a447ad2e0e",
+    "normalized_stats/Eagles.json": "0cb5770c437e4dbe155bf7b053918c1ca874aa0e36ee36a39261435e042575ee",
+    "normalized_stats/Falcons.json": "b82ca58112f87d0e9a12dbde454e6491083c090a496798f482d647e1eae2ec8e",
+    "normalized_stats/Giants.json": "14f42a523a1a5105a2f396df843a173393a3f4426e2d82b99af1708080f8ff2a",
+    "normalized_stats/Jaguars.json": "7b2e507ea2e7c33e52ab4f32d0993768fe518ba1f683b889ced6dde1688773c9",
+    "normalized_stats/Jets.json": "b615bd13fb5f1678b7d5dc21df253342ccd294df7da5cbe0eb367e5ec0fd7688",
+    "normalized_stats/Lions.json": "7901731ad9a78fb8a23ac7047e16cd76ca93b6caf3e0f9b3569607b67587c5ea",
     "normalized_stats/Packers.json": "68a8630b35f78cb855b5d2c82c375f47cdc34324b8414305b8669d37b972b858",
-    "normalized_stats/Panthers.json": "317a83c8f1048019540c8ff50e062ea04a6c8800cb7b576c80e0b75911d22aaa",
-    "normalized_stats/Patriots.json": "a16d5293cc6ca20b46c93a3747fc4641aac360f73f9e7ce33b21e68deb82f78b",
-    "normalized_stats/Raiders.json": "79375d80e7f816d751f5272f36a609da34eb21685a73c536deee4201a8554d7c",
+    "normalized_stats/Panthers.json": "7b0404b4c0437048482b7bf5d7bd99027151819f5f1d4327cc7321147b491da2",
+    "normalized_stats/Patriots.json": "ed88b8d1337a2abb81fcadee33eac72e60bd55e8ac72b2d96cb99e2d4dee7882",
+    "normalized_stats/Raiders.json": "911f2a4ca437ee903dd2981b78a53da47e0ee79e0433beb9f77c25f86666ed61",
     "normalized_stats/Rams.json": "1f1a15a395df1c73a0185f65f76562bf0a9b0c10c93ac2b9ed0d8d65fb09eb96",
-    "normalized_stats/Ravens.json": "407165847cc827fd65c0ec5ba70535329b523049c23725be4741c75cb2d65b53",
-    "normalized_stats/Saints.json": "ccc33832596c473499d35e6fc5628ccef600c7a0e647f1091cd3d115f43f3cd2",
+    "normalized_stats/Ravens.json": "edbb19be7726d2fb38f421d09c5fa4fa3e12682245feb5444cb10d8dcd6fa536",
+    "normalized_stats/Saints.json": "274f4fd9abe43f5eeada1753a5fd1f9c44b641f493c4be3cb2a2b60550a59882",
     "normalized_stats/Seahawks.json": "4498ba2425f039449ff90c0a50eccefb473b293a26c9615c7b6b3c3a929d90ab",
-    "normalized_stats/Steelers.json": "5a085caa8d3270db8fa0cd54cbff463f8d20c96cdd0fe43c66391f9bf7c15187",
+    "normalized_stats/Steelers.json": "9adaca8bbc2bc36c57675123e3dffc732ae2155508d24fc2aeb5b213ad65455a",
     "normalized_stats/Texans.json": "cd7b1a92b0f40d8edb1919390bb47508a2fb495b17d9f97016a4e40d456a5264",
-    "normalized_stats/Titans.json": "d0beecf5e0c653eaf1f1cdc980cee094d46840a04adc11a794ced720b6d3c417",
-    "normalized_stats/Vikings.json": "82cc3aa78652c017940a7937448a8eec4f45c83269495eb3d20bd5cc57823f4f",
+    "normalized_stats/Titans.json": "96d9e3be8e4930690b88d1dfd6114dba7cff0c86e4fc2d9cd4fb2fea988862e4",
+    "normalized_stats/Vikings.json": "2630c9f925bac0318f9dfafc64c76f66abe2a6fb5a99b1b31d090d3f5788b533",
     "play_by_play/play_by_play_2025.csv.gz": "c5d8ea60b5b9163a6db133a0a7a868fb4a325cda03a22e9e1cf620a6868ac280",
     "profile/2025-profile-trial-03.json": "a66e140c1fa4744af5226daffe692b258db881ca9ef6f06fb05b03ed360d045c",
     "projection_code/chart_generator.py": "b7860a671560aae6e6977ffd9158feb841a157de062410aa048de81a641efc3d",
     "projection_code/fumble_source.py": "ef709641e539f9e6dfa2efde1987eb6015f6939ddb9206cf5258abd79a993c70",
     "projection_code/generate_nflverse_charts.py": "d21a3ed8ffc9057fd5403e0ea7df0990a85aae4908628e7c3fc0035feaa4de38",
     "projection_code/nflverse_fumble_ledger.py": "1a64c46b45c2296a25a8c21a9f533c6608697cca8cae8e2b62ca6b10344cc160",
-    "projection_code/nflverse_play_by_play.py": "2b8d1acc5d3920459af8f3f05445c725ad444b9eda421b5b6e425321f1506fed",
+    "projection_code/nflverse_play_by_play.py": "f6dcdd782d1ad4bda118aceb641d10d48c2fc6457e2e337f8f0418f1ab2f6bd9",
     "shared_exposures/measured-exposures.json": "ead5b597f64669b0259383685be6933c0ea3fdbb432d1c1d12a49a8c602cd3fd",
     "shared_measurement/measured-exposures-receipt.json": "59e0bde3d766d5fd49e24212ce65a42757395fe50920107888b6e3c018cd5d5b",
     "team_map/2025-nflverse-team-map.json": "d7046d53e0f92c48c0d6d630483af7d0b2c7518d1020cbc717e43b63b6a56364"
@@ -5599,7 +5600,7 @@
       "field_goal_block": 23,
       "field_goal_fumble": 0,
       "interception_return_fumble": 5,
-      "kickoff_out": 41,
+      "kickoff_out": 38,
       "offense_oob": 3260,
       "punt_fair_catch": 493,
       "punt_fumble": 1
@@ -6718,19 +6719,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 91,
+          "source_sample_size": 90,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.01098901098901099,
+              "requested_probability": 0.011111111111111112,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.01098901098901099,
+              "requested_probability": 0.011111111111111112,
               "requested_samples": 1
             }
           }
@@ -6738,37 +6739,37 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 58,
+          "source_sample_size": 55,
           "unrepresented_variants": [],
           "variants": {
             "28*": {
               "physical_mass": 5,
               "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.017241379310344827,
+              "requested_probability": 0.01818181818181818,
               "requested_samples": 1
             },
             "41*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.017241379310344827,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.01818181818181818,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 15,
-              "physical_probability": 0.06944444444444445,
-              "requested_probability": 0.06896551724137931,
+              "physical_mass": 17,
+              "physical_probability": 0.0787037037037037,
+              "requested_probability": 0.07272727272727272,
               "requested_samples": 4
             },
             "DEF 15": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.017241379310344827,
+              "requested_probability": 0.01818181818181818,
               "requested_samples": 1
             },
             "DEF 5": {
-              "physical_mass": 7,
-              "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.034482758620689655,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.03636363636363636,
               "requested_samples": 2
             }
           }
@@ -6918,13 +6919,13 @@
           }
         }
       },
-      "empirical_outcomes": 1361,
+      "empirical_outcomes": 1357,
       "fallback_columns": 1,
       "field_goal_attempts": 36,
       "fumbles": 11,
-      "generated_empirical_outcomes": 1358,
+      "generated_empirical_outcomes": 1354,
       "nflverse_team": "SF",
-      "opponent_adjusted_outcomes": 1361,
+      "opponent_adjusted_outcomes": 1357,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -11323,19 +11324,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 88,
+          "source_sample_size": 87,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011363636363636364,
+              "requested_probability": 0.011494252873563218,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 5,
               "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.022727272727272728,
+              "requested_probability": 0.022988505747126436,
               "requested_samples": 2
             }
           }
@@ -11343,94 +11344,94 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 72,
+          "source_sample_size": 70,
           "unrepresented_variants": [
             "F + 22",
             "OFF 15"
           ],
           "variants": {
             "26*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "30*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "36*": {
-              "physical_mass": 1,
-              "physical_probability": 0.004629629629629629,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "49*": {
               "physical_mass": 5,
               "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "52*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "56*": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.027777777777777776,
+              "requested_probability": 0.02857142857142857,
               "requested_samples": 2
             },
             "DEF 15": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "DEF 5": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.027777777777777776,
+              "requested_probability": 0.02857142857142857,
               "requested_samples": 2
             },
             "F + 22": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "F + 24": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 20,
-              "physical_probability": 0.09259259259259259,
-              "requested_probability": 0.09722222222222222,
+              "physical_mass": 19,
+              "physical_probability": 0.08796296296296297,
+              "requested_probability": 0.1,
               "requested_samples": 7
             },
             "OFF 15": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "OFF 5": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             }
           }
@@ -11649,13 +11650,13 @@
           }
         }
       },
-      "empirical_outcomes": 1458,
+      "empirical_outcomes": 1455,
       "fallback_columns": 1,
       "field_goal_attempts": 39,
       "fumbles": 14,
-      "generated_empirical_outcomes": 1449,
+      "generated_empirical_outcomes": 1446,
       "nflverse_team": "CHI",
-      "opponent_adjusted_outcomes": 1458,
+      "opponent_adjusted_outcomes": 1455,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -16222,13 +16223,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 85,
+          "source_sample_size": 83,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012048192771084338,
               "requested_samples": 1
             }
           }
@@ -16539,13 +16540,13 @@
           }
         }
       },
-      "empirical_outcomes": 1429,
+      "empirical_outcomes": 1427,
       "fallback_columns": 1,
       "field_goal_attempts": 28,
       "fumbles": 12,
-      "generated_empirical_outcomes": 1419,
+      "generated_empirical_outcomes": 1417,
       "nflverse_team": "CIN",
-      "opponent_adjusted_outcomes": 1429,
+      "opponent_adjusted_outcomes": 1427,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -20800,19 +20801,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 86,
+          "source_sample_size": 85,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.011627906976744186,
+              "requested_probability": 0.011764705882352941,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.011627906976744186,
+              "requested_probability": 0.011764705882352941,
               "requested_samples": 1
             }
           }
@@ -20820,88 +20821,87 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 69,
+          "source_sample_size": 68,
           "unrepresented_variants": [
-            "22*",
-            "24*"
+            "22*"
           ],
           "variants": {
             "19*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "22*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "23*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "24*": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 1,
+              "physical_probability": 0.004629629629629629,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "26*": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "29*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.028985507246376812,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.029411764705882353,
               "requested_samples": 2
             },
             "41*": {
-              "physical_mass": 8,
-              "physical_probability": 0.037037037037037035,
-              "requested_probability": 0.028985507246376812,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.029411764705882353,
               "requested_samples": 2
             },
             "44*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "45*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.028985507246376812,
+              "requested_probability": 0.029411764705882353,
               "requested_samples": 2
             },
             "DEF 15": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 25,
               "physical_probability": 0.11574074074074074,
-              "requested_probability": 0.11594202898550725,
+              "requested_probability": 0.11764705882352941,
               "requested_samples": 8
             },
             "OFF 15": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             }
           }
@@ -21154,13 +21154,13 @@
           }
         }
       },
-      "empirical_outcomes": 1400,
+      "empirical_outcomes": 1398,
       "fallback_columns": 1,
       "field_goal_attempts": 21,
       "fumbles": 17,
-      "generated_empirical_outcomes": 1397,
+      "generated_empirical_outcomes": 1395,
       "nflverse_team": "BUF",
-      "opponent_adjusted_outcomes": 1400,
+      "opponent_adjusted_outcomes": 1398,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -25959,46 +25959,45 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 62,
+          "source_sample_size": 61,
           "unrepresented_variants": [
-            "0*",
             "29*"
           ],
           "variants": {
             "0*": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.016129032258064516,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "28*": {
-              "physical_mass": 10,
-              "physical_probability": 0.046296296296296294,
-              "requested_probability": 0.016129032258064516,
+              "physical_mass": 9,
+              "physical_probability": 0.041666666666666664,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "29*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.016129032258064516,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 7,
               "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.03225806451612903,
+              "requested_probability": 0.03278688524590164,
               "requested_samples": 2
             },
             "DEF 5": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.016129032258064516,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 24,
               "physical_probability": 0.1111111111111111,
-              "requested_probability": 0.11290322580645161,
+              "requested_probability": 0.11475409836065574,
               "requested_samples": 7
             }
           }
@@ -26321,13 +26320,13 @@
           }
         }
       },
-      "empirical_outcomes": 1425,
+      "empirical_outcomes": 1424,
       "fallback_columns": 1,
       "field_goal_attempts": 32,
       "fumbles": 7,
-      "generated_empirical_outcomes": 1421,
+      "generated_empirical_outcomes": 1420,
       "nflverse_team": "DEN",
-      "opponent_adjusted_outcomes": 1425,
+      "opponent_adjusted_outcomes": 1424,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -30722,13 +30721,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 62,
+          "source_sample_size": 59,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.016129032258064516,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             }
           }
@@ -31127,13 +31126,13 @@
           }
         }
       },
-      "empirical_outcomes": 1424,
+      "empirical_outcomes": 1421,
       "fallback_columns": 1,
       "field_goal_attempts": 27,
       "fumbles": 9,
-      "generated_empirical_outcomes": 1418,
+      "generated_empirical_outcomes": 1415,
       "nflverse_team": "CLE",
-      "opponent_adjusted_outcomes": 1424,
+      "opponent_adjusted_outcomes": 1421,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -35456,13 +35455,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 78,
+          "source_sample_size": 76,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.01282051282051282,
+              "requested_probability": 0.013157894736842105,
               "requested_samples": 1
             }
           }
@@ -35793,13 +35792,13 @@
           }
         }
       },
-      "empirical_outcomes": 1425,
+      "empirical_outcomes": 1423,
       "fallback_columns": 1,
       "field_goal_attempts": 38,
       "fumbles": 15,
-      "generated_empirical_outcomes": 1420,
+      "generated_empirical_outcomes": 1418,
       "nflverse_team": "TB",
-      "opponent_adjusted_outcomes": 1425,
+      "opponent_adjusted_outcomes": 1423,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -40626,13 +40625,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 74,
+          "source_sample_size": 71,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013513513513513514,
+              "requested_probability": 0.014084507042253521,
               "requested_samples": 1
             }
           }
@@ -40640,7 +40639,7 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 82,
+          "source_sample_size": 81,
           "unrepresented_variants": [
             "15*",
             "DEF 10",
@@ -40652,91 +40651,91 @@
             "12*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "13*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "15*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "20*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "24*": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "25*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "26*": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "43*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.024390243902439025,
+              "requested_probability": 0.024691358024691357,
               "requested_samples": 2
             },
             "DEF 15": {
               "physical_mass": 12,
               "physical_probability": 0.05555555555555555,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "DEF 5": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "F + 27": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "F + 28": {
               "physical_mass": 5,
               "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 9,
               "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.036585365853658534,
+              "requested_probability": 0.037037037037037035,
               "requested_samples": 3
             },
             "OFF 15": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.012195121951219513,
+              "requested_probability": 0.012345679012345678,
               "requested_samples": 1
             }
           }
@@ -40942,13 +40941,13 @@
           }
         }
       },
-      "empirical_outcomes": 1450,
+      "empirical_outcomes": 1446,
       "fallback_columns": 1,
       "field_goal_attempts": 33,
       "fumbles": 10,
-      "generated_empirical_outcomes": 1444,
+      "generated_empirical_outcomes": 1440,
       "nflverse_team": "ARI",
-      "opponent_adjusted_outcomes": 1450,
+      "opponent_adjusted_outcomes": 1446,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -45778,31 +45777,31 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 67,
+          "source_sample_size": 66,
           "unrepresented_variants": [],
           "variants": {
             "18*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014925373134328358,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.015151515151515152,
               "requested_samples": 1
             },
             "30*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014925373134328358,
+              "requested_probability": 0.015151515151515152,
               "requested_samples": 1
             },
             "F + 27": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014925373134328358,
+              "requested_probability": 0.015151515151515152,
               "requested_samples": 1
             },
             "OFF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014925373134328358,
+              "requested_probability": 0.015151515151515152,
               "requested_samples": 1
             }
           }
@@ -46022,13 +46021,13 @@
           }
         }
       },
-      "empirical_outcomes": 1464,
+      "empirical_outcomes": 1463,
       "fallback_columns": 2,
       "field_goal_attempts": 41,
       "fumbles": 15,
-      "generated_empirical_outcomes": 1458,
+      "generated_empirical_outcomes": 1457,
       "nflverse_team": "LAC",
-      "opponent_adjusted_outcomes": 1464,
+      "opponent_adjusted_outcomes": 1463,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -50934,19 +50933,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 78,
+          "source_sample_size": 77,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.01282051282051282,
+              "requested_probability": 0.012987012987012988,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.01282051282051282,
+              "requested_probability": 0.012987012987012988,
               "requested_samples": 1
             }
           }
@@ -51223,13 +51222,13 @@
           }
         }
       },
-      "empirical_outcomes": 1405,
+      "empirical_outcomes": 1404,
       "fallback_columns": 1,
       "field_goal_attempts": 38,
       "fumbles": 15,
-      "generated_empirical_outcomes": 1402,
+      "generated_empirical_outcomes": 1401,
       "nflverse_team": "KC",
-      "opponent_adjusted_outcomes": 1405,
+      "opponent_adjusted_outcomes": 1404,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -55897,19 +55896,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 87,
+          "source_sample_size": 84,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011494252873563218,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.011904761904761904,
               "requested_samples": 1
             },
             "OB": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011494252873563218,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.011904761904761904,
               "requested_samples": 1
             }
           }
@@ -55917,81 +55916,79 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 68,
-          "unrepresented_variants": [
-            "OFF 5"
-          ],
+          "source_sample_size": 67,
+          "unrepresented_variants": [],
           "variants": {
             "20*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "30*": {
               "physical_mass": 7,
               "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.029411764705882353,
+              "requested_probability": 0.029850746268656716,
               "requested_samples": 2
             },
             "38*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "40*": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "44*": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "53*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "55*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "81*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "DEF 5": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "F + 17": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014705882352941176,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 16,
-              "physical_probability": 0.07407407407407407,
-              "requested_probability": 0.07352941176470588,
+              "physical_mass": 12,
+              "physical_probability": 0.05555555555555555,
+              "requested_probability": 0.07462686567164178,
               "requested_samples": 5
             },
             "OFF 5": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.014705882352941176,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             }
           }
@@ -56181,13 +56178,13 @@
           }
         }
       },
-      "empirical_outcomes": 1336,
+      "empirical_outcomes": 1332,
       "fallback_columns": 1,
       "field_goal_attempts": 36,
       "fumbles": 18,
-      "generated_empirical_outcomes": 1332,
+      "generated_empirical_outcomes": 1328,
       "nflverse_team": "IND",
-      "opponent_adjusted_outcomes": 1336,
+      "opponent_adjusted_outcomes": 1332,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -60711,19 +60708,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 71,
+          "source_sample_size": 67,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.028169014084507043,
+              "requested_probability": 0.029850746268656716,
               "requested_samples": 2
             },
             "OB": {
-              "physical_mass": 9,
-              "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.04225352112676056,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.04477611940298507,
               "requested_samples": 3
             }
           }
@@ -60731,7 +60728,7 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 73,
+          "source_sample_size": 72,
           "unrepresented_variants": [
             "28*",
             "F + 26"
@@ -60740,49 +60737,49 @@
             "25*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.0273972602739726,
+              "requested_probability": 0.027777777777777776,
               "requested_samples": 2
             },
             "28*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.0136986301369863,
+              "requested_probability": 0.013888888888888888,
               "requested_samples": 1
             },
             "50*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.0136986301369863,
+              "requested_probability": 0.013888888888888888,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.0136986301369863,
+              "requested_probability": 0.013888888888888888,
               "requested_samples": 1
             },
             "F + 26": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.0136986301369863,
+              "requested_probability": 0.013888888888888888,
               "requested_samples": 1
             },
             "F + 35": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.0136986301369863,
+              "requested_probability": 0.013888888888888888,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 15,
               "physical_probability": 0.06944444444444445,
-              "requested_probability": 0.0684931506849315,
+              "requested_probability": 0.06944444444444445,
               "requested_samples": 5
             },
             "OFF 15": {
               "physical_mass": 8,
               "physical_probability": 0.037037037037037035,
-              "requested_probability": 0.0410958904109589,
+              "requested_probability": 0.041666666666666664,
               "requested_samples": 3
             }
           }
@@ -60994,13 +60991,13 @@
           }
         }
       },
-      "empirical_outcomes": 1328,
+      "empirical_outcomes": 1323,
       "fallback_columns": 1,
       "field_goal_attempts": 30,
       "fumbles": 19,
-      "generated_empirical_outcomes": 1327,
+      "generated_empirical_outcomes": 1322,
       "nflverse_team": "WAS",
-      "opponent_adjusted_outcomes": 1328,
+      "opponent_adjusted_outcomes": 1323,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -65948,25 +65945,25 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 96,
+          "source_sample_size": 95,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.010416666666666666,
+              "requested_probability": 0.010526315789473684,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 7,
               "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.03125,
+              "requested_probability": 0.031578947368421054,
               "requested_samples": 3
             },
             "OFF 5": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.010416666666666666,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.010526315789473684,
               "requested_samples": 1
             }
           }
@@ -65974,103 +65971,100 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 85,
+          "source_sample_size": 82,
           "unrepresented_variants": [
             "18*",
             "20*",
             "26*",
-            "28*",
             "30*",
             "33*",
+            "36*",
             "38*",
-            "39*",
-            "40*",
-            "DEF 15",
-            "OFF 15"
+            "40*"
           ],
           "variants": {
             "18*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "20*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "25*": {
-              "physical_mass": 15,
-              "physical_probability": 0.06944444444444445,
-              "requested_probability": 0.03529411764705882,
+              "physical_mass": 12,
+              "physical_probability": 0.05555555555555555,
+              "requested_probability": 0.036585365853658534,
               "requested_samples": 3
             },
             "26*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "28*": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "physical_mass": 12,
+              "physical_probability": 0.05555555555555555,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "30*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "33*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "36*": {
-              "physical_mass": 18,
-              "physical_probability": 0.08333333333333333,
-              "requested_probability": 0.011764705882352941,
+              "physical_mass": 0,
+              "physical_probability": 0.0,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "38*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "39*": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "40*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "DEF 15": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 41,
-              "physical_probability": 0.18981481481481483,
-              "requested_probability": 0.16470588235294117,
+              "physical_mass": 33,
+              "physical_probability": 0.1527777777777778,
+              "requested_probability": 0.17073170731707318,
               "requested_samples": 14
             },
             "OFF 15": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.011764705882352941,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.012195121951219513,
               "requested_samples": 1
             }
           }
@@ -66188,13 +66182,13 @@
           }
         }
       },
-      "empirical_outcomes": 1455,
+      "empirical_outcomes": 1451,
       "fallback_columns": 1,
       "field_goal_attempts": 42,
       "fumbles": 19,
-      "generated_empirical_outcomes": 1452,
+      "generated_empirical_outcomes": 1448,
       "nflverse_team": "DAL",
-      "opponent_adjusted_outcomes": 1455,
+      "opponent_adjusted_outcomes": 1451,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -70593,19 +70587,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 70,
+          "source_sample_size": 68,
           "unrepresented_variants": [],
           "variants": {
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014285714285714285,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "OFF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014285714285714285,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             }
           }
@@ -70613,69 +70607,61 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 72,
-          "unrepresented_variants": [
-            "DEF 5"
-          ],
+          "source_sample_size": 67,
+          "unrepresented_variants": [],
           "variants": {
             "25*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "27*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.027777777777777776,
+              "physical_mass": 7,
+              "physical_probability": 0.032407407407407406,
+              "requested_probability": 0.029850746268656716,
               "requested_samples": 2
             },
             "31*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "33*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "38*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "54*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.027777777777777776,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.029850746268656716,
               "requested_samples": 2
             },
-            "DEF 5": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.013888888888888888,
-              "requested_samples": 1
-            },
             "F + 23": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 1,
+              "physical_probability": 0.004629629629629629,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 15,
-              "physical_probability": 0.06944444444444445,
-              "requested_probability": 0.05555555555555555,
+              "physical_mass": 14,
+              "physical_probability": 0.06481481481481481,
+              "requested_probability": 0.05970149253731343,
               "requested_samples": 4
             }
           }
@@ -70902,13 +70888,13 @@
           }
         }
       },
-      "empirical_outcomes": 1266,
+      "empirical_outcomes": 1259,
       "fallback_columns": 1,
       "field_goal_attempts": 29,
       "fumbles": 18,
-      "generated_empirical_outcomes": 1260,
+      "generated_empirical_outcomes": 1253,
       "nflverse_team": "MIA",
-      "opponent_adjusted_outcomes": 1266,
+      "opponent_adjusted_outcomes": 1259,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -75390,13 +75376,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 73,
+          "source_sample_size": 72,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.0136986301369863,
+              "requested_probability": 0.013888888888888888,
               "requested_samples": 1
             }
           }
@@ -75404,73 +75390,73 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 64,
+          "source_sample_size": 60,
           "unrepresented_variants": [],
           "variants": {
             "16*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "20*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015625,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "28*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015625,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "32*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "37*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015625,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.015625,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "F + 20": {
               "physical_mass": 1,
               "physical_probability": 0.004629629629629629,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "F + 30": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015625,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "OFF 15": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.016666666666666666,
               "requested_samples": 1
             },
             "OFF 5": {
               "physical_mass": 7,
               "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.03125,
+              "requested_probability": 0.03333333333333333,
               "requested_samples": 2
             }
           }
@@ -75712,13 +75698,13 @@
           }
         }
       },
-      "empirical_outcomes": 1347,
+      "empirical_outcomes": 1342,
       "fallback_columns": 1,
       "field_goal_attempts": 27,
       "fumbles": 10,
-      "generated_empirical_outcomes": 1340,
+      "generated_empirical_outcomes": 1335,
       "nflverse_team": "PHI",
-      "opponent_adjusted_outcomes": 1347,
+      "opponent_adjusted_outcomes": 1342,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -80338,19 +80324,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 75,
+          "source_sample_size": 74,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013333333333333334,
+              "requested_probability": 0.013513513513513514,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013333333333333334,
+              "requested_probability": 0.013513513513513514,
               "requested_samples": 1
             }
           }
@@ -80358,49 +80344,49 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 69,
+          "source_sample_size": 68,
           "unrepresented_variants": [],
           "variants": {
             "47*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "DEF 15": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "F + 11": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "F + 21": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 7,
               "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.043478260869565216,
+              "requested_probability": 0.04411764705882353,
               "requested_samples": 3
             },
             "OFF 15": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             }
           }
@@ -80626,13 +80612,13 @@
           }
         }
       },
-      "empirical_outcomes": 1381,
+      "empirical_outcomes": 1379,
       "fallback_columns": 1,
       "field_goal_attempts": 39,
       "fumbles": 15,
-      "generated_empirical_outcomes": 1375,
+      "generated_empirical_outcomes": 1373,
       "nflverse_team": "ATL",
-      "opponent_adjusted_outcomes": 1381,
+      "opponent_adjusted_outcomes": 1379,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -85083,19 +85069,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 75,
+          "source_sample_size": 73,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013333333333333334,
+              "requested_probability": 0.0136986301369863,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.02666666666666667,
+              "requested_probability": 0.0273972602739726,
               "requested_samples": 2
             }
           }
@@ -85385,13 +85371,13 @@
           }
         }
       },
-      "empirical_outcomes": 1460,
+      "empirical_outcomes": 1458,
       "fallback_columns": 1,
       "field_goal_attempts": 26,
       "fumbles": 13,
-      "generated_empirical_outcomes": 1455,
+      "generated_empirical_outcomes": 1453,
       "nflverse_team": "NYG",
-      "opponent_adjusted_outcomes": 1460,
+      "opponent_adjusted_outcomes": 1458,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -90199,19 +90185,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 90,
+          "source_sample_size": 89,
           "unrepresented_variants": [],
           "variants": {
             "OB": {
               "physical_mass": 5,
               "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.022222222222222223,
+              "requested_probability": 0.02247191011235955,
               "requested_samples": 2
             },
             "OFF 5": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011111111111111112,
+              "requested_probability": 0.011235955056179775,
               "requested_samples": 1
             }
           }
@@ -90219,61 +90205,61 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 61,
+          "source_sample_size": 59,
           "unrepresented_variants": [],
           "variants": {
             "0*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "24*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "30*": {
-              "physical_mass": 5,
-              "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "54*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.01639344262295082,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "DEF 15": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "F + 23": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.01694915254237288,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 7,
               "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.03278688524590164,
+              "requested_probability": 0.03389830508474576,
               "requested_samples": 2
             },
             "OFF 15": {
               "physical_mass": 8,
               "physical_probability": 0.037037037037037035,
-              "requested_probability": 0.03278688524590164,
+              "requested_probability": 0.03389830508474576,
               "requested_samples": 2
             }
           }
@@ -90509,13 +90495,13 @@
           }
         }
       },
-      "empirical_outcomes": 1458,
+      "empirical_outcomes": 1455,
       "fallback_columns": 2,
       "field_goal_attempts": 34,
       "fumbles": 11,
-      "generated_empirical_outcomes": 1451,
+      "generated_empirical_outcomes": 1448,
       "nflverse_team": "JAX",
-      "opponent_adjusted_outcomes": 1458,
+      "opponent_adjusted_outcomes": 1455,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -94930,19 +94916,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 70,
+          "source_sample_size": 66,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014285714285714285,
+              "requested_probability": 0.015151515151515152,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014285714285714285,
+              "requested_probability": 0.015151515151515152,
               "requested_samples": 1
             }
           }
@@ -95299,13 +95285,13 @@
           }
         }
       },
-      "empirical_outcomes": 1375,
+      "empirical_outcomes": 1371,
       "fallback_columns": 1,
       "field_goal_attempts": 29,
       "fumbles": 15,
-      "generated_empirical_outcomes": 1364,
+      "generated_empirical_outcomes": 1360,
       "nflverse_team": "NYJ",
-      "opponent_adjusted_outcomes": 1375,
+      "opponent_adjusted_outcomes": 1371,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -100314,63 +100300,57 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 90,
+          "source_sample_size": 89,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 2,
               "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011111111111111112,
+              "requested_probability": 0.011235955056179775,
               "requested_samples": 1
             },
             "OB": {
-              "physical_mass": 7,
-              "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.03333333333333333,
-              "requested_samples": 3
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.02247191011235955,
+              "requested_samples": 2
             }
           }
         },
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 72,
+          "source_sample_size": 67,
           "unrepresented_variants": [],
           "variants": {
             "25*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "42*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "44*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.013888888888888888,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 7,
-              "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.027777777777777776,
-              "requested_samples": 2
-            },
-            "DEF 15": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.013888888888888888,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 8,
-              "physical_probability": 0.037037037037037035,
-              "requested_probability": 0.041666666666666664,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.04477611940298507,
               "requested_samples": 3
             }
           }
@@ -100567,13 +100547,13 @@
           }
         }
       },
-      "empirical_outcomes": 1413,
+      "empirical_outcomes": 1407,
       "fallback_columns": 2,
       "field_goal_attempts": 34,
       "fumbles": 11,
-      "generated_empirical_outcomes": 1410,
+      "generated_empirical_outcomes": 1404,
       "nflverse_team": "DET",
-      "opponent_adjusted_outcomes": 1413,
+      "opponent_adjusted_outcomes": 1407,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -104898,88 +104878,82 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 64,
+          "source_sample_size": 61,
           "unrepresented_variants": [
-            "25*",
-            "DEF 15"
+            "23*",
+            "DEF 10"
           ],
           "variants": {
-            "0*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015625,
-              "requested_samples": 1
-            },
             "19*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.015625,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "23*": {
-              "physical_mass": 5,
-              "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.015625,
+              "physical_mass": 0,
+              "physical_probability": 0.0,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "24*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "25*": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.015625,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "26*": {
               "physical_mass": 9,
               "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.03125,
+              "requested_probability": 0.03278688524590164,
               "requested_samples": 2
             },
             "27*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015625,
+              "physical_mass": 1,
+              "physical_probability": 0.004629629629629629,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "28*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.015625,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "32*": {
               "physical_mass": 5,
               "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "33*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015625,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.015625,
+              "physical_mass": 0,
+              "physical_probability": 0.0,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "DEF 15": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.015625,
+              "physical_mass": 8,
+              "physical_probability": 0.037037037037037035,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 18,
-              "physical_probability": 0.08333333333333333,
-              "requested_probability": 0.078125,
+              "physical_mass": 17,
+              "physical_probability": 0.0787037037037037,
+              "requested_probability": 0.08196721311475409,
               "requested_samples": 5
             }
           }
@@ -105188,13 +105162,13 @@
           }
         }
       },
-      "empirical_outcomes": 1305,
+      "empirical_outcomes": 1302,
       "fallback_columns": 1,
       "field_goal_attempts": 34,
       "fumbles": 18,
-      "generated_empirical_outcomes": 1304,
+      "generated_empirical_outcomes": 1301,
       "nflverse_team": "GB",
-      "opponent_adjusted_outcomes": 1305,
+      "opponent_adjusted_outcomes": 1302,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -109589,13 +109563,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 66,
+          "source_sample_size": 64,
           "unrepresented_variants": [],
           "variants": {
             "DEF 15": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015151515151515152,
+              "requested_probability": 0.015625,
               "requested_samples": 1
             }
           }
@@ -109869,13 +109843,13 @@
           }
         }
       },
-      "empirical_outcomes": 1314,
+      "empirical_outcomes": 1312,
       "fallback_columns": 1,
       "field_goal_attempts": 29,
       "fumbles": 16,
-      "generated_empirical_outcomes": 1307,
+      "generated_empirical_outcomes": 1305,
       "nflverse_team": "CAR",
-      "opponent_adjusted_outcomes": 1314,
+      "opponent_adjusted_outcomes": 1312,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -114440,19 +114414,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 87,
+          "source_sample_size": 86,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011494252873563218,
-              "requested_samples": 1
-            },
-            "OB": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.011494252873563218,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.011627906976744186,
               "requested_samples": 1
             }
           }
@@ -114460,51 +114428,52 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 61,
+          "source_sample_size": 58,
           "unrepresented_variants": [
-            "DEF 15"
+            "21*",
+            "25*"
           ],
           "variants": {
             "21*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 0,
+              "physical_probability": 0.0,
+              "requested_probability": 0.017241379310344827,
               "requested_samples": 1
             },
             "24*": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.03278688524590164,
+              "physical_mass": 15,
+              "physical_probability": 0.06944444444444445,
+              "requested_probability": 0.034482758620689655,
               "requested_samples": 2
             },
             "25*": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 0,
+              "physical_probability": 0.0,
+              "requested_probability": 0.017241379310344827,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 5,
-              "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.017241379310344827,
               "requested_samples": 1
             },
             "DEF 15": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.01639344262295082,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.017241379310344827,
               "requested_samples": 1
             },
             "F + 24": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.01639344262295082,
+              "requested_probability": 0.017241379310344827,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 30,
-              "physical_probability": 0.1388888888888889,
-              "requested_probability": 0.13114754098360656,
+              "physical_mass": 31,
+              "physical_probability": 0.14351851851851852,
+              "requested_probability": 0.13793103448275862,
               "requested_samples": 8
             }
           }
@@ -114716,13 +114685,13 @@
           }
         }
       },
-      "empirical_outcomes": 1362,
+      "empirical_outcomes": 1358,
       "fallback_columns": 1,
       "field_goal_attempts": 32,
       "fumbles": 17,
-      "generated_empirical_outcomes": 1359,
+      "generated_empirical_outcomes": 1355,
       "nflverse_team": "NE",
-      "opponent_adjusted_outcomes": 1362,
+      "opponent_adjusted_outcomes": 1358,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -119456,13 +119425,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 55,
+          "source_sample_size": 52,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.01818181818181818,
+              "requested_probability": 0.019230769230769232,
               "requested_samples": 1
             }
           }
@@ -119470,43 +119439,37 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 69,
+          "source_sample_size": 68,
           "unrepresented_variants": [],
           "variants": {
-            "0*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
-              "requested_samples": 1
-            },
             "27*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "28*": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "38*": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "F + 20": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014705882352941176,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 13,
               "physical_probability": 0.06018518518518518,
-              "requested_probability": 0.057971014492753624,
+              "requested_probability": 0.058823529411764705,
               "requested_samples": 4
             }
           }
@@ -119757,13 +119720,13 @@
           }
         }
       },
-      "empirical_outcomes": 1297,
+      "empirical_outcomes": 1293,
       "fallback_columns": 1,
       "field_goal_attempts": 27,
       "fumbles": 9,
-      "generated_empirical_outcomes": 1293,
+      "generated_empirical_outcomes": 1289,
       "nflverse_team": "LV",
-      "opponent_adjusted_outcomes": 1297,
+      "opponent_adjusted_outcomes": 1293,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -124230,43 +124193,45 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 65,
-          "unrepresented_variants": [],
+          "source_sample_size": 62,
+          "unrepresented_variants": [
+            "28*"
+          ],
           "variants": {
             "28*": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.015384615384615385,
+              "physical_mass": 0,
+              "physical_probability": 0.0,
+              "requested_probability": 0.016129032258064516,
               "requested_samples": 1
             },
             "38*": {
-              "physical_mass": 1,
-              "physical_probability": 0.004629629629629629,
-              "requested_probability": 0.015384615384615385,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.016129032258064516,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 9,
               "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.046153846153846156,
+              "requested_probability": 0.04838709677419355,
               "requested_samples": 3
             },
             "DEF 15": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.015384615384615385,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.016129032258064516,
               "requested_samples": 1
             },
             "DEF 5": {
-              "physical_mass": 13,
-              "physical_probability": 0.06018518518518518,
-              "requested_probability": 0.046153846153846156,
+              "physical_mass": 12,
+              "physical_probability": 0.05555555555555555,
+              "requested_probability": 0.04838709677419355,
               "requested_samples": 3
             },
             "OFF 10": {
-              "physical_mass": 9,
-              "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.046153846153846156,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.04838709677419355,
               "requested_samples": 3
             }
           }
@@ -124469,13 +124434,13 @@
           }
         }
       },
-      "empirical_outcomes": 1403,
+      "empirical_outcomes": 1400,
       "fallback_columns": 2,
       "field_goal_attempts": 28,
       "fumbles": 11,
-      "generated_empirical_outcomes": 1399,
+      "generated_empirical_outcomes": 1396,
       "nflverse_team": "LA",
-      "opponent_adjusted_outcomes": 1403,
+      "opponent_adjusted_outcomes": 1400,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -128548,19 +128513,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 84,
+          "source_sample_size": 83,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.011904761904761904,
+              "requested_probability": 0.012048192771084338,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 10,
               "physical_probability": 0.046296296296296294,
-              "requested_probability": 0.047619047619047616,
+              "requested_probability": 0.04819277108433735,
               "requested_samples": 4
             }
           }
@@ -128831,13 +128796,13 @@
           }
         }
       },
-      "empirical_outcomes": 1306,
+      "empirical_outcomes": 1305,
       "fallback_columns": 1,
       "field_goal_attempts": 34,
       "fumbles": 20,
-      "generated_empirical_outcomes": 1304,
+      "generated_empirical_outcomes": 1303,
       "nflverse_team": "BAL",
-      "opponent_adjusted_outcomes": 1306,
+      "opponent_adjusted_outcomes": 1305,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -133448,19 +133413,13 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 69,
+          "source_sample_size": 67,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
-              "requested_samples": 1
-            },
-            "OB": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.014925373134328358,
               "requested_samples": 1
             }
           }
@@ -133777,13 +133736,13 @@
           }
         }
       },
-      "empirical_outcomes": 1418,
+      "empirical_outcomes": 1416,
       "fallback_columns": 1,
       "field_goal_attempts": 42,
       "fumbles": 16,
-      "generated_empirical_outcomes": 1416,
+      "generated_empirical_outcomes": 1414,
       "nflverse_team": "NO",
-      "opponent_adjusted_outcomes": 1418,
+      "opponent_adjusted_outcomes": 1416,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -138652,49 +138611,49 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 50,
+          "source_sample_size": 48,
           "unrepresented_variants": [],
           "variants": {
             "25*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.02,
+              "requested_probability": 0.020833333333333332,
               "requested_samples": 1
             },
             "29*": {
               "physical_mass": 11,
               "physical_probability": 0.05092592592592592,
-              "requested_probability": 0.04,
+              "requested_probability": 0.041666666666666664,
               "requested_samples": 2
             },
             "43*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.02,
+              "requested_probability": 0.020833333333333332,
               "requested_samples": 1
             },
             "60*": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.02,
+              "requested_probability": 0.020833333333333332,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 13,
-              "physical_probability": 0.06018518518518518,
-              "requested_probability": 0.06,
-              "requested_samples": 3
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.041666666666666664,
+              "requested_samples": 2
             },
             "F + 27": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.02,
+              "requested_probability": 0.020833333333333332,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 9,
-              "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.04,
+              "physical_mass": 12,
+              "physical_probability": 0.05555555555555555,
+              "requested_probability": 0.041666666666666664,
               "requested_samples": 2
             }
           }
@@ -138949,13 +138908,13 @@
           }
         }
       },
-      "empirical_outcomes": 1334,
+      "empirical_outcomes": 1332,
       "fallback_columns": 1,
       "field_goal_attempts": 48,
       "fumbles": 22,
-      "generated_empirical_outcomes": 1324,
+      "generated_empirical_outcomes": 1322,
       "nflverse_team": "SEA",
-      "opponent_adjusted_outcomes": 1334,
+      "opponent_adjusted_outcomes": 1332,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -143230,19 +143189,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 80,
+          "source_sample_size": 78,
           "unrepresented_variants": [],
           "variants": {
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.0125,
+              "requested_probability": 0.01282051282051282,
               "requested_samples": 1
             },
             "OFF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.0125,
+              "requested_probability": 0.01282051282051282,
               "requested_samples": 1
             }
           }
@@ -143250,45 +143209,43 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 69,
-          "unrepresented_variants": [
-            "F + 19"
-          ],
+          "source_sample_size": 65,
+          "unrepresented_variants": [],
           "variants": {
             "25*": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014492753623188406,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "DEF 10": {
-              "physical_mass": 2,
-              "physical_probability": 0.009259259259259259,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "F + 19": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "F + 23": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 11,
-              "physical_probability": 0.05092592592592592,
-              "requested_probability": 0.043478260869565216,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.046153846153846156,
               "requested_samples": 3
             },
             "OFF 15": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.014492753623188406,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             }
           }
@@ -143543,13 +143500,13 @@
           }
         }
       },
-      "empirical_outcomes": 1313,
+      "empirical_outcomes": 1307,
       "fallback_columns": 1,
       "field_goal_attempts": 32,
       "fumbles": 14,
-      "generated_empirical_outcomes": 1308,
+      "generated_empirical_outcomes": 1302,
       "nflverse_team": "PIT",
-      "opponent_adjusted_outcomes": 1313,
+      "opponent_adjusted_outcomes": 1307,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -153466,19 +153423,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 63,
+          "source_sample_size": 61,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015873015873015872,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.01639344262295082,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 14,
               "physical_probability": 0.06481481481481481,
-              "requested_probability": 0.06349206349206349,
+              "requested_probability": 0.06557377049180328,
               "requested_samples": 4
             }
           }
@@ -153486,113 +153443,111 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 66,
+          "source_sample_size": 65,
           "unrepresented_variants": [
-            "24*",
-            "41*",
-            "OFF 5"
+            "41*"
           ],
           "variants": {
             "19*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.015151515151515152,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "21*": {
-              "physical_mass": 12,
-              "physical_probability": 0.05555555555555555,
-              "requested_probability": 0.06060606060606061,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.06153846153846154,
               "requested_samples": 4
             },
             "24*": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "25*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 5,
+              "physical_probability": 0.023148148148148147,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "26*": {
-              "physical_mass": 5,
-              "physical_probability": 0.023148148148148147,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 3,
+              "physical_probability": 0.013888888888888888,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "27*": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.030303030303030304,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.03076923076923077,
               "requested_samples": 2
             },
             "28*": {
-              "physical_mass": 6,
-              "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "29*": {
-              "physical_mass": 7,
-              "physical_probability": 0.032407407407407406,
-              "requested_probability": 0.030303030303030304,
+              "physical_mass": 4,
+              "physical_probability": 0.018518518518518517,
+              "requested_probability": 0.03076923076923077,
               "requested_samples": 2
             },
             "30*": {
-              "physical_mass": 4,
-              "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "31*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.030303030303030304,
+              "requested_probability": 0.03076923076923077,
               "requested_samples": 2
             },
             "41*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.015151515151515152,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "71*": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.015151515151515152,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "DEF 15": {
-              "physical_mass": 3,
-              "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 6,
+              "physical_probability": 0.027777777777777776,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "F + 22": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.015151515151515152,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "OFF 10": {
-              "physical_mass": 32,
-              "physical_probability": 0.14814814814814814,
-              "requested_probability": 0.15151515151515152,
+              "physical_mass": 26,
+              "physical_probability": 0.12037037037037036,
+              "requested_probability": 0.15384615384615385,
               "requested_samples": 10
             },
             "OFF 15": {
-              "physical_mass": 8,
-              "physical_probability": 0.037037037037037035,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 9,
+              "physical_probability": 0.041666666666666664,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             },
             "OFF 5": {
-              "physical_mass": 0,
-              "physical_probability": 0.0,
-              "requested_probability": 0.015151515151515152,
+              "physical_mass": 2,
+              "physical_probability": 0.009259259259259259,
+              "requested_probability": 0.015384615384615385,
               "requested_samples": 1
             }
           }
@@ -153890,13 +153845,13 @@
           }
         }
       },
-      "empirical_outcomes": 1356,
+      "empirical_outcomes": 1353,
       "fallback_columns": 1,
       "field_goal_attempts": 36,
       "fumbles": 15,
-      "generated_empirical_outcomes": 1353,
+      "generated_empirical_outcomes": 1350,
       "nflverse_team": "TEN",
-      "opponent_adjusted_outcomes": 1356,
+      "opponent_adjusted_outcomes": 1353,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {
@@ -158348,19 +158303,19 @@
         "special_teams/kickoff": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 77,
+          "source_sample_size": 76,
           "unrepresented_variants": [],
           "variants": {
             "DEF 5": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.012987012987012988,
+              "requested_probability": 0.013157894736842105,
               "requested_samples": 1
             },
             "OB": {
               "physical_mass": 3,
               "physical_probability": 0.013888888888888888,
-              "requested_probability": 0.012987012987012988,
+              "requested_probability": 0.013157894736842105,
               "requested_samples": 1
             }
           }
@@ -158368,7 +158323,7 @@
         "special_teams/kickoff_return": {
           "physical_denominator": 216,
           "population": "modeled column inputs, not raw event counts",
-          "source_sample_size": 71,
+          "source_sample_size": 70,
           "unrepresented_variants": [
             "19*",
             "27*",
@@ -158380,67 +158335,67 @@
             "19*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "26*": {
               "physical_mass": 12,
               "physical_probability": 0.05555555555555555,
-              "requested_probability": 0.028169014084507043,
+              "requested_probability": 0.02857142857142857,
               "requested_samples": 2
             },
             "27*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "29*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "31*": {
-              "physical_mass": 9,
-              "physical_probability": 0.041666666666666664,
-              "requested_probability": 0.014084507042253521,
+              "physical_mass": 10,
+              "physical_probability": 0.046296296296296294,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "38*": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "DEF 10": {
               "physical_mass": 8,
               "physical_probability": 0.037037037037037035,
-              "requested_probability": 0.04225352112676056,
+              "requested_probability": 0.04285714285714286,
               "requested_samples": 3
             },
             "F + 23": {
               "physical_mass": 0,
               "physical_probability": 0.0,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "F + 27": {
               "physical_mass": 6,
               "physical_probability": 0.027777777777777776,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             },
             "OFF 10": {
               "physical_mass": 25,
               "physical_probability": 0.11574074074074074,
-              "requested_probability": 0.11267605633802817,
+              "requested_probability": 0.11428571428571428,
               "requested_samples": 8
             },
             "OFF 5": {
               "physical_mass": 4,
               "physical_probability": 0.018518518518518517,
-              "requested_probability": 0.014084507042253521,
+              "requested_probability": 0.014285714285714285,
               "requested_samples": 1
             }
           }
@@ -158661,13 +158616,13 @@
           }
         }
       },
-      "empirical_outcomes": 1323,
+      "empirical_outcomes": 1321,
       "fallback_columns": 1,
       "field_goal_attempts": 35,
       "fumbles": 19,
-      "generated_empirical_outcomes": 1318,
+      "generated_empirical_outcomes": 1316,
       "nflverse_team": "MIN",
-      "opponent_adjusted_outcomes": 1323,
+      "opponent_adjusted_outcomes": 1321,
       "opponent_sampling_diagnostics": {
         "draw": {
           "fumble": {

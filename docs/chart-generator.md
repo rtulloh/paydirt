@@ -199,6 +199,10 @@ a guaranteed chart `TD`. High numeric gains remain field-position aware and can 
 Aggregate-only generation is an explicit fallback for a season without complete play-by-play or
 for empirical columns below the minimum sample threshold.
 
+In the nflverse adapter, explicitly identified onside kicks are excluded from normal kickoff and
+kickoff-return chart samples. The normalized nflverse kickoff distance aggregate also omits them
+so onside distances do not skew the kickoff column.
+
 Chart creation uses two tools. The source generator produces a deterministic baseline from the
 source evidence. [`tune_charts.py`](../tune_charts.py) measures candidates through multi-seed engine replays and
 writes a calibration profile that the source generator applies on the next run. Use 64 complete
