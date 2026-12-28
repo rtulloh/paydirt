@@ -5,6 +5,13 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.1 — Coffin-corner punt input fix
+
+- Fixed coffin-corner punt yardage entry so typing a number can no longer
+  select and execute a fourth-down play. Punt options now lock play and
+  modifier shortcuts until closed, and offense/defense shortcuts ignore
+  editable form fields (#316).
+
 ## v1.14.0 — Browser and source-only distribution
 
 - Retired the macOS DMG, Windows NSIS installer, Windows portable executable, and
