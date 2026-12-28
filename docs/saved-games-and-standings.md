@@ -32,10 +32,12 @@ save failure must be resolved before that retry can run.
 Use **Export** in Saved games, or **Export season** in Seasons, for a portable JSON backup.
 Exporting a linked fixture exports its whole season; import that file from Seasons so its
 schedule, results and active games stay together. Imports
-are validated, and missing/changed chart editions or rules produce an error rather than silently
-substituting another team year. Season exports include active fixture checkpoints; importing creates
-a separate campaign and remaps its linked identities. No chart files or private source material
-are embedded. Keep the referenced compatible charts available at the destination.
+are validated. Missing chart editions, changed team metadata such as `team.yaml` or `roster.json`,
+or incompatible rules produce an error rather than silently substituting another team year.
+Corrected chart CSV data can resume against the current validated chart edition while preserving
+saved play state and history. Season exports include active fixture checkpoints; importing creates a
+separate campaign and remaps its linked identities. No chart files or private source material are
+embedded. Keep the referenced compatible charts available at the destination.
 
 Browser-owned saves survive ordinary browser restarts in the same origin/profile. Clearing site data,
 private browsing, a different browser/device, or an application origin change are separate boundaries.

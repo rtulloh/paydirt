@@ -2619,7 +2619,7 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
                 raise ValueError("Required chart edition is unavailable")
             team = load_team_info(directory, identity["team_id"])
             if not chart_identity_matches(identity, chart_identity(team, directory / team.id)):
-                raise ValueError("Chart or rules content differs from saved edition")
+                raise ValueError("Team metadata or rules content differs from saved edition")
             teams[side] = team
             charts[side] = load_team_chart(str(directory / team.id))
         engine = PaydirtGameEngine(charts["home"], charts["away"])
