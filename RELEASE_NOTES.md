@@ -5,6 +5,15 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.3 — Onside-kick chart correction
+
+- Excluded explicitly identified onside kicks from normal kickoff chart
+  sampling, preventing onside kicks from inflating ordinary kickoff distances
+  (#318).
+- Regenerated the 2025 and 2024 public chart corpora with the corrected
+  kickoff sampling and updated their generation manifests and validation
+  contracts (#318, #319).
+
 ## v1.14.2 — Play result display fix
 
 - Removed the transient duplicate play-result banner that briefly flashed
