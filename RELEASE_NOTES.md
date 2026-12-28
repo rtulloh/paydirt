@@ -5,6 +5,12 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.2 — Play result display fix
+
+- Removed the transient duplicate play-result banner that briefly flashed
+  after executing a play. Ordinary and special-play results remain in the
+  persistent play log (#317).
+
 ## v1.14.1 — Coffin-corner punt input fix
 
 - Fixed coffin-corner punt yardage entry so typing a number can no longer
