@@ -113,7 +113,7 @@ describe('Overtime announcement', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
 
     expect(screen.queryByTestId('overtime-announcement')).not.toBeInTheDocument();
-    // The synthetic pre-OT result banner clears after two seconds, revealing
+    // The synthetic pre-OT result state clears after two seconds, revealing
     // the armed kickoff.
     await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
     expect(screen.getByRole('button', { name: 'KICK OFF' })).toBeInTheDocument();

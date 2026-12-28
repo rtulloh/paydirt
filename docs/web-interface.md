@@ -95,8 +95,8 @@ TE Short/Long**), the engine result narrative, and the compact resolution trace
 (for example `(O:34→"BLACK" | D:2→"-3" | black)`). The trace keeps total rolls,
 raw chart results, priority results and breakaway, punt, kickoff, interception,
 fumble and return segments without repeating component-level dice breakdowns.
-Scoring, turnovers, commentary, rule explanations and the updated field position
-remain visible, and the live result banner uses the same narrative and trace.
+Scoring, turnovers, commentary, rule explanations, and the updated field position
+remain visible in the play log.
 Older saved entries without the structured labels fall back to a fixed play-key
 name map and retain their recorded description.
 
