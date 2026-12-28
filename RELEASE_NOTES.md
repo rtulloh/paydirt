@@ -5,6 +5,15 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.4 — Checkpoint restore across chart updates
+
+- Allowed saved checkpoints to restore after corrected public chart CSV
+  updates while continuing to reject missing editions, changed team metadata,
+  and incompatible rules (#320).
+- Rebuilt chart-derived CPU play-selection state from the current validated
+  chart when restoring a checkpoint, preserving learned opponent state and
+  coaching RNG streams (#320).
+
 ## v1.14.3 — Onside-kick chart correction
 
 - Excluded explicitly identified onside kicks from normal kickoff chart
