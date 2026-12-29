@@ -214,6 +214,68 @@ def test_native_http_campaign_bundle_validates_and_commits_linked_saves_atomical
             routes.games.pop(identity)
 
 
+def test_native_orphaned_checkpoint_exports_resumes_and_resaves_standalone(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from main import app
+
+    monkeypatch.setattr(routes, "native_library_path", tmp_path / "library.sqlite3", raising=False)
+    before = set(routes.games)
+    try:
+        with TestClient(address_app(app)) as client:
+            c = campaign()
+            fixture = c["fixtures"][0]
+            started_response = client.post("/api/campaign/start", json={
+                "campaign": c, "fixture_id": fixture["id"]})
+            assert started_response.status_code == 200, started_response.text
+            started = started_response.json()
+            identity = started["game_id"]
+            checkpoint = client.post(f"/api/game/checkpoint/{identity}").json()["checkpoint"]
+            linked = {**game("linked"), "checkpoint": checkpoint,
+                      "metadata": {"campaignId": c["id"], "fixtureId": fixture["id"], "gameId": identity}}
+            stored = client.post("/api/library/command", json={
+                "store": "campaigns", "action": "put", "campaign": started["campaign"],
+                "expectedRevision": 0, "gameRecord": linked, "expectedGameRevision": 0})
+            assert stored.status_code == 200, stored.text
+            linked_saved = client.post("/api/library/command", json={
+                "store": "games", "action": "get", "id": "linked"}).json()
+
+            reset = client.post("/api/campaign/reset", json={
+                "campaign": started["campaign"], "fixture_id": fixture["id"],
+                "expected_game_id": identity})
+            assert reset.status_code == 200, reset.text
+            reset_stored = client.post("/api/library/command", json={
+                "store": "campaigns", "action": "put", "campaign": reset.json(), "expectedRevision": 1})
+            assert reset_stored.status_code == 200, reset_stored.text
+            assert client.post("/api/library/command", json={
+                "store": "games", "action": "get", "id": "linked"}).json() == linked_saved
+
+            detached = client.post("/api/game/checkpoint-detach", json={
+                "checkpoint": linked_saved["checkpoint"]})
+            assert detached.status_code == 200, detached.text
+            standalone_checkpoint = detached.json()["checkpoint"]
+            standalone = {"id": "standalone", "name": "Orphan recovery",
+                          "checkpoint": standalone_checkpoint,
+                          "metadata": {key: value for key, value in linked_saved["metadata"].items()
+                                       if key not in {"campaignId", "fixtureId"}}}
+            saved = client.post("/api/library/command", json={
+                "store": "games", "action": "put", "record": standalone, "expectedRevision": 0})
+            assert saved.status_code == 200, saved.text
+
+            restored = client.post("/api/game/restore", json={"checkpoint": standalone_checkpoint})
+            assert restored.status_code == 200, restored.text
+            restarted_id = restored.json()["game_id"]
+            assert "campaign_id" not in routes.games[restarted_id]
+            assert "fixture_id" not in routes.games[restarted_id]
+            resaved_checkpoint = client.post(f"/api/game/checkpoint/{restarted_id}").json()["checkpoint"]
+            resaved = client.post("/api/library/command", json={
+                "store": "games", "action": "put",
+                "record": {**standalone, "checkpoint": resaved_checkpoint}, "expectedRevision": 1})
+            assert resaved.status_code == 200, resaved.text
+    finally:
+        for identity in set(routes.games) - before:
+            routes.games.pop(identity)
+
+
 def test_mismatched_sqlite_row_identity_is_corruption(tmp_path):
     path = tmp_path / "library.sqlite3"; repo = library(path)
     saved = repo.command({"store": "games", "action": "put", "record": game(), "expectedRevision": 0})

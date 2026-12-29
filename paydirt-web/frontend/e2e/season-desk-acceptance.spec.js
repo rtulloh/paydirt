@@ -369,3 +369,56 @@ test('team statistics directory uses three aligned columns and focused sortable 
   expect(boxes[1].left).toBe(boxes[0].left)
   expect(boxes[1].top).toBeGreaterThan(boxes[0].top)
 })
+
+test('season Schedule verifies linked saves and restarts an orphaned fixture', async ({ page }) => {
+  await openSeasons(page)
+  await createCustom(page, 'Orphan recovery')
+  await page.getByRole('button', { name: 'Play fixture', exact: true }).first().click()
+  const setup = page.getByRole('dialog', { name: 'Game setup' })
+  await setup.getByRole('button', { name: 'Start game', exact: true }).click()
+  await expect(page.getByTestId('coin-toss')).toBeVisible()
+  const removed = await page.evaluate(async () => {
+    const { gameLibrary } = await import('/src/runtime/gameLibrary.js')
+    const linked = (await gameLibrary.list()).filter(record => record.metadata?.campaignId)
+    for (const record of linked) await gameLibrary.remove(record.id, { expectedRevision: record.revision })
+    return linked.length
+  })
+  expect(removed).toBe(1)
+  await openSeasons(page)
+  await page.getByRole('tab', { name: 'Schedule', exact: true }).click()
+  await expect(page.getByText('Saved game missing', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resume in saved games', exact: true })).toHaveCount(0)
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Restart fixture', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Play fixture', exact: true })).toHaveCount(2)
+  const restored = await storedCampaign(page, 'Orphan recovery')
+  expect(restored.record.campaign.fixtures.every(fixture => fixture.status === 'scheduled' && fixture.game_id === null)).toBe(true)
+
+  // A mismatched checkpoint remains as an orphaned save that can be exported or deleted.
+  await page.getByRole('button', { name: 'Play fixture', exact: true }).first().click()
+  await page.getByRole('dialog', { name: 'Game setup' }).getByRole('button', { name: 'Start game', exact: true }).click()
+  await expect(page.getByTestId('coin-toss')).toBeVisible()
+  await page.evaluate(async () => {
+    const { gameLibrary } = await import('/src/runtime/gameLibrary.js')
+    const record = (await gameLibrary.list()).find(item => item.metadata?.campaignId)
+    await gameLibrary.put({ ...record, metadata: { ...record.metadata, gameId: 'stale-engine' } }, { expectedRevision: record.revision })
+  })
+  await openSeasons(page)
+  await page.getByRole('tab', { name: 'Schedule', exact: true }).click()
+  await expect(page.getByText('Saved game missing', { exact: true })).toBeVisible()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Restart fixture', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Play fixture', exact: true })).toHaveCount(2)
+  await page.getByRole('button', { name: 'Saved games', exact: true }).click()
+  const orphaned = page.locator('.season-card').filter({ hasText: 'Orphan recovery' })
+  await expect(orphaned).toContainText('Orphaned season save')
+  await expect(orphaned.getByRole('button', { name: /Resume/ })).toHaveCount(0)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    orphaned.getByRole('button', { name: 'Export', exact: true }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('paydirt-game.json')
+  page.once('dialog', dialog => dialog.accept())
+  await orphaned.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(orphaned).toHaveCount(0)
+})

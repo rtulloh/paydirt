@@ -4,16 +4,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SeasonDesk from './SeasonDesk';
 import * as api from '../../runtime/campaigns';
 import {libraryTransport} from '../../runtime/nativeLibrary';
+import { gameLibrary } from '../../runtime/gameLibrary';
 import { gameFetch } from '../../runtime/gameFetch';
 vi.mock('../../runtime/nativeLibrary',()=>({libraryTransport:{enabled:vi.fn(async()=>false)}}));
+vi.mock('../../runtime/gameLibrary',()=>({gameLibrary:{list:vi.fn()}}));
 vi.mock('../../runtime/campaigns', () => ({ listCampaigns:vi.fn(), viewCampaign:vi.fn(),
  duplicateCampaign:vi.fn(),editCampaignSchedule:vi.fn(),createCampaign:vi.fn(), getCampaignTemplates:vi.fn(), saveCampaign:vi.fn(),
  startCampaignGame:vi.fn(), importCampaignFile:vi.fn(), exportCampaignFile:vi.fn(),
- simulateFixture:vi.fn(), advancePostseason:vi.fn(), removeCampaign:vi.fn() }));
+ simulateFixture:vi.fn(), advancePostseason:vi.fn(), removeCampaign:vi.fn(), resetCampaignFixture:vi.fn() }));
 vi.mock('../../runtime/gameFetch', () => ({gameFetch: vi.fn(async()=>({ok:true,json:async()=>({seasons:['2026'],teams:[{id:'Ironclads',name:'Ironclads'},{id:'Thunderhawks',name:'Thunderhawks'}]})}))}));
 const campaign={id:'one',name:'My first season',rules_season:'2026',participants:[{id:'a',season:'2026',team_id:'Ironclads',name:'Ironclads'},{id:'b',season:'2026',team_id:'Thunderhawks',name:'Thunderhawks'}],fixtures:[{id:'f',week:1,phase:'REG',home_id:'a',away_id:'b',status:'scheduled'}]};
 afterEach(cleanup);
-beforeEach(()=>{vi.clearAllMocks();libraryTransport.enabled.mockResolvedValue(false);gameFetch.mockImplementation(async()=>({ok:true,json:async()=>({seasons:['2026'],teams:[{id:'Ironclads',name:'Ironclads'},{id:'Thunderhawks',name:'Thunderhawks'}]})}));api.listCampaigns.mockResolvedValue([{id:'one',campaign,revision:1}]);api.viewCampaign.mockImplementation(async c=>({...c,standings:[{id:'a',name:'Ironclads',season:'2026',wins:0,losses:0,ties:0,points_for:0,points_against:0}],statistics:[],leaders:{},ranking_policy:'Win percentage, point differential, points for, name'}));api.getCampaignTemplates.mockResolvedValue([]);});
+beforeEach(()=>{vi.clearAllMocks();libraryTransport.enabled.mockResolvedValue(false);gameLibrary.list.mockResolvedValue([]);gameFetch.mockImplementation(async()=>({ok:true,json:async()=>({seasons:['2026'],teams:[{id:'Ironclads',name:'Ironclads'},{id:'Thunderhawks',name:'Thunderhawks'}]})}));api.listCampaigns.mockResolvedValue([{id:'one',campaign,revision:1}]);api.viewCampaign.mockImplementation(async c=>({...c,standings:[{id:'a',name:'Ironclads',season:'2026',wins:0,losses:0,ties:0,points_for:0,points_against:0}],statistics:[],leaders:{},ranking_policy:'Win percentage, point differential, points for, name'}));api.getCampaignTemplates.mockResolvedValue([]);});
 it('shows persisted campaigns and no invented leaders',async()=>{render(<SeasonDesk onMenu={()=>{}} onPlay={()=>{}}/>);await screen.findByRole('heading',{name:'My first season'});fireEvent.click(screen.getByRole('tab',{name:'Leaders'}));expect(screen.getByText(/No completed games with statistics/i)).toBeInTheDocument();});
 it('launches a selected fixture using returned engine state',async()=>{const play=vi.fn();api.startCampaignGame.mockResolvedValue({game_id:'g',game_state:{},campaign});render(<SeasonDesk onMenu={()=>{}} onPlay={play}/>);await screen.findByRole('heading',{name:'My first season'});fireEvent.click(screen.getByRole('tab',{name:'Schedule'}));fireEvent.click(screen.getByRole('button',{name:'Play fixture'}));fireEvent.click(screen.getByRole('button',{name:'Start game'}));await waitFor(()=>expect(play).toHaveBeenCalledWith(expect.objectContaining({game_id:'g'})));});
 it('reports persistence failures instead of claiming an empty league',async()=>{api.listCampaigns.mockRejectedValue(new Error('Storage is blocked'));render(<SeasonDesk onMenu={()=>{}} onPlay={()=>{}}/>);expect(await screen.findByRole('alert')).toHaveTextContent('Storage is blocked');});
@@ -421,4 +423,93 @@ it('leaves unpaired legacy turnover balance unknown',async()=>{
  const header=screen.getByRole('columnheader',{name:'Turnover differential',exact:true});
  const table=header.closest('table');const cell=within(table).getAllByRole('cell')[within(table).getAllByRole('columnheader').indexOf(header)];
  expect(cell).toHaveTextContent('—');expect(cell).toHaveTextContent('0/1 games · Not recorded');
+});
+
+const startedCampaign = () => ({...campaign, locked_definition:'locked', fixtures:[{...campaign.fixtures[0], status:'in_progress', game_id:'engine-1'}]});
+const linkedSave = metadata => ({id:'saved-record', name:'My first season · Week 1', metadata:{campaignId:'one', fixtureId:'f', gameId:'engine-1', ...metadata}});
+
+it('offers resume only when the linked fixture checkpoint exists', async () => {
+ const onSaves = vi.fn();
+ api.listCampaigns.mockResolvedValue([{id:'one', campaign:startedCampaign(), revision:2}]);
+ gameLibrary.list.mockResolvedValue([linkedSave()]);
+ render(<SeasonDesk onSaves={onSaves} />);
+ await screen.findByRole('heading', {name:campaign.name});
+ fireEvent.click(screen.getByRole('tab', {name:'Schedule'}));
+ fireEvent.click(await screen.findByRole('button', {name:'Resume in saved games'}));
+ expect(onSaves).toHaveBeenCalledTimes(1);
+});
+
+it('shows a missing-save state and restart option when an in-progress fixture has no checkpoint', async () => {
+ api.listCampaigns.mockResolvedValue([{id:'one', campaign:startedCampaign(), revision:2}]);
+ render(<SeasonDesk />);
+ await screen.findByRole('heading', {name:campaign.name});
+ fireEvent.click(screen.getByRole('tab', {name:'Schedule'}));
+ expect(await screen.findByText('Saved game missing')).toBeVisible();
+ expect(screen.getByRole('button', {name:'Restart fixture'})).toBeVisible();
+ expect(screen.getByText(/no matching saved game/i)).toBeVisible();
+ expect(screen.queryByRole('button', {name:'Resume in saved games'})).not.toBeInTheDocument();
+});
+
+it.each([
+ ['season', {campaignId:'other'}],
+ ['fixture', {fixtureId:'other'}],
+ ['game', {gameId:'other'}],
+])('does not offer resume when the saved game %s identity differs', async (_, override) => {
+ api.listCampaigns.mockResolvedValue([{id:'one', campaign:startedCampaign(), revision:2}]);
+ gameLibrary.list.mockResolvedValue([linkedSave(override)]);
+ render(<SeasonDesk />);
+ await screen.findByRole('heading', {name:campaign.name});
+ fireEvent.click(screen.getByRole('tab', {name:'Schedule'}));
+ expect(await screen.findByText('Saved game missing')).toBeVisible();
+ expect(screen.queryByRole('button', {name:'Resume in saved games'})).not.toBeInTheDocument();
+});
+
+it('reports saved-game storage failures instead of claiming a missing checkpoint', async () => {
+ api.listCampaigns.mockResolvedValue([{id:'one', campaign:startedCampaign(), revision:2}]);
+ gameLibrary.list.mockRejectedValue(new Error('Storage blocked'));
+ render(<SeasonDesk />);
+ await screen.findByRole('heading', {name:campaign.name});
+ fireEvent.click(screen.getByRole('tab', {name:'Schedule'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Storage blocked');
+ expect(screen.queryByText('Saved game missing')).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', {name:'Resume in saved games'})).not.toBeInTheDocument();
+ gameLibrary.list.mockResolvedValue([linkedSave()]);
+ fireEvent.click(screen.getByRole('button', {name:'Retry saved games'}));
+ expect(await screen.findByRole('button', {name:'Resume in saved games'})).toBeVisible();
+ expect(screen.queryByText(/no matching saved game/i)).not.toBeInTheDocument();
+});
+
+it('does not treat an unread saved-game list as a missing checkpoint', async () => {
+ api.listCampaigns.mockResolvedValue([{id:'one', campaign:startedCampaign(), revision:2}]);
+ let resolve;
+ gameLibrary.list.mockReturnValue(new Promise(done => { resolve = done; }));
+ render(<SeasonDesk />);
+ await screen.findByRole('heading', {name:campaign.name});
+ fireEvent.click(screen.getByRole('tab', {name:'Schedule'}));
+ expect(screen.getByText('Checking saved games…')).toBeVisible();
+ expect(screen.queryByText('Saved game missing')).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', {name:'Resume in saved games'})).not.toBeInTheDocument();
+ await act(async () => { resolve([linkedSave()]); });
+ expect(await screen.findByRole('button', {name:'Resume in saved games'})).toBeVisible();
+});
+
+it('restarts an orphaned fixture only after confirmation and reloads the schedule', async () => {
+ const reset = {...campaign, locked_definition:'locked'};
+ api.listCampaigns.mockResolvedValueOnce([{id:'one', campaign:startedCampaign(), revision:2}])
+  .mockResolvedValue([{id:'one', campaign:reset, revision:3}]);
+ api.resetCampaignFixture.mockResolvedValue({id:'one', campaign:reset, revision:3});
+ const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+ render(<SeasonDesk />);
+ await screen.findByRole('heading', {name:campaign.name});
+ fireEvent.click(screen.getByRole('tab', {name:'Schedule'}));
+ const restart = await screen.findByRole('button', {name:'Restart fixture'});
+ fireEvent.click(restart);
+ expect(confirm.mock.calls[0][0]).toMatch(/unplayed|restart/i);
+ expect(api.resetCampaignFixture).not.toHaveBeenCalled();
+ confirm.mockReturnValue(true);
+ fireEvent.click(restart);
+ await waitFor(() => expect(api.resetCampaignFixture).toHaveBeenCalledWith(expect.objectContaining({id:'one'}), 'f'));
+ expect(await screen.findByRole('button', {name:'Play fixture'})).toBeVisible();
+ expect(screen.queryByRole('button', {name:'Restart fixture'})).not.toBeInTheDocument();
+ confirm.mockRestore();
 });

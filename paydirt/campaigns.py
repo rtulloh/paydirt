@@ -456,6 +456,26 @@ def resume_fixture(campaign: dict, fixture_id: str, old_game_id: str, new_game_i
     return validate_campaign(c)
 
 
+def reset_fixture(campaign: dict, fixture_id: str, expected_game_id: str) -> dict:
+    """Return an orphaned in-progress fixture to the unplayed schedule.
+
+    The matching saved game is absent, so clearing the engine identity makes
+    the fixture available for a fresh start without changing completed results.
+    """
+    c = validate_campaign(campaign)
+    if c["archived"]:
+        raise ValueError("Archived campaign cannot reset a fixture")
+    expected_game_id = _token(expected_game_id, "expected game ID")
+    f = _find(c, fixture_id)
+    if f["status"] != "in_progress":
+        raise ValueError("Only an in-progress fixture can be reset")
+    if f["game_id"] != expected_game_id:
+        raise ValueError("Stale reset: fixture game identity has changed")
+    f.update(status="scheduled", game_id=None, result=None, result_history=[])
+    c["revision"] += 1
+    return validate_campaign(c)
+
+
 def record_result(campaign: dict, fixture_id: str, result: dict, *, replace: bool = False) -> dict:
     """Accept a final once, or explicitly retain/revise a previously accepted final."""
     c = validate_campaign(campaign)

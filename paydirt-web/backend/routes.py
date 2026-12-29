@@ -2683,6 +2683,20 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
             "difficulty": difficulty, "pending_result": pending_result}
 
 
+@registry.post("/api/game/checkpoint-detach")
+async def detach_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
+    """Export a standalone checkpoint with season linkage removed."""
+    restored = await restore_game_checkpoint(request)
+    game_id = restored["game_id"]
+    try:
+        game = games[game_id]
+        game.pop("campaign_id", None)
+        game.pop("fixture_id", None)
+        return await checkpoint_game(game_id)
+    finally:
+        games.pop(game_id, None)
+
+
 @registry.post("/api/game/save-replay/{game_id}", response_model=SaveReplayResponse)
 async def save_replay(game_id: str):
     """Save current game state and play history for replay."""

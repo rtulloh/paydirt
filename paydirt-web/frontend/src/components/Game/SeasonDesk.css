@@ -161,6 +161,12 @@
                                                                                 margin:15px 0}
                                                                                 .season-error button{
                                                                                   margin-left:14px}
+                                                                                  .season-missing-save{
+                                                                                    display:inline-flex;
+                                                                                    gap:8px;
+                                                                                    align-items:center;
+                                                                                    flex-wrap:wrap;
+                                                                                    color:#f5bc68}
                                                                                   .season-leaders{
                                                                                     display:grid;
                                                                                     grid-template-columns:repeat(2,minmax(0,1fr));
