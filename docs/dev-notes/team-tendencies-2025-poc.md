@@ -417,6 +417,13 @@ notes checklist.
    touching released chart bytes and lets a season opt in independently. If the
    schema stabilizes, document it as a maintained data format and decide whether
    it should remain separate from `seasons/<year>/<team>/team.yaml`.
+7. **Decide whether Hard's Blitz prior needs a passing-down scale.**
+   Weight-sensitive selection now expresses each team's bounded Blitz weight,
+   but Hard's neutral baseline is much lower than Easy/Medium, so mid-bias
+   `blitz_heavy` teams such as Cleveland remain near 11% even though the real
+   profile blitzes 28.3% of dropbacks. Either add a bounded passing-down scaling
+   to the Hard prior or document Hard's identity as a relative bump; do not
+   hard-override to Blitz.
 
 ## Verification snapshot
 
