@@ -88,7 +88,7 @@ describe('FootballField', () => {
     expect(endZones.length).toBe(2)
   })
 
-  // ENDZONE DIRECTION TESTS - Endzones swap at halftime
+  // ENDZONE DIRECTION TESTS - Teams switch ends at every quarter boundary
   describe('Endzone direction with quarters', () => {
     it('shows HOME on left and AWAY on right in Q1', () => {
       const { container } = render(
@@ -103,23 +103,10 @@ describe('FootballField', () => {
       expect(endZones[1].textContent).toBe('DEN')
     })
 
-    it('shows HOME on left and AWAY on right in Q2', () => {
+    it('swaps to AWAY on left and HOME on right in Q2', () => {
       const { container } = render(
         <FootballField 
           quarter={2}
-          homeTeamName="SF" 
-          awayTeamName="DEN"
-        />
-      )
-      const endZones = container.querySelectorAll('[style*="width: 8.4%"]')
-      expect(endZones[0].textContent).toBe('SF')
-      expect(endZones[1].textContent).toBe('DEN')
-    })
-
-    it('swaps to AWAY on left and HOME on right in Q3 (halftime)', () => {
-      const { container } = render(
-        <FootballField 
-          quarter={3}
           homeTeamName="SF" 
           awayTeamName="DEN"
         />
@@ -129,7 +116,20 @@ describe('FootballField', () => {
       expect(endZones[1].textContent).toBe('SF')
     })
 
-    it('keeps AWAY on left and HOME on right in Q4', () => {
+    it('swaps back to HOME on left and AWAY on right in Q3', () => {
+      const { container } = render(
+        <FootballField 
+          quarter={3}
+          homeTeamName="SF" 
+          awayTeamName="DEN"
+        />
+      )
+      const endZones = container.querySelectorAll('[style*="width: 8.4%"]')
+      expect(endZones[0].textContent).toBe('SF')
+      expect(endZones[1].textContent).toBe('DEN')
+    })
+
+    it('swaps to AWAY on left and HOME on right in Q4', () => {
       const { container } = render(
         <FootballField 
           quarter={4}
@@ -140,6 +140,23 @@ describe('FootballField', () => {
       const endZones = container.querySelectorAll('[style*="width: 8.4%"]')
       expect(endZones[0].textContent).toBe('DEN')
       expect(endZones[1].textContent).toBe('SF')
+    })
+
+    it.each([
+      [5, 'SF', 'DEN'],
+      [6, 'DEN', 'SF'],
+      [7, 'SF', 'DEN'],
+    ])('continues alternating in overtime period quarter %i', (quarter, left, right) => {
+      const { container } = render(
+        <FootballField
+          quarter={quarter}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const endZones = container.querySelectorAll('[style*="width: 8.4%"]')
+      expect(endZones[0].textContent).toBe(left)
+      expect(endZones[1].textContent).toBe(right)
     })
   })
 
@@ -175,10 +192,10 @@ describe('FootballField', () => {
       expect(ball.style.left).toMatch(/^71\.4/)
     })
 
-    it('HOME at own 25 in Q3: ball near HOME endzone (right)', () => {
+    it('HOME at own 25 in Q2: ball near HOME endzone (right)', () => {
       render(
         <FootballField 
-          quarter={3}
+          quarter={2}
           possession="home"
           ballPosition={25}
           homeTeamName="SF" 
@@ -186,14 +203,14 @@ describe('FootballField', () => {
         />
       )
       const ball = screen.getByTestId('ball-marker')
-      // HOME goal on RIGHT in Q3, 25 yards from HOME goal = 75 yards from LEFT = 71.4%
+      // HOME goal on RIGHT in Q2, 25 yards from HOME goal = 75 yards from LEFT = 71.4%
       expect(ball.style.left).toMatch(/^71\.4/)
     })
 
-    it('AWAY at own 25 in Q3: ball near AWAY endzone (left)', () => {
+    it('AWAY at own 25 in Q2: ball near AWAY endzone (left)', () => {
       render(
         <FootballField 
-          quarter={3}
+          quarter={2}
           possession="away"
           ballPosition={25}
           homeTeamName="SF" 
@@ -201,8 +218,107 @@ describe('FootballField', () => {
         />
       )
       const ball = screen.getByTestId('ball-marker')
-      // AWAY goal on LEFT in Q3, 25 yards from AWAY goal = 29.4%
+      // AWAY goal on LEFT in Q2, 25 yards from AWAY goal = 29.4%
       expect(ball.style.left).toMatch(/^29\.4/)
+    })
+
+    it('HOME at own 25 in Q3: ball near HOME endzone (left)', () => {
+      render(
+        <FootballField
+          quarter={3}
+          possession="home"
+          ballPosition={25}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // HOME goal on LEFT in Q3, 25 yards from HOME goal = 29.4%
+      expect(ball.style.left).toMatch(/^29\.4/)
+    })
+
+    it('AWAY at own 25 in Q3: ball near AWAY endzone (right)', () => {
+      render(
+        <FootballField
+          quarter={3}
+          possession="away"
+          ballPosition={25}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // AWAY goal on RIGHT in Q3, 25 yards from AWAY goal = 75 yards from LEFT = 71.4%
+      expect(ball.style.left).toMatch(/^71\.4/)
+    })
+
+    it('HOME at own 25 in Q4: ball near HOME endzone (right)', () => {
+      render(
+        <FootballField
+          quarter={4}
+          possession="home"
+          ballPosition={25}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // HOME goal on RIGHT in Q4, 25 yards from HOME goal = 75 yards from LEFT = 71.4%
+      expect(ball.style.left).toMatch(/^71\.4/)
+    })
+
+    it('AWAY at own 25 in Q4: ball near AWAY endzone (left)', () => {
+      render(
+        <FootballField
+          quarter={4}
+          possession="away"
+          ballPosition={25}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // AWAY goal on LEFT in Q4, 25 yards from AWAY goal = 29.4%
+      expect(ball.style.left).toMatch(/^29\.4/)
+    })
+
+    it('HOME at own 1 in Q2: ball near HOME endzone (right)', () => {
+      render(
+        <FootballField
+          quarter={2}
+          possession="home"
+          ballPosition={1}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // HOME goal on RIGHT in Q2, 1 yard from HOME goal = 99 yards from LEFT = 91.56%
+      expect(ball.style.left).toMatch(/^91\.56/)
+    })
+
+    it.each([
+      [1, 'home', '37.8%'],
+      [2, 'home', '63%'],
+      [1, 'away', '63%'],
+      [2, 'away', '37.8%'],
+      [3, 'home', '37.8%'],
+      [4, 'home', '63%'],
+      [3, 'away', '63%'],
+      [4, 'away', '37.8%'],
+    ])('places the first-down marker relative to the offense goal (Q%i, %s)', (quarter, possession, left) => {
+      const { container } = render(
+        <FootballField
+          quarter={quarter}
+          possession={possession}
+          ballPosition={25}
+          yardsToGo={10}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const marker = container.querySelector('.bg-yellow-400')
+      expect(marker.parentElement.style.left).toBe(left)
     })
 
     it('AWAY at SF 1 yard line (ballPosition=99) in Q1: ball near HOME endzone', () => {
@@ -254,10 +370,10 @@ describe('FootballField', () => {
       expect(ball.style.transform).toBe('scaleX(-1)')
     })
 
-    it('HOME attacking LEFT in Q3: ball flipped horizontally', () => {
+    it('HOME attacking LEFT in Q2: ball flipped horizontally', () => {
       render(
         <FootballField 
-          quarter={3}
+          quarter={2}
           possession="home"
           ballPosition={50}
           homeTeamName="SF" 
@@ -265,14 +381,14 @@ describe('FootballField', () => {
         />
       )
       const ball = screen.getByTestId('ball-marker')
-      // HOME attacks LEFT in Q3 - ball flipped
+      // HOME attacks LEFT in Q2 - ball flipped
       expect(ball.style.transform).toBe('scaleX(-1)')
     })
 
-    it('AWAY attacking RIGHT in Q3: ball tip on right side', () => {
+    it('AWAY attacking RIGHT in Q2: ball tip on right side', () => {
       render(
         <FootballField 
-          quarter={3}
+          quarter={2}
           possession="away"
           ballPosition={50}
           homeTeamName="SF" 
@@ -280,8 +396,38 @@ describe('FootballField', () => {
         />
       )
       const ball = screen.getByTestId('ball-marker')
-      // AWAY attacks RIGHT in Q3 - tip on right at yard line
+      // AWAY attacks RIGHT in Q2 - tip on right at yard line
       expect(ball.style.transform).toBe('translateX(calc(-100% + 2px))')
+    })
+
+    it('HOME attacking RIGHT in Q3: ball tip on right side', () => {
+      render(
+        <FootballField
+          quarter={3}
+          possession="home"
+          ballPosition={50}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // HOME attacks RIGHT in Q3 - tip on right at yard line
+      expect(ball.style.transform).toBe('translateX(calc(-100% + 2px))')
+    })
+
+    it('AWAY attacking LEFT in Q3: ball flipped horizontally', () => {
+      render(
+        <FootballField
+          quarter={3}
+          possession="away"
+          ballPosition={50}
+          homeTeamName="SF"
+          awayTeamName="DEN"
+        />
+      )
+      const ball = screen.getByTestId('ball-marker')
+      // AWAY attacks LEFT in Q3 - ball flipped
+      expect(ball.style.transform).toBe('scaleX(-1)')
     })
 
     it('HOME at own 1 in Q1 attacking RIGHT: ball at 9.24% with right tip', () => {

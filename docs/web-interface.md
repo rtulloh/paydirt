@@ -76,6 +76,8 @@ Call the coin toss and follow the receive/kick prompts. The engine handles openi
 ## Game Screen
 
 The scoreboard and field show the current period, score, possession, field position, down, distance, and clock.
+Teams switch ends of the field at the end of every quarter. The ball and
+first-down markers remain measured from the offense's own goal after each swap.
 Each team's remaining timeouts appear as **TO: n** beneath its score, including
 zero. **Call timeout** requests a timeout for your team; the opponent's count
 is also visible whether you play home or away.
