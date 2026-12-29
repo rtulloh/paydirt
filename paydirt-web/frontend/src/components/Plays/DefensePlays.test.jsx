@@ -53,6 +53,40 @@ describe('DefensePlays', () => {
     expect(mockSelect).toHaveBeenCalledWith('E')
   })
 
+  it('ignores formation shortcuts while typing in form controls', () => {
+    const mockSelect = vi.fn()
+    render(
+      <>
+        <input aria-label="Yardage" type="number" />
+        <textarea aria-label="Notes" />
+        <select aria-label="Direction"><option>Left</option></select>
+        <div aria-label="Editable notes" contentEditable suppressContentEditableWarning>text</div>
+        <DefensePlays onSelectPlay={mockSelect} />
+      </>,
+    )
+
+    fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Yardage' }), { key: 'A' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Notes' }), { key: 'B' })
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Direction' }), { key: 'C' })
+    fireEvent.keyDown(screen.getByLabelText('Editable notes'), { key: 'D' })
+
+    expect(mockSelect).not.toHaveBeenCalled()
+  })
+
+  it('keeps formation shortcuts active when a checkbox has focus', () => {
+    const mockSelect = vi.fn()
+    render(
+      <>
+        <input aria-label="Timeout" type="checkbox" />
+        <DefensePlays onSelectPlay={mockSelect} />
+      </>,
+    )
+
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Timeout' }), { key: 'C' })
+
+    expect(mockSelect).toHaveBeenCalledWith('C')
+  })
+
   it('displays formation names', () => {
     render(<DefensePlays onSelectPlay={vi.fn()} />)
     expect(screen.getByText('Standard')).toBeDefined()

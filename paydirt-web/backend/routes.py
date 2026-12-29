@@ -3051,7 +3051,7 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
                 raise ValueError("Required chart edition is unavailable")
             team = load_team_info(directory, identity["team_id"])
             if not chart_identity_matches(identity, chart_identity(team, directory / team.id)):
-                raise ValueError("Chart or rules content differs from saved edition")
+                raise ValueError("Team metadata or rules content differs from saved edition")
             teams[side] = team
             charts[side] = load_team_chart(str(directory / team.id))
         engine = PaydirtGameEngine(charts["home"], charts["away"])
@@ -3113,6 +3113,20 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
     games[game_id] = game
     return {"game_id": game_id, "game_state": state, "play_history": game.get("play_history", []),
             "difficulty": difficulty, "pending_result": pending_result}
+
+
+@registry.post("/api/game/checkpoint-detach")
+async def detach_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
+    """Export a standalone checkpoint with season linkage removed."""
+    restored = await restore_game_checkpoint(request)
+    game_id = restored["game_id"]
+    try:
+        game = games[game_id]
+        game.pop("campaign_id", None)
+        game.pop("fixture_id", None)
+        return await checkpoint_game(game_id)
+    finally:
+        games.pop(game_id, None)
 
 
 @registry.post("/api/game/save-replay/{game_id}", response_model=SaveReplayResponse)

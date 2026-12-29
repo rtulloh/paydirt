@@ -1,4 +1,5 @@
 """A punt-foul reroll keeps the fumbled-snap option without applying it early."""
+import random
 from copy import deepcopy
 from unittest.mock import patch
 
@@ -163,6 +164,298 @@ def test_pending_snap_resolves_recovery_without_applying_the_play() -> None:
     assert (game.state.ball_position, game.state.down) == (40, 2)
     assert game.state.home_score == game.state.away_score == 0
     assert not game.play_log
+
+
+@pytest.mark.parametrize("accept_penalty", [False, True], ids=["decline-keep", "accept-penalty"])
+def test_punt_foul_decision_commits_preview_recovery_roll_only_when_kept(
+    accept_penalty: bool,
+) -> None:
+    """Declining keeps the consumed recovery draw; enforcing leaves the stream rewound."""
+    game = make_sample_game()
+    game.state.is_home_possession = True
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 40, 2, 8
+    game.state.quarter, game.state.time_remaining = 2, 10
+    game.state.home_chart.special_teams.punt = {10: "OFF 5", 11: "F - 10", 12: "40*"}
+    for chart in (game.state.home_chart, game.state.away_chart):
+        chart.peripheral.fumble_recovered_range = (10, 31)
+        chart.special_teams.punt_return = {20: "0"}
+    scripted = iter([(10, "Foul"), (11, "Snap"), (20, "Recovery")])
+
+    def consuming_roll() -> tuple[int, str]:
+        random.random()
+        return next(scripted)
+
+    random.seed(8306)
+    for _ in range(2):
+        random.random()
+    after_reroll = random.getstate()
+    random.random()
+    after_recovery = random.getstate()
+    random.seed(8306)
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=consuming_roll):
+        pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    assert random.getstate() == after_reroll, "the pending preview must not disturb live dice"
+    with (
+        patch("paydirt.game_engine.roll_chart_dice") as rerolled,
+        patch("paydirt.game_engine.random.uniform", return_value=8),
+    ):
+        game.apply_punt_penalty_decision(pending, accept_penalty=accept_penalty)
+    rerolled.assert_not_called()
+    assert random.getstate() == (after_reroll if accept_penalty else after_recovery)
+
+
+@pytest.mark.parametrize(
+    ("recovery", "return_roll"),
+    [(20, None), (18, 20)],
+    ids=["plain-recovery", "chained-return"],
+)
+def test_legacy_punt_fumble_keeps_previewed_recovery_draws(
+    recovery: int, return_roll: int | None,
+) -> None:
+    """A restored save without post_random_state still consumes the preview draws."""
+    game = make_sample_game()
+    game.state.is_home_possession = True
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 40, 2, 8
+    game.state.quarter, game.state.time_remaining = 2, 10
+    game.state.home_chart.special_teams.punt = {10: "OFF 5", 11: "F - 10", 12: "40*"}
+    for chart in (game.state.home_chart, game.state.away_chart):
+        chart.peripheral.fumble_recovered_range = (10, 31)
+        chart.special_teams.punt_return = {20: "0"}
+        chart.special_teams.interception_return = {20: "12"}
+    rolls = [(10, "Foul"), (11, "Snap"), (recovery, "Recovery")]
+    if return_roll is not None:
+        rolls.append((return_roll, "Return"))
+    scripted = iter(rolls)
+
+    def consuming_roll() -> tuple[int, str]:
+        random.random()
+        return next(scripted)
+
+    random.seed(8306)
+    for _ in range(2):
+        random.random()
+    random.random()
+    if return_roll is not None:
+        random.random()
+    after_recovery = random.getstate()
+    random.seed(8306)
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=consuming_roll):
+        pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    facts = pending.pending_fumble_facts
+    assert facts is not None
+    facts.post_random_state = None
+    decision_rolls = iter(
+        [(recovery, "Recovery")]
+        + ([(return_roll, "Return")] if return_roll is not None else [])
+    )
+
+    def decision_roll() -> tuple[int, str]:
+        random.random()
+        return next(decision_rolls)
+
+    random.seed(999)
+    with (
+        patch("paydirt.game_engine.roll_chart_dice", side_effect=decision_roll),
+        patch("paydirt.game_engine.random.uniform", return_value=8),
+    ):
+        game.apply_punt_penalty_decision(pending, accept_penalty=False)
+    assert random.getstate() == after_recovery
+
+
+def test_restored_punt_fumble_enforcement_restores_pre_recovery_stream() -> None:
+    """Enforcing a restored pending fumble returns to the saved pre-recovery stream."""
+    game = make_sample_game()
+    game.state.is_home_possession = True
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 40, 2, 8
+    game.state.quarter, game.state.time_remaining = 2, 10
+    game.state.home_chart.special_teams.punt = {10: "OFF 5", 11: "F - 10", 12: "40*"}
+    for chart in (game.state.home_chart, game.state.away_chart):
+        chart.peripheral.fumble_recovered_range = (10, 31)
+        chart.special_teams.punt_return = {20: "0"}
+    scripted = iter([(10, "Foul"), (11, "Snap"), (20, "Recovery")])
+
+    def consuming_roll() -> tuple[int, str]:
+        random.random()
+        return next(scripted)
+
+    random.seed(8306)
+    for _ in range(2):
+        random.random()
+    after_reroll = random.getstate()
+    random.seed(8306)
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=consuming_roll):
+        pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    random.seed(999)
+    with (
+        patch("paydirt.game_engine.roll_chart_dice") as rerolled,
+        patch("paydirt.game_engine.random.uniform", return_value=8),
+    ):
+        game.apply_punt_penalty_decision(pending, accept_penalty=True)
+    rerolled.assert_not_called()
+    assert random.getstate() == after_reroll
+
+
+def test_legacy_end_line_punt_fumble_reuses_previewed_depth() -> None:
+    """A legacy checkpoint replays end-zone depth without rolling white dice twice."""
+    game = make_sample_game()
+    game.state.is_home_possession = True
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 25, 2, 8
+    game.state.quarter, game.state.time_remaining = 2, 10
+    game.state.home_chart.special_teams.punt = {10: "OFF 5", 11: "F + 90", 12: "40*"}
+    for chart in (game.state.home_chart, game.state.away_chart):
+        chart.peripheral.fumble_recovered_range = (10, 31)
+        chart.special_teams.punt_return = {20: "0"}
+    scripted = iter([(10, "Foul"), (11, "Snap"), (20, "Recovery")])
+    white_rolls = 0
+
+    def consuming_roll() -> tuple[int, str]:
+        random.random()
+        return next(scripted)
+
+    def consuming_white() -> tuple[int, str]:
+        nonlocal white_rolls
+        random.random()
+        white_rolls += 1
+        return (4, "W4")
+
+    random.seed(8306)
+    for _ in range(4):
+        random.random()
+    after_preview = random.getstate()
+    random.seed(8306)
+    with (
+        patch("paydirt.game_engine.roll_chart_dice", side_effect=consuming_roll),
+        patch("paydirt.game_engine.roll_white_dice", side_effect=consuming_white),
+    ):
+        pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    facts = pending.pending_fumble_facts
+    assert facts is not None and facts.touchdown
+    assert pending.result.fumble_end_zone_depth == 4
+    assert pending.result.fumble_end_zone_roll == "W4"
+    facts.post_random_state = None
+    pending.result.fumble_end_zone_depth = 0
+    pending.result.fumble_end_zone_roll = ""
+    white_rolls = 0
+    decision_scripted = iter([(20, "Recovery")])
+
+    def decision_roll() -> tuple[int, str]:
+        random.random()
+        return next(decision_scripted)
+
+    random.seed(999)
+    with (
+        patch("paydirt.game_engine.roll_chart_dice", side_effect=decision_roll),
+        patch("paydirt.game_engine.roll_white_dice", side_effect=consuming_white),
+        patch("paydirt.game_engine.random.uniform", return_value=8),
+    ):
+        outcome = game.apply_punt_penalty_decision(pending, accept_penalty=False)
+    assert white_rolls == 1, "the decline path must reuse the reconstructed depth"
+    assert random.getstate() == after_preview
+    assert outcome.touchdown and game.state.home_score == 6
+    assert pending.result.fumble_end_zone_depth == 4
+    assert pending.result.fumble_end_zone_roll == "W4"
+
+
+def test_legacy_nested_punt_fumble_accepts_initial_recovery_facts() -> None:
+    """A legacy chained save stores the initial recoverer while replay reports final possession."""
+    game = make_sample_game()
+    game.state.is_home_possession = True
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 40, 2, 8
+    game.state.quarter, game.state.time_remaining = 2, 10
+    game.state.home_chart.special_teams.punt = {10: "OFF 5", 11: "F - 10", 12: "40*"}
+    for chart in (game.state.home_chart, game.state.away_chart):
+        chart.peripheral.fumble_recovered_range = (10, 31)
+        chart.special_teams.punt_return = {20: "0"}
+        chart.special_teams.interception_return = {14: "F + 8"}
+    rolls = [(10, "Foul"), (11, "Snap"), (17, "Recovery"), (14, "Ret 14"), (35, "Recovery 35")]
+    scripted = iter(rolls)
+
+    def consuming_roll() -> tuple[int, str]:
+        random.random()
+        return next(scripted)
+
+    random.seed(8306)
+    for _ in range(len(rolls)):
+        random.random()
+    after_preview = random.getstate()
+    random.seed(8306)
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=consuming_roll):
+        pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    facts = pending.pending_fumble_facts
+    assert facts is not None
+    assert facts.offense_recovers is False and facts.possession_home is False
+    facts.offense_recovers = True
+    facts.post_random_state = None
+    pending.result.fumble_recovered = True
+    decision_rolls = iter(rolls[2:])
+
+    def decision_roll() -> tuple[int, str]:
+        random.random()
+        return next(decision_rolls)
+
+    random.seed(999)
+    with (
+        patch("paydirt.game_engine.roll_chart_dice", side_effect=decision_roll),
+        patch("paydirt.game_engine.random.uniform", return_value=8),
+    ):
+        outcome = game.apply_punt_penalty_decision(pending, accept_penalty=False)
+    assert random.getstate() == after_preview
+    assert outcome.turnover is True
+    assert game.state.is_home_possession is False
+    assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (
+        facts.ball_position, facts.down, facts.yards_to_go,
+    )
+
+
+def test_legacy_offsetting_punt_fumble_still_commits_preview_rolls() -> None:
+    """A legacy nullified return still consumes its previewed recovery and return dice."""
+    game = make_sample_game()
+    game.state.is_home_possession = True
+    game.state.ball_position, game.state.down, game.state.yards_to_go = 40, 2, 8
+    game.state.quarter, game.state.time_remaining = 2, 10
+    game.state.home_chart.special_teams.punt = {10: "OFF 5", 11: "F - 10", 12: "40*"}
+    for chart in (game.state.home_chart, game.state.away_chart):
+        chart.peripheral.fumble_recovered_range = (10, 31)
+        chart.special_teams.punt_return = {20: "0"}
+        chart.special_teams.interception_return = {14: "DEF 15", 15: "OFF 15"}
+    rolls = [(10, "Foul"), (11, "Snap"), (17, "Recovery"), (14, "Ret 14"), (15, "Reroll 15")]
+    scripted = iter(rolls)
+
+    def consuming_roll() -> tuple[int, str]:
+        random.random()
+        return next(scripted)
+
+    random.seed(8306)
+    for _ in range(len(rolls)):
+        random.random()
+    after_preview = random.getstate()
+    random.seed(8306)
+    with patch("paydirt.game_engine.roll_chart_dice", side_effect=consuming_roll):
+        pending = game.run_play(PlayType.PUNT, DefenseType.STANDARD)
+    facts = pending.pending_fumble_facts
+    assert facts is not None and facts.replay_down
+    facts.recovery_roll = 0
+    facts.offense_recovers = False
+    facts.post_random_state = None
+    pending.result.fumble_return_chain = None
+    pending.result.fumble_recovery_roll = 0
+    pending.result.fumble_recovered = False
+    pending.result.fumble_resolved = False
+    decision_rolls = iter(rolls[2:])
+
+    def decision_roll() -> tuple[int, str]:
+        random.random()
+        return next(decision_rolls)
+
+    random.seed(999)
+    with (
+        patch("paydirt.game_engine.roll_chart_dice", side_effect=decision_roll),
+        patch("paydirt.game_engine.random.uniform", return_value=8),
+    ):
+        outcome = game.apply_punt_penalty_decision(pending, accept_penalty=False)
+    assert random.getstate() == after_preview
+    assert outcome.result.replay_down is True
+    assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (40, 2, 8)
 
 
 def test_pending_snap_penalty_has_a_core_owned_enforcement_preview() -> None:

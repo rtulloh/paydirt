@@ -53,8 +53,14 @@ Use the campaign selector to switch competitions. **Schedule** shows each fixtur
 Choose **Play** on an unstarted fixture to open **Game setup**. Select the home or away team
 to coach and **Easy**, **Medium** (the default), or **Hard** CPU difficulty, then choose
 **Start game** to continue to the coin toss. **Cancel** leaves the fixture unstarted. The side
-and difficulty stay with the saved game when resumed. Reopen an in-progress fixture from
-**Saved games**. A legal final is recorded once; reloads do not add a second win or statistics.
+and difficulty stay with the saved game when resumed. The schedule checks for a saved game linked
+to each in-progress fixture before offering **Resume in saved games**. If the linked checkpoint is
+missing or no longer matches the fixture, the row shows **Saved game missing** and offers
+**Restart fixture** instead; confirming restart marks that fixture unplayed so a new game can be
+started. Any mismatched saved game remains listed as an orphaned season save in Saved games, where
+it can be exported as a standalone game or deleted. A saved-game storage read failure is reported
+with a retry rather than treated as a missing save. A legal final is recorded once; reloads do not
+add a second win or statistics.
 **Simulate unplayed games** runs real engine games and saves each completed result. Stop takes
 effect between games. Played or in-progress fixtures are never overwritten by simulation.
 

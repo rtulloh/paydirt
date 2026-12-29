@@ -321,6 +321,13 @@ options are numbered from `[2]` in both the options preview and the decision pro
 and each foul keeps the same number in both places. The reroll log still lists every
 rolled row.
 
+On an ordinary scrimmage play, a penalty followed by a fumble resolves the recovery
+before the choice. The offer names who recovered and the resulting down and distance,
+or a touchdown, safety, or turnover on downs. Accepting the penalty discards the
+fumble; declining applies the recovery and any return (including a recovery roll of
+17–19 or 37–39) without rolling it again. A chained fumble return that ends in
+offsetting fouls replays the down.
+
 Colorful narration uses a separate random stream: displaying or reformatting a play
 does not advance the game's dice/coaching RNG. Seeded interactive games from older
 versions can consequently follow different sequences; rendering no longer affects

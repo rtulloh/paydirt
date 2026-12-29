@@ -188,6 +188,42 @@ def test_start_fixture_is_functional_and_idempotent(api, participants):
         api.start_fixture(started, f["id"], "different-game")
 
 
+def test_reset_fixture_returns_only_orphaned_game_to_unplayed_schedule(api, participants):
+    c = campaign(api, participants)
+    completed, orphaned = c["fixtures"][0], c["fixtures"][1]
+    c = api.record_result(c, completed["id"], result())
+    c = api.start_fixture(c, orphaned["id"], "abandoned-game")
+    before = copy.deepcopy(c)
+    reset = api.reset_fixture(c, orphaned["id"], "abandoned-game")
+    assert c == before
+    assert reset["revision"] == c["revision"] + 1
+    fixture = next(f for f in reset["fixtures"] if f["id"] == orphaned["id"])
+    assert (fixture["status"], fixture["game_id"], fixture["result"], fixture["result_history"]) == (
+        "scheduled", None, None, [])
+    assert next(f for f in reset["fixtures"] if f["id"] == completed["id"])["status"] == "completed"
+    assert reset["locked_definition"] == c["locked_definition"]
+    restarted = api.start_fixture(reset, orphaned["id"], "new-game")
+    assert next(f for f in restarted["fixtures"] if f["id"] == orphaned["id"])["game_id"] == "new-game"
+
+
+def test_reset_fixture_rejects_non_orphaned_and_archived_states(api, participants):
+    c = campaign(api, participants)
+    with pytest.raises(ValueError, match="in-progress"):
+        api.reset_fixture(c, c["fixtures"][0]["id"], "any-game")
+    started = api.start_fixture(c, c["fixtures"][0]["id"], "game-1")
+    with pytest.raises(ValueError, match="Stale|identity"):
+        api.reset_fixture(started, c["fixtures"][0]["id"], "different-game")
+    completed = api.record_result(started, c["fixtures"][0]["id"], result())
+    with pytest.raises(ValueError, match="in-progress"):
+        api.reset_fixture(completed, c["fixtures"][0]["id"], "game-1")
+    with pytest.raises(ValueError, match="Unknown"):
+        api.reset_fixture(started, "missing", "game-1")
+    archived = copy.deepcopy(started)
+    archived["archived"] = True
+    with pytest.raises(ValueError, match="Archived"):
+        api.reset_fixture(archived, c["fixtures"][0]["id"], "game-1")
+
+
 def test_only_final_results_count_and_retries_are_exactly_once(api, participants):
     c = campaign(api, participants); f = c["fixtures"][0]
     started = api.start_fixture(c, f["id"], "game-1")

@@ -5,6 +5,59 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.6 — Fumble recovery previews and quarter-end corrections
+
+- Resolve scrimmage fumble recovery before the penalty choice. The penalty dialog
+  names the recovering team and previews the resulting down, distance, and
+  score, while declining the penalty applies the recovery without rerolling it
+  (#254).
+- Do not charge a late spike after the Q4 clock expires, preserving the correct
+  game-end state and remaining down (#322).
+- Switch the displayed field sides at the end of every quarter, keeping the ball
+  and first-down markers measured from the offense's own goal after each swap
+  (#324).
+
+## v1.14.5 — Saved-game resume verification
+
+- Verified saved-game identity before offering **Resume** from season
+  schedules. Only an exact campaign, fixture, and game match can resume;
+  missing or mismatched saves now show **Saved game missing** and offer
+  **Restart fixture** (#323).
+- Preserved orphaned season saves instead of mutating them during fixture
+  reset. Orphaned saves can be exported as standalone files or deleted, but
+  cannot be resumed (#323).
+
+## v1.14.4 — Checkpoint restore across chart updates
+
+- Allowed saved checkpoints to restore after corrected public chart CSV
+  updates while continuing to reject missing editions, changed team metadata,
+  and incompatible rules (#320).
+- Rebuilt chart-derived CPU play-selection state from the current validated
+  chart when restoring a checkpoint, preserving learned opponent state and
+  coaching RNG streams (#320).
+
+## v1.14.3 — Onside-kick chart correction
+
+- Excluded explicitly identified onside kicks from normal kickoff chart
+  sampling, preventing onside kicks from inflating ordinary kickoff distances
+  (#318).
+- Regenerated the 2025 and 2024 public chart corpora with the corrected
+  kickoff sampling and updated their generation manifests and validation
+  contracts (#318, #319).
+
+## v1.14.2 — Play result display fix
+
+- Removed the transient duplicate play-result banner that briefly flashed
+  after executing a play. Ordinary and special-play results remain in the
+  persistent play log (#317).
+
+## v1.14.1 — Coffin-corner punt input fix
+
+- Fixed coffin-corner punt yardage entry so typing a number can no longer
+  select and execute a fourth-down play. Punt options now lock play and
+  modifier shortcuts until closed, and offense/defense shortcuts ignore
+  editable form fields (#316).
+
 ## v1.14.0 — Browser and source-only distribution
 
 - Retired the macOS DMG, Windows NSIS installer, Windows portable executable, and

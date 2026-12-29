@@ -76,6 +76,40 @@ def test_custom_create_and_view_have_no_invented_results():
     assert not any(view["leaders"].values())
 
 
+def test_reset_command_returns_orphaned_fixture_to_unplayed_schedule():
+    from paydirt.campaigns import start_fixture
+    campaign = create()
+    fixture = campaign["fixtures"][0]
+    started = start_fixture(campaign, fixture["id"], "abandoned")
+    command = handler(routes, "/api/campaign/reset")
+    reset = run(command(ops.ResetCampaignRequest(
+        campaign=started, fixture_id=fixture["id"], expected_game_id="abandoned")))
+    assert reset["fixtures"][0]["status"] == "scheduled"
+    assert reset["fixtures"][0]["game_id"] is None
+    assert reset["revision"] == started["revision"] + 1
+    with pytest.raises(OperationError, match="in-progress"):
+        run(command(ops.ResetCampaignRequest(
+            campaign=reset, fixture_id=fixture["id"], expected_game_id="abandoned")))
+
+
+def test_detach_checkpoint_clears_campaign_linkage_without_leaving_a_session(isolated_games):
+    campaign = create()
+    fixture = campaign["fixtures"][0]
+    started = run(ops.start_campaign(ops.StartCampaignRequest(
+        campaign=campaign, fixture_id=fixture["id"]), routes))
+    before = set(routes.games)
+    checkpoint = run(routes.checkpoint_game(started["game_id"]))["checkpoint"]
+    detached = run(routes.detach_game_checkpoint(routes.RestoreCheckpointRequest(checkpoint=checkpoint)))
+    assert isinstance(detached["checkpoint"], str)
+    assert set(routes.games) == before
+    restored = run(routes.restore_game_checkpoint(routes.RestoreCheckpointRequest(
+        checkpoint=detached["checkpoint"])))
+    game = routes.games[restored["game_id"]]
+    assert "campaign_id" not in game and "fixture_id" not in game
+    assert routes.games[started["game_id"]]["campaign_id"] == campaign["id"]
+    assert routes.games[started["game_id"]]["fixture_id"] == fixture["id"]
+
+
 def test_unknown_template_never_generates_substitute_calendar():
     with pytest.raises(OperationError, match="template"):
         ops.load_template("not-a-year", SimpleNamespace())

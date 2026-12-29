@@ -37,4 +37,47 @@ describe('OffensePlays', () => {
     expect(screen.getByTestId('offense-play-7').className).toContain('ring-yellow-400')
     expect(screen.queryByTestId('offense-default-7')).not.toBeInTheDocument()
   })
+
+  it('handles keyboard shortcuts', () => {
+    const mockSelect = vi.fn()
+    render(<OffensePlays onSelectPlay={mockSelect} />)
+
+    fireEvent.keyDown(window, { key: '8' })
+
+    expect(mockSelect).toHaveBeenCalledWith('8')
+  })
+
+  it('ignores play shortcuts while typing in form controls', () => {
+    const mockSelect = vi.fn()
+    render(
+      <>
+        <input aria-label="Yardage" type="number" />
+        <textarea aria-label="Notes" />
+        <select aria-label="Direction"><option>Left</option></select>
+        <div aria-label="Editable notes" contentEditable suppressContentEditableWarning>text</div>
+        <OffensePlays onSelectPlay={mockSelect} />
+      </>,
+    )
+
+    fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Yardage' }), { key: '8' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Notes' }), { key: 'P' })
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Direction' }), { key: '7' })
+    fireEvent.keyDown(screen.getByLabelText('Editable notes'), { key: '9' })
+
+    expect(mockSelect).not.toHaveBeenCalled()
+  })
+
+  it('keeps play shortcuts active when a checkbox has focus', () => {
+    const mockSelect = vi.fn()
+    render(
+      <>
+        <input aria-label="No Huddle" type="checkbox" />
+        <OffensePlays onSelectPlay={mockSelect} />
+      </>,
+    )
+
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'No Huddle' }), { key: '8' })
+
+    expect(mockSelect).toHaveBeenCalledWith('8')
+  })
 })

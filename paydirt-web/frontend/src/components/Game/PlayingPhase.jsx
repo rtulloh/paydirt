@@ -318,7 +318,7 @@ const PlayingPhase = () => {
     }
   }, [pendingPat, localShowPatChoice, playerOffense, localShowPenaltyChoice, localShowEndZoneChoice]);
 
-  // Auto-clear result banner for non-special plays after 2 seconds
+  // Auto-clear transient result state for non-special plays after 2 seconds
   useEffect(() => {
     if (localLastResult && !localExecuting && !localShowPatChoice && !localShowPenaltyChoice && !localShowEndZoneChoice) {
       const isSpecial = localLastResult?.turnover || localLastResult?.touchdown || 
@@ -1011,7 +1011,7 @@ const PlayingPhase = () => {
 
   const handleOffensePlay = (play) => {
     if (blocksNormalPlay()) return;
-    if (localShowEndZoneChoice || localShowPenaltyChoice) return;
+    if (localShowEndZoneChoice || localShowPenaltyChoice || showPuntOptions) return;
     // Check if it's a punt - show punt options panel
     if (play === 'P' && playerOffense) {
       setPendingPuntPlay(play);
@@ -1506,32 +1506,6 @@ const PlayingPhase = () => {
           )}
         </div>
 
-        {/* Result Banner */}
-        {localLastResult && (
-          <div className="px-4 pb-2">
-            <div className={`rounded-lg px-4 py-2 text-center ${
-              localLastResult.big_play_factor >= 3 ? 'bg-red-700' :
-              localLastResult.big_play_factor >= 2 ? 'bg-orange-700' :
-              localLastResult.big_play_factor >= 1 ? 'bg-yellow-700' :
-              'bg-gray-800'
-            }`}>
-              {localLastResult.is_first_down && (
-                <div className="text-green-400 font-bold text-lg mb-1">FIRST DOWN!</div>
-              )}
-              <div className="text-white font-bold text-lg">{localLastResult.narrative || localLastResult.headline || localLastResult.description}</div>
-              {localLastResult.trace && (
-                <div className="text-gray-300 text-xs font-mono mt-1">{localLastResult.trace}</div>
-              )}
-              {localLastResult.commentary && (
-                <div className="text-white/80 text-sm mt-1">{localLastResult.commentary}</div>
-              )}
-              {localLastResult.rule_explanation && (
-                <div className="text-amber-200 text-sm mt-1">{localLastResult.rule_explanation}</div>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* CPU Decision Panel */}
         {showCpuDecision && cpuFourthDownDecision && !localShowEndZoneChoice
           && !overtimeDecisionPending && !showOvertime && (
@@ -1646,7 +1620,7 @@ const PlayingPhase = () => {
         <PlayModifiers
           selectedPlay={humanPlaySelected}
           disabled={!gameId || localExecuting || isKickoff || pendingPat || gameOver ||
-            halftimePending || showHalftime || localShowPatChoice || localShowPenaltyChoice || localShowEndZoneChoice}
+            halftimePending || showHalftime || showPuntOptions || localShowPatChoice || localShowPenaltyChoice || localShowEndZoneChoice}
         />
       }>
           {playerOffense ? (
@@ -1655,7 +1629,7 @@ const PlayingPhase = () => {
               onSelectPlay={handleOffensePlay}
               defaultPlay={activeDefaultPlay}
               isHumanTurn={true}
-              disabled={normalPlayBlocked || localExecuting || localShowPenaltyChoice || localShowEndZoneChoice}
+              disabled={normalPlayBlocked || localExecuting || showPuntOptions || localShowPenaltyChoice || localShowEndZoneChoice}
             />
           ) : (
             <div>

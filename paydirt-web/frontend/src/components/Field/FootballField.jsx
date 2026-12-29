@@ -17,16 +17,15 @@ export function FootballField({
   const YARD = 0.84
   const toPct = (yard) => END_ZONE + yard * YARD
 
-  // Track which endzone each team is attacking based on quarter
-  // Q1-Q2: HOME endzone on LEFT, AWAY endzone on RIGHT
-  // Q3-Q4: AWAY endzone on LEFT, HOME endzone on RIGHT (teams swap at halftime)
-  const homeOnLeft = quarter < 3
+  // Teams switch ends at the end of every quarter: odd periods keep HOME on
+  // the LEFT and even periods move HOME to the RIGHT (overtime alternates too).
+  const homeOnLeft = quarter % 2 === 1
 
   // Determine attack direction: RIGHT if possession matches homeOnLeft
-  // HOME in Q1-Q2: RIGHT (homeOnLeft=true, home=true → match → RIGHT)
-  // HOME in Q3-Q4: LEFT (homeOnLeft=false, home=true → no match → LEFT)
-  // AWAY in Q1-Q2: LEFT (homeOnLeft=true, home=false → no match → LEFT)
-  // AWAY in Q3-Q4: RIGHT (homeOnLeft=false, home=false → match → RIGHT)
+  // HOME in odd periods: RIGHT (homeOnLeft=true, home=true → match → RIGHT)
+  // HOME in even periods: LEFT (homeOnLeft=false, home=true → no match → LEFT)
+  // AWAY in odd periods: LEFT (homeOnLeft=true, home=false → no match → LEFT)
+  // AWAY in even periods: RIGHT (homeOnLeft=false, home=false → match → RIGHT)
   const isHomePossession = possession === 'home'
   const attackingRight = homeOnLeft === isHomePossession
 
@@ -76,7 +75,7 @@ export function FootballField({
     { yard: 90, label: '10' },
   ]
 
-  // Endzones swap at halftime based on quarter
+  // Endzones swap at the end of every quarter
   const leftEndzoneTeam = homeOnLeft ? homeTeamName : awayTeamName
   const rightEndzoneTeam = homeOnLeft ? awayTeamName : homeTeamName
   const leftEndzoneColor = homeOnLeft ? homeEndzoneColor : awayEndzoneColor

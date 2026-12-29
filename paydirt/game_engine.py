@@ -2026,13 +2026,15 @@ class PaydirtGameEngine:
             ytg_before: Yards to go before the play
             txn: Optional transaction to add events to
         Returns:
-            tuple: (turnover, touchdown, safety, first_down)
+            tuple: (turnover, touchdown, safety, first_down, turnover_on_downs)
         """
         turnover = False
         touchdown = False
         safety = False
         first_down = False
+        turnover_on_downs = False
         chain = None
+        offense_home_before = self.state.is_home_possession
 
         off_team = self.state.possession_team.peripheral.short_name
         def_team = self.state.defense_team.peripheral.short_name
@@ -2054,7 +2056,15 @@ class PaydirtGameEngine:
             recovery_roll = result.fumble_recovery_roll
             recovery_desc = f"Roll {recovery_roll} (pre-determined)"
             fumble_rec_range = self.state.possession_team.peripheral.fumble_recovered_range
-            offense_recovers = result.fumble_recovered
+            if result.fumble_return_chain is not None and recovery_roll:
+                # A previewed return chain carries the final possession in
+                # fumble_recovered. Recover the initial branch from the stored
+                # roll so replay applies the same chain from the right side.
+                offense_recovers = (
+                    fumble_rec_range[0] <= recovery_roll <= fumble_rec_range[1]
+                )
+            else:
+                offense_recovers = result.fumble_recovered
         else:
             # Roll for fumble recovery using offensive dice
             recovery_roll, recovery_desc = roll_chart_dice()
@@ -2080,7 +2090,13 @@ class PaydirtGameEngine:
         # Handle end zone situations per rule VI-12-D
         if raw_fumble_spot >= 110:
             # VI-12-D-ii: Fumble at/beyond opponent's end line
-            end_zone_dist, white_desc = roll_white_dice()
+            if result.fumble_end_zone_roll:
+                end_zone_dist = result.fumble_end_zone_depth
+                white_desc = result.fumble_end_zone_roll
+            else:
+                end_zone_dist, white_desc = roll_white_dice()
+                result.fumble_end_zone_depth = end_zone_dist
+                result.fumble_end_zone_roll = white_desc
             fumble_spot = 100 + end_zone_dist
             self._rewrite_fumble_headline(result, f"Fumble into end zone ({white_desc} yards deep)")
 
@@ -2168,7 +2184,12 @@ class PaydirtGameEngine:
                             f"replay the down ({return_desc})"
                         )
                         result.rule_explanation = result.description
-                        return (False, False, False, False)
+                        result.fumble_recovery_roll = recovery_roll
+                        result.fumble_spot = min(fumble_spot, 99)
+                        result.fumble_recovered = offense_recovers
+                        result.fumble_resolved = True
+                        result.fumble_return_chain = chain
+                        return (False, False, False, False, False)
                     touchdown = self._apply_return_chain(
                         chain, accept_choice=False,
                     )
@@ -2190,7 +2211,7 @@ class PaydirtGameEngine:
                         spot = format_field_position_with_team(fumble_spot, off_team, def_team)
                         result.description = f"FUMBLE! {yards} yards before fumble - Offense recovers at {spot} ({off_team} ball)"
                     result.description += (
-                        f' | Recovery roll {recovery_roll}: offense keeps possession'
+                        f' | Recovery roll {recovery_roll}: offense recovers'
                         f' | Return roll {return_dice}: chart "{int_return_result}"'
                         f' ({return_yards} yard advance)'
                     )
@@ -2237,6 +2258,7 @@ class PaydirtGameEngine:
                         self.state.offense_stats.first_downs += 1
                     elif down_before == 4:
                         turnover = True
+                        turnover_on_downs = True
                         self.state.switch_possession()
                         self.state.ball_position = 100 - final_position
                     else:
@@ -2258,7 +2280,7 @@ class PaydirtGameEngine:
                     marker = (
                         " SAFETY!" if safety
                         else " FIRST DOWN!" if first_down
-                        else " TURNOVER ON DOWNS!" if turnover else ""
+                        else " TURNOVER ON DOWNS!" if turnover_on_downs else ""
                     )
                     result.rule_explanation = (
                         f"{yards} yards before fumble. "
@@ -2300,7 +2322,12 @@ class PaydirtGameEngine:
                             f"replay the down ({return_desc})"
                         )
                         result.rule_explanation = result.description
-                        return (False, False, False, False)
+                        result.fumble_recovery_roll = recovery_roll
+                        result.fumble_spot = min(fumble_spot, 99)
+                        result.fumble_recovered = offense_recovers
+                        result.fumble_resolved = True
+                        result.fumble_return_chain = chain
+                        return (False, False, False, False, False)
                     self._record_turnover(interception=False)
                     touchdown = self._apply_return_chain(
                         chain, accept_choice=False, return_touchdown=True,
@@ -2371,20 +2398,25 @@ class PaydirtGameEngine:
 
         # Offensive recovery touchdowns count as one scrimmage first down.
         # Defensive recovery scores never count for either offense.
-        if touchdown and offense_recovers:
+        recovered_by_offense = offense_recovers
+        if chain is not None and not result.replay_down:
+            # Follow the return chain's possession, not a later turnover on
+            # downs, so the recovered advance remains credited to the offense.
+            recovered_by_offense = chain.possession_home == offense_home_before
+        if touchdown and recovered_by_offense:
             self.state.offense_stats.first_downs += 1
 
         # Store recovery info
         result.fumble_recovery_roll = recovery_roll
         result.fumble_spot = min(fumble_spot, 99)
-        result.fumble_recovered = offense_recovers
+        result.fumble_recovered = recovered_by_offense
         result.fumble_resolved = True  # Mark as resolved so we don't re-roll on penalty acceptance
         if chain is not None:
             # Keep the resolved advance (including any chained fumble) so the
             # decline path applies these facts instead of re-rolling them.
             result.fumble_return_chain = chain
 
-        return (turnover, touchdown, safety, first_down)
+        return (turnover, touchdown, safety, first_down, turnover_on_downs)
 
     @staticmethod
     def _credited_scrimmage_yards(result: PlayResult, yards: int, ball_position: int) -> int:
@@ -2621,7 +2653,7 @@ class PaydirtGameEngine:
 
         elif result.result_type == ResultType.FUMBLE:
             # Use centralized fumble handler
-            turnover, touchdown, safety, first_down = self._handle_fumble(
+            turnover, touchdown, safety, first_down, turnover_on_downs = self._handle_fumble(
                 result, self.state.ball_position, yards, down_before, self.state.yards_to_go
             )
             if result.fumble_recovered:
@@ -2673,7 +2705,7 @@ class PaydirtGameEngine:
                 # No-huddle bad snap: convert penalty to fumble
                 fumble_yards = -penalty_result.fumble_yards  # Negative = behind LOS
                 result.description = penalty_result.description
-                turnover, touchdown, safety, first_down = self._handle_fumble(
+                turnover, touchdown, safety, first_down, turnover_on_downs = self._handle_fumble(
                     result,
                     self.state.ball_position,
                     fumble_yards,
@@ -2799,9 +2831,7 @@ class PaydirtGameEngine:
             result=result,
             yards_gained=yards,
             turnover=turnover,
-            turnover_on_downs=turnover_on_downs or (
-                turnover and result.fumble_recovered and not touchdown and not safety
-            ),
+            turnover_on_downs=turnover_on_downs,
             touchdown=touchdown,
             safety=safety,
             first_down=first_down,
@@ -2966,7 +2996,7 @@ class PaydirtGameEngine:
 
         # Use the new penalty procedure
         penalty_choice = resolve_play_with_penalties(
-            self.state.possession_team, self.state.defense_team, play_type, defense_type
+            self.state.possession_team, self.state.defense_team, play_type, defense_type, True
         )
         self._record_offensive_call(play_type)
 
@@ -2989,20 +3019,45 @@ class PaydirtGameEngine:
                     out_of_bounds=out_of_bounds_designation,
                     in_bounds=in_bounds_designation,
                 )
-            outcome = PlayOutcome(
-                play_type=play_type,
-                defense_type=defense_type,
-                result=retained,
-                yards_gained=retained_yards,
-                turnover=retained.turnover,
-                touchdown=False,
-                projected_touchdown=(
+            pending_fumble = None
+            if (
+                retained.result_type == ResultType.FUMBLE
+                and not retained.retained_fumble_incompletion
+            ):
+                pending_fumble = self._pending_fumble_facts(
+                    retained, down_before, preview_kind="fumble", yards=retained_yards,
+                )
+                retained.fumble_recovery_roll = pending_fumble.recovery_roll
+                retained.fumble_recovered = pending_fumble.offense_recovers
+                retained.fumble_resolved = True
+                penalty_choice.play_result_preview = pending_fumble.preview
+            pending_turnover = (
+                pending_fumble.possession_home != self.state.is_home_possession
+                if pending_fumble is not None
+                else retained.turnover
+            )
+            if pending_fumble is not None:
+                retained.turnover = pending_turnover
+            projected_touchdown = (
+                pending_fumble.touchdown
+                if pending_fumble is not None
+                else (
                     retained.touchdown
                     or retained.result_type == ResultType.TOUCHDOWN
                     or (not retained.turnover
                         and retained.result_type in (
                             ResultType.YARDS, ResultType.BREAKAWAY, ResultType.QB_SCRAMBLE)
-                        and self.state.ball_position + retained_yards >= 100)),
+                        and self.state.ball_position + retained_yards >= 100)
+                )
+            )
+            outcome = PlayOutcome(
+                play_type=play_type,
+                defense_type=defense_type,
+                result=retained,
+                yards_gained=retained_yards,
+                turnover=pending_turnover,
+                touchdown=False,
+                projected_touchdown=projected_touchdown,
                 field_position_before=field_pos_before,
                 down_before=down_before,
                 description=penalty_choice.play_result.description,
@@ -3013,9 +3068,11 @@ class PaydirtGameEngine:
                 in_bounds_designation=in_bounds_designation,
                 spike_context=spike_context,
                 defensive_timeout_context=defensive_timeout_context,
+                pending_fumble_facts=pending_fumble,
             )
             self._set_first_down_penalty_situations(outcome)
             self._set_defensive_penalty_situations(outcome)
+            self._set_pending_fumble_penalty_situations(outcome)
             return outcome
 
         elif penalty_choice.offsetting:
@@ -3141,7 +3198,10 @@ class PaydirtGameEngine:
                 out_of_bounds=outcome.out_of_bounds_designation,
                 in_bounds=outcome.in_bounds_designation,
             )
-        if outcome.projected_touchdown:
+        if outcome.pending_fumble_facts is not None:
+            if choice.play_result_preview is None:
+                choice.play_result_preview = outcome.pending_fumble_facts.preview
+        elif outcome.projected_touchdown:
             choice.play_result_preview = "TOUCHDOWN!"
         elif safety := self.get_penalty_safety_preview(outcome):
             choice.play_result_preview = safety
@@ -3188,6 +3248,8 @@ class PaydirtGameEngine:
             fumble recoveries/interception returns as ordinary scrimmage losses.
         """
         if not outcome.pending_penalty_decision or not outcome.penalty_choice:
+            return None
+        if outcome.pending_fumble_facts is not None:
             return None
         if outcome.play_type in (PlayType.FIELD_GOAL, PlayType.PUNT, PlayType.KICKOFF):
             return None
@@ -3307,6 +3369,66 @@ class PaydirtGameEngine:
             projected = self._project_scrimmage_penalty_situation(outcome, False, index)
             if projected is not None:
                 outcome.penalty_situations[index] = projected
+
+    def _set_pending_fumble_penalty_situations(self, outcome: PlayOutcome) -> None:
+        """Expose resolved fumble facts to coaching comparisons without applying them."""
+        facts = outcome.pending_fumble_facts
+        choice = outcome.penalty_choice
+        if (facts is None or choice is None
+                or outcome.play_type not in CHART_PLAY_TYPES):
+            return
+        offense_home = self.state.is_home_possession
+        retained_turnover = facts.possession_home != offense_home
+        if not facts.touchdown and not facts.safety and not retained_turnover:
+            retained = self._project_scrimmage_penalty_situation(outcome, True)
+            if retained is not None:
+                outcome.retained_play_situation = retained
+        if facts.touchdown or facts.safety or retained_turnover:
+            return
+        seconds = self._flagged_scrimmage_seconds(
+            outcome.play_type, choice.play_result, self.state.ball_position,
+            retained=False,
+        )
+        for index, option in enumerate(choice.penalty_options):
+            if option.penalty_type == "PI":
+                if choice.offended_team != "offense":
+                    continue
+                position, down, distance = resolve_pass_interference(
+                    option.yards, self.state.ball_position,
+                )
+                first_down = True
+            elif option.penalty_type in ("DEF", "OFF"):
+                if ((option.penalty_type == "DEF" and choice.offended_team != "offense")
+                        or (option.penalty_type == "OFF"
+                            and choice.offended_team != "defense")):
+                    continue
+                _, position, down, distance, first_down = resolve_penalty(
+                    option.raw_result, self.state.ball_position,
+                    yards_gained=0, is_return=False,
+                    yards_to_go=self.state.yards_to_go, down=self.state.down,
+                    chart_yards=option.yards, auto_first_down=option.auto_first_down,
+                )
+            else:
+                continue
+            probe = copy(self)
+            probe.state = deepcopy(self.state)
+            probe.state.ball_position = position
+            probe.state.down = down
+            probe.state.yards_to_go = distance
+            defensive_penalty = option.penalty_type in ("DEF", "PI")
+            probe._use_time(seconds, defensive_penalty=defensive_penalty)
+            if defensive_penalty:
+                probe.check_untimed_down_for_defensive_penalty("")
+            outcome.penalty_situations[index] = PenaltySituation(
+                position, down, distance, first_down,
+                quarter=probe.state.quarter,
+                time_remaining=probe.state.time_remaining,
+                touchdown=False,
+                turnover=False,
+                game_over=probe.state.game_over,
+                untimed_down=probe.state.untimed_down_pending,
+            )
+
     def _project_scrimmage_penalty_situation(
         self, outcome: PlayOutcome, accept_play: bool, penalty_index: int = 0,
     ) -> PenaltySituation | None:
@@ -3332,10 +3454,11 @@ class PaydirtGameEngine:
             Engine-projected situation, or None for unsupported choices.
         """
         choice = outcome.penalty_choice
-        if choice is None:
+        if choice is None or outcome.play_type not in CHART_PLAY_TYPES:
             return None
         result = choice.play_result
-        if outcome.play_type not in CHART_PLAY_TYPES or result.turnover:
+        facts = outcome.pending_fumble_facts
+        if facts is None and result.turnover:
             return None
 
         probe = copy(self)
@@ -3358,6 +3481,24 @@ class PaydirtGameEngine:
             seconds = self._flagged_scrimmage_seconds(
                 outcome.play_type, result, self.state.ball_position, retained=False,
             )
+        elif facts is not None:
+            if facts.touchdown or facts.safety:
+                return None
+            if facts.replay_down:
+                # Offsetting return fouls replay the down and charge ten seconds.
+                first_down = False
+                seconds = 10.0
+            elif (facts.possession_home != self.state.is_home_possession
+                  or facts.turnover_on_downs):
+                return None
+            else:
+                probe.state.ball_position = facts.ball_position
+                probe.state.down = facts.down
+                probe.state.yards_to_go = facts.yards_to_go
+                first_down = facts.down == 1
+                seconds = self._flagged_scrimmage_seconds(
+                    outcome.play_type, result, self.state.ball_position, retained=True,
+                )
         else:
             kind = result.result_type
             yards = (result.offense_yards
@@ -3523,7 +3664,16 @@ class PaydirtGameEngine:
             if 0 <= penalty_index < len(options) and options[penalty_index].raw_result == "DECLINE":
                 accept_play = True
 
+        facts = outcome.pending_fumble_facts
         if accept_play:
+            if facts is not None:
+                # The resolved recovery (and any chain) was previewed from the
+                # dice stream. Commit those rolls now that the play is kept.
+                restore_state = self._pending_fumble_post_state(
+                    outcome, penalty_choice.play_result, outcome.yards_gained,
+                ) or facts.random_state
+                if restore_state is not None:
+                    random.setstate(restore_state)
             # Accept the play result - down counts
             # Use original offense result if defense committed penalty
             play_result = penalty_choice.play_result
@@ -3535,21 +3685,28 @@ class PaydirtGameEngine:
             if has_def_penalty and play_result.offense_yards != play_result.yards:
                 # Defense committed penalty - use original offense yards
                 # Create a new PlayResult with the correct yardage
-                from .play_resolver import ResultType
-
                 original_yards = play_result.offense_yards
-                play_result = play_result.__class__(
-                    result_type=ResultType.YARDS,
-                    yards=original_yards,
-                    description=f"Play result stands: {original_yards} yards",
-                    turnover=play_result.turnover,
-                    touchdown=play_result.touchdown,
-                    raw_result=play_result.raw_result,
-                    dice_roll=play_result.dice_roll,
-                    defense_modifier=play_result.defense_modifier,
-                    out_of_bounds=play_result.out_of_bounds,
-                    offense_yards=original_yards,
-                )
+                if play_result.result_type == ResultType.FUMBLE:
+                    # Preserve the resolved recovery/return chain so the
+                    # retained fumble cannot collapse into an ordinary gain.
+                    play_result = replace(
+                        play_result,
+                        yards=original_yards,
+                        offense_yards=original_yards,
+                    )
+                else:
+                    play_result = play_result.__class__(
+                        result_type=ResultType.YARDS,
+                        yards=original_yards,
+                        description=f"Play result stands: {original_yards} yards",
+                        turnover=play_result.turnover,
+                        touchdown=play_result.touchdown,
+                        raw_result=play_result.raw_result,
+                        dice_roll=play_result.dice_roll,
+                        defense_modifier=play_result.defense_modifier,
+                        out_of_bounds=play_result.out_of_bounds,
+                        offense_yards=original_yards,
+                    )
 
             spike_context = outcome.spike_context
             outcome.spike_context = None
@@ -3587,6 +3744,10 @@ class PaydirtGameEngine:
             return final_outcome
         else:
             # Accept the penalty - down is replayed; no subsequent spike is owed.
+            if facts is not None and facts.random_state is not None:
+                # Enforcing discards the previewed recovery rolls, including
+                # the saved stream after a portable checkpoint restore.
+                random.setstate(facts.random_state)
             outcome.spike_context = None
             outcome.defensive_timeout_context = None
             if penalty_index >= len(penalty_choice.penalty_options):
@@ -3797,7 +3958,7 @@ class PaydirtGameEngine:
             yards = 0
         elif result.result_type == ResultType.FUMBLE:
             # Use centralized fumble handler
-            turnover, touchdown, safety, first_down = self._handle_fumble(
+            turnover, touchdown, safety, first_down, turnover_on_downs = self._handle_fumble(
                 result, ball_pos_before, yards, down_before, ytg_before, txn
             )
             if result.fumble_recovered:
@@ -3872,9 +4033,7 @@ class PaydirtGameEngine:
             result=result,
             yards_gained=yards,
             turnover=turnover,
-            turnover_on_downs=turnover_on_downs or (
-                turnover and result.fumble_recovered and not touchdown and not safety
-            ),
+            turnover_on_downs=turnover_on_downs,
             touchdown=touchdown,
             safety=safety,
             first_down=first_down,
@@ -4614,9 +4773,13 @@ class PaydirtGameEngine:
             return
         crossed_halftime = context["quarter_before"] == 2 and self.state.quarter == 3
         play_seconds = (context["time_before"] - self.state.time_remaining) * 60
+        period_ended = (
+            self.state.quarter != context["quarter_before"]
+            or self.state.time_remaining <= 0
+        )
+        if period_ended and context["time_before"] - .333 < .0167:
+            return  # The 20-second cap cannot preserve the ended period.
         if self.state.quarter != context["quarter_before"]:
-            if context["time_before"] <= .333:
-                return  # The 20-second cap cannot preserve the ended period.
             play_seconds = context["time_before"] * 60
         should_apply, _ = self._should_apply_spike_after_play(outcome, play_seconds)
         if not should_apply:
@@ -6051,6 +6214,7 @@ class PaydirtGameEngine:
 
     def _pending_fumble_facts(
         self, result: PlayResult, check_down: int, *, preview_kind: str,
+        yards: int | None = None,
     ) -> PendingFumbleFacts:
         """Complete a retained fumble's recovery before its penalty choice.
 
@@ -6064,6 +6228,8 @@ class PaydirtGameEngine:
             check_down: Down to evaluate for a turnover on downs.
             preview_kind: Human label for the retained play ("snap fumble",
                 "blocked punt").
+            yards: Adjusted fumble yardage after any clock designation cost.
+                Defaults to the retained result's chart yardage.
 
         Returns:
             Completed recovery facts, including the restored dice stream.
@@ -6075,14 +6241,24 @@ class PaydirtGameEngine:
         probe._team_stats_context = {}
         probe._team_stats_depth = 0
         probe_result = deepcopy(result)
+        fumble_yards = result.yards if yards is None else yards
+        offense_team = self.state.possession_team.peripheral.short_name
         try:
-            turnover, touchdown, safety, _first_down = probe._handle_fumble(
-                probe_result, self.state.ball_position, result.yards, check_down,
+            _turnover, touchdown, safety, _first_down, turnover_on_downs = probe._handle_fumble(
+                probe_result, self.state.ball_position, fumble_yards, check_down,
                 self.state.yards_to_go,
             )
+            post_rng_state = random.getstate()
+            # A previewed end-line fumble depth is part of the resolved play;
+            # replaying the kept result must not roll white dice again.
+            result.fumble_end_zone_depth = probe_result.fumble_end_zone_depth
+            result.fumble_end_zone_roll = probe_result.fumble_end_zone_roll
+            result.fumble_return_dice = probe_result.fumble_return_dice
+            result.fumble_return_yards = probe_result.fumble_return_yards
             # An offsetting foul on a chained return nullifies the play before the
             # resolver records recovery facts, so the retained result is untouched.
             if probe_result.replay_down:
+                result.fumble_return_chain = probe_result.fumble_return_chain
                 return PendingFumbleFacts(
                     recovery_roll=probe_result.fumble_recovery_roll,
                     offense_recovers=probe_result.fumble_recovered,
@@ -6098,19 +6274,16 @@ class PaydirtGameEngine:
                     preview=f"{preview_kind.capitalize()} ({result.raw_result}): "
                             "offsetting penalties on the return nullify the play - replay the down",
                     random_state=rng_state,
+                    post_random_state=post_rng_state,
                     replay_down=True,
                 )
             # Carry the resolved advance back from the probe. The retained cell
             # must replay these facts on decline, not re-roll the return chart.
             result.fumble_return_chain = probe_result.fumble_return_chain
-            # Own recovery short of the marker on fourth down turns the ball
-            # over on downs, matching the applied-play predicate.
-            turnover_on_downs = (
-                turnover and probe_result.fumble_recovered and not touchdown and not safety
-            )
             preview = self._retained_fumble_preview(
                 result, probe.state, touchdown=touchdown, safety=safety,
                 turnover_on_downs=turnover_on_downs, kind=preview_kind,
+                offense_team=offense_team,
             )
             facts = PendingFumbleFacts(
                 recovery_roll=probe_result.fumble_recovery_roll,
@@ -6126,14 +6299,100 @@ class PaydirtGameEngine:
                 away_score=probe.state.away_score,
                 preview=preview,
                 random_state=rng_state,
+                post_random_state=post_rng_state,
             )
         finally:
             random.setstate(rng_state)
         return facts
 
+    def _pending_fumble_post_state(
+        self, outcome: PlayOutcome, retained_result: PlayResult, fumble_yards: int,
+    ) -> tuple | None:
+        """Return the RNG state after a previewed recovery.
+
+        Portable checkpoints written before ``post_random_state`` existed only
+        saved the pre-recovery stream. Replaying the same recovery from that
+        seed on a throwaway engine recovers the state to commit when the
+        previewed outcome is kept, provided the replay matches the saved result.
+
+        Args:
+            outcome: Pending outcome carrying the recovery facts.
+            retained_result: Retained chart result whose recovery was previewed.
+            fumble_yards: Fumble yardage passed to the preview recovery.
+
+        Returns:
+            The post-recovery RNG state, or None when it cannot be established.
+        """
+        facts = outcome.pending_fumble_facts
+        if facts is None:
+            return None
+        if facts.post_random_state is not None:
+            return facts.post_random_state
+        if facts.random_state is None:
+            return None
+        live_state = random.getstate()
+        probe = copy(self)
+        probe.state = deepcopy(self.state)
+        probe.play_log = []
+        probe._team_stats_context = {}
+        probe._team_stats_depth = 0
+        probe_result = deepcopy(retained_result)
+        probe_result.fumble_resolved = False
+        probe_result.fumble_recovery_roll = 0
+        probe_result.fumble_recovered = False
+        probe_result.fumble_return_chain = None
+        probe_result.fumble_return_dice = 0
+        probe_result.fumble_return_yards = 0
+        probe_result.fumble_end_zone_depth = 0
+        probe_result.fumble_end_zone_roll = ""
+        probe_result.fumble_end_zone_touchdown = False
+        probe_result.replay_down = False
+        try:
+            random.setstate(facts.random_state)
+            probe._handle_fumble(
+                probe_result, self.state.ball_position, fumble_yards,
+                outcome.down_before, self.state.yards_to_go,
+            )
+            replayed_state = random.getstate()
+        finally:
+            random.setstate(live_state)
+        saved_chain = retained_result.fumble_return_chain
+        replayed_chain = probe_result.fumble_return_chain
+        if probe_result.replay_down != facts.replay_down:
+            return None
+        # Older offsetting-return previews did not store the recovery roll or
+        # the nullified chain; the replay's offsetting result is the check.
+        legacy_offsetting = facts.replay_down and saved_chain is None
+        if not legacy_offsetting:
+            if (
+                probe_result.fumble_recovery_roll != facts.recovery_roll
+                or (saved_chain is None) != (replayed_chain is None)
+            ):
+                return None
+            if saved_chain is not None and replayed_chain is not None and (
+                replayed_chain.first_roll != saved_chain.first_roll
+                or replayed_chain.first_cell != saved_chain.first_cell
+                or replayed_chain.spot != saved_chain.spot
+                or replayed_chain.offsetting != saved_chain.offsetting
+            ):
+                return None
+            low, high = self.state.possession_team.peripheral.fumble_recovered_range
+            initial_offense_recovers = low <= facts.recovery_roll <= high
+            # Older chained saves recorded the initial recoverer, while the
+            # current replay reports the chain's final possession.
+            if (
+                facts.offense_recovers != probe_result.fumble_recovered
+                and facts.offense_recovers != initial_offense_recovers
+            ):
+                return None
+        # Suppress a second end-zone depth roll while applying the retained play.
+        retained_result.fumble_end_zone_depth = probe_result.fumble_end_zone_depth
+        retained_result.fumble_end_zone_roll = probe_result.fumble_end_zone_roll
+        return replayed_state
+
     def _retained_fumble_preview(
         self, result: PlayResult, state: GameState, *, touchdown: bool, safety: bool,
-        turnover_on_downs: bool, kind: str,
+        turnover_on_downs: bool, kind: str, offense_team: str,
     ) -> str:
         """Describe a completed recovery from the resulting team's viewpoint."""
         recovering_team = state.possession_team.peripheral.short_name
@@ -6146,9 +6405,21 @@ class PaydirtGameEngine:
         if touchdown:
             return f"{chart}: {recovering_team} recovers for a TOUCHDOWN!"
         if safety:
-            return f"{chart}: SAFETY - {state.defense_team.peripheral.short_name} scores 2"
+            chain = result.fumble_return_chain
+            if chain is not None and chain.spot <= 0:
+                return (
+                    f"{chart}: {recovering_team} recovers, return ends in its own end zone - "
+                    f"SAFETY - {state.defense_team.peripheral.short_name} scores 2"
+                )
+            return (
+                f"{chart}: {recovering_team} recovers in its own end zone - SAFETY - "
+                f"{state.defense_team.peripheral.short_name} scores 2"
+            )
         if turnover_on_downs:
-            return f"{chart}: {recovering_team} takes over on downs at {spot_text}"
+            return (
+                f"{chart}: {offense_team} recovers; {recovering_team} takes over on downs "
+                f"at {spot_text}"
+            )
         down_text = format_down_and_distance(
             state.down, state.yards_to_go, 100 - state.ball_position,
         )
@@ -6157,7 +6428,7 @@ class PaydirtGameEngine:
     def _handle_retained_fumble(self, result: PlayResult, kind: str) -> PlayOutcome:
         """Apply a retained fumble whose recovery was resolved before the choice."""
         down_before, ytg_before = self.state.down, self.state.yards_to_go
-        turnover, touchdown, safety, first_down = self._handle_fumble(
+        turnover, touchdown, safety, first_down, turnover_on_downs = self._handle_fumble(
             result, self.state.ball_position, result.yards, down_before, ytg_before,
         )
         result.turnover, result.touchdown, result.first_down = turnover, touchdown, first_down
@@ -6168,7 +6439,7 @@ class PaydirtGameEngine:
             result=result,
             yards_gained=yards,
             turnover=turnover,
-            turnover_on_downs=turnover and result.fumble_recovered and not touchdown and not safety,
+            turnover_on_downs=turnover_on_downs,
             touchdown=touchdown,
             safety=safety,
             first_down=first_down,
@@ -6218,7 +6489,7 @@ class PaydirtGameEngine:
         down_before, ytg_before = self.state.down, self.state.yards_to_go
         result.dice_roll = punt_roll
         result.punt_snap_fumble = True
-        turnover, touchdown, safety, first_down = self._handle_fumble(
+        turnover, touchdown, safety, first_down, turnover_on_downs = self._handle_fumble(
             result, ball_position, result.yards, down_before, ytg_before,
         )
         result.turnover, result.touchdown, result.first_down = turnover, touchdown, first_down
@@ -6229,7 +6500,7 @@ class PaydirtGameEngine:
             result=result,
             yards_gained=yards,
             turnover=turnover,
-            turnover_on_downs=turnover and result.fumble_recovered and not touchdown and not safety,
+            turnover_on_downs=turnover_on_downs,
             touchdown=touchdown,
             safety=safety,
             first_down=first_down,
@@ -6386,12 +6657,16 @@ class PaydirtGameEngine:
             if not accept_penalty:
                 facts = outcome.pending_fumble_facts
                 if state["retained_result"].punt_snap_fumble:
-                    # The recovery was already rolled before the choice. Restore
-                    # the dice stream to just after that roll so any chained
-                    # fumble return replays identically, then apply the result
-                    # whose recovery the choice preview described.
-                    if facts is not None and facts.random_state is not None:
-                        random.setstate(facts.random_state)
+                    # The recovery was already rolled before the choice. Commit
+                    # those previewed rolls to the dice stream so they are
+                    # consumed exactly once, then apply the result the preview
+                    # described without rolling recovery or any chain again.
+                    if facts is not None:
+                        restore_state = self._pending_fumble_post_state(
+                            outcome, state["retained_result"], state["retained_result"].yards,
+                        ) or facts.random_state
+                        if restore_state is not None:
+                            random.setstate(restore_state)
                     if facts is not None and facts.replay_down:
                         # Offsetting fouls on the return nullify the play. Nothing
                         # is applied: the down replays from the original spot.
@@ -6409,6 +6684,11 @@ class PaydirtGameEngine:
                 completed.description = f"{state['retained_penalty'].raw_result} declined; " + completed.description
                 completed.result.description = completed.description
                 return completed
+            facts = outcome.pending_fumble_facts
+            if facts is not None and facts.random_state is not None:
+                # Enforcing discards the previewed recovery rolls, including
+                # the saved stream after a portable checkpoint restore.
+                random.setstate(facts.random_state)
             penalty = state["retained_penalty"]
             _, position, down, distance, first_down = resolve_penalty(
                 penalty.raw_result, state["field_pos_before"], down=state["down_before"],
@@ -7008,7 +7288,7 @@ class PaydirtGameEngine:
         """Consume one explicitly owned snap using its separate zero-credit proxy."""
         field_before = self.state.field_position_str()
         retained = result.fumble_recovered
-        turnover, touchdown, safety, first_down = self._handle_fumble(
+        turnover, touchdown, safety, first_down, turnover_on_downs = self._handle_fumble(
             result, position, 0, down, distance)
         result.turnover = turnover
         result.fumble_spot = 0  # Physical contact/recovery spots remain unknown.
@@ -7021,7 +7301,7 @@ class PaydirtGameEngine:
         return PlayOutcome(
             play_type=PlayType.FIELD_GOAL, defense_type=DefenseType.STANDARD,
             result=result, yards_gained=0, turnover=turnover,
-            turnover_on_downs=retained and turnover, touchdown=touchdown, safety=safety,
+            turnover_on_downs=turnover_on_downs, touchdown=touchdown, safety=safety,
             first_down=first_down, field_goal_made=False,
             field_position_before=field_before, field_position_after=self.state.field_position_str(),
             down_before=down, down_after=self.state.down, description=description,

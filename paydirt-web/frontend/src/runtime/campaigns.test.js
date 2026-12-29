@@ -1,9 +1,11 @@
 import {withWriterLease} from './writerLease';
 import { expect, it, vi } from 'vitest';
-import { createCampaignRepository, campaignRepository, relinkCampaignGame, simulateFixture, correctCampaignResult } from './campaigns';
+import { createCampaignRepository, campaignRepository, relinkCampaignGame, simulateFixture, correctCampaignResult, resetCampaignFixture } from './campaigns';
 import { gameFetch } from './gameFetch';
+import { gameLibrary } from './gameLibrary';
 vi.mock('./writerLease',async()=>{const actual=await vi.importActual('./writerLease');return {...actual,withWriterLease:vi.fn(async(keys,action)=>action())}});
 vi.mock('./gameFetch',()=>({gameFetch:vi.fn()}));
+vi.mock('./gameLibrary',async()=>{const actual=await vi.importActual('./gameLibrary');return {...actual,gameLibrary:{...actual.gameLibrary,list:vi.fn(),put:vi.fn(),remove:vi.fn()}}});
 function storage(){const stores={campaigns:new Map(),games:new Map()};return {stores,openDatabase:async()=>({close(){},transaction(){const copies=Object.fromEntries(Object.entries(stores).map(([k,v])=>[k,new Map(v)]));let pending=0,aborted=false;const tx={abort(){aborted=true;queueMicrotask(()=>tx.onabort?.())},objectStore:name=>({get:id=>req(()=>copies[name].get(id)),getAll:()=>req(()=>[...copies[name].values()]),put:value=>req(()=>copies[name].set(value.id,structuredClone(value))),delete:id=>req(()=>copies[name].delete(id))})};function finish(){queueMicrotask(()=>{if(!pending&&!aborted){for(const name of Object.keys(stores)){stores[name].clear();for(const [k,v] of copies[name])stores[name].set(k,v)}tx.oncomplete?.()}})}function req(fn){pending++;const r={};queueMicrotask(()=>{if(aborted)return;r.result=fn();r.onsuccess?.();pending--;finish()});return r}finish();return tx}})}}
 const campaign={id:'c',name:'Test season',participants:[],fixtures:[]};
 it('persists independent campaigns with explicit revisions',async()=>{const db=storage(),repo=createCampaignRepository(db);const first=await repo.put(campaign,0);expect(first.revision).toBe(1);await repo.put({...campaign,id:'other'},0);expect((await createCampaignRepository(db).list()).length).toBe(2);await expect(repo.put({...campaign,name:'stale'},0)).rejects.toThrow(/another tab/);expect((await repo.get('c')).campaign.name).toBe('Test season')});
@@ -52,5 +54,77 @@ it('opens a restored completed fixture as read-only without rebinding or recordi
 });
 
 it('rejects stale campaign actions before calling the engine',async()=>{const record={id:'c',revision:1,campaign};const get=vi.spyOn(campaignRepository,'get').mockResolvedValue({...record,revision:2}),put=vi.spyOn(campaignRepository,'put').mockResolvedValue(record);gameFetch.mockResolvedValue({ok:true,json:async()=>campaign});gameFetch.mockClear();try{await expect(simulateFixture(record,'f')).rejects.toThrow(/changed.*tab/i);expect(gameFetch).not.toHaveBeenCalled();expect(put).not.toHaveBeenCalled()}finally{get.mockRestore();put.mockRestore()}});
+
+it('resets an orphaned fixture through the campaign command and persists the revision',async()=>{
+ const live={...campaign,fixtures:[{id:'f',status:'in_progress',game_id:'engine-1'}]};
+ const record={id:'c',revision:2,campaign:live};
+ const get=vi.spyOn(campaignRepository,'get').mockResolvedValue(record);
+ const put=vi.spyOn(campaignRepository,'put').mockResolvedValue({id:'c',revision:3,campaign:{...live,revision:3}});
+ gameLibrary.list.mockResolvedValue([]);
+ gameFetch.mockResolvedValue({ok:true,json:async()=>({...live,revision:3})});
+ gameFetch.mockClear();
+ try {
+  const saved=await resetCampaignFixture(record,'f');
+  expect(gameFetch).toHaveBeenCalledWith(expect.stringMatching(/\/api\/campaign\/reset$/),expect.objectContaining({method:'POST'}));
+  expect(JSON.parse(gameFetch.mock.calls.at(-1)[1].body)).toEqual({campaign:live,fixture_id:'f',expected_game_id:'engine-1'});
+  expect(put).toHaveBeenCalledWith(expect.objectContaining({revision:3}),2);
+  expect(saved.revision).toBe(3);
+ } finally { get.mockRestore(); put.mockRestore(); }
+});
+
+it('refuses to reset a fixture when a matching saved game appears before confirmation',async()=>{
+ const live={...campaign,fixtures:[{id:'f',status:'in_progress',game_id:'engine-1'}]};
+ const record={id:'c',revision:2,campaign:live};
+ const get=vi.spyOn(campaignRepository,'get').mockResolvedValue(record);
+ const put=vi.spyOn(campaignRepository,'put');
+ let leased=false;
+ withWriterLease.mockImplementationOnce(async (keys,action)=>{expect(keys).toEqual(['campaign:c']);leased=true;try{return await action()}finally{leased=false}});
+ gameLibrary.list.mockImplementation(async()=>{expect(leased).toBe(true);return [{id:'save',metadata:{campaignId:'c',fixtureId:'f',gameId:'engine-1'}}]});
+ gameFetch.mockClear();
+ try {
+  await expect(resetCampaignFixture(record,'f')).rejects.toThrow(/saved game now exists/i);
+  expect(gameFetch).not.toHaveBeenCalled();
+  expect(put).not.toHaveBeenCalled();
+ } finally { get.mockRestore(); put.mockRestore(); }
+});
+
+it('leaves mismatched checkpoints untouched when restarting an orphaned fixture',async()=>{
+ const live={...campaign,fixtures:[{id:'f',status:'in_progress',game_id:'engine-1'}]};
+ const record={id:'c',revision:2,campaign:live};
+ const stale={id:'stale',name:'Old save',checkpoint:'opaque',revision:4,metadata:{campaignId:'c',fixtureId:'f',gameId:'old-engine',phase:'playing'}};
+ const get=vi.spyOn(campaignRepository,'get').mockResolvedValue(record);
+ const put=vi.spyOn(campaignRepository,'put').mockResolvedValue({id:'c',revision:3,campaign:{...live,revision:3}});
+ gameLibrary.list.mockResolvedValue([stale]);
+ gameLibrary.put.mockClear();
+ gameLibrary.remove.mockClear();
+ gameFetch.mockResolvedValue({ok:true,json:async()=>({...live,revision:3})});
+ gameFetch.mockClear();
+ try {
+  const saved=await resetCampaignFixture(record,'f');
+  expect(gameLibrary.put).not.toHaveBeenCalled();
+  expect(gameLibrary.remove).not.toHaveBeenCalled();
+  expect(gameFetch).toHaveBeenCalledWith(expect.stringMatching(/\/api\/campaign\/reset$/),expect.anything());
+  expect(saved.revision).toBe(3);
+ } finally { get.mockRestore(); put.mockRestore(); }
+});
+
+it('does not partially change saved games when campaign reset fails to persist',async()=>{
+ const live={...campaign,fixtures:[{id:'f',status:'in_progress',game_id:'engine-1'}]};
+ const record={id:'c',revision:2,campaign:live};
+ const stale={id:'stale',name:'Old save',checkpoint:'opaque',revision:4,metadata:{campaignId:'c',fixtureId:'f',gameId:'old-engine',phase:'playing'}};
+ const get=vi.spyOn(campaignRepository,'get').mockResolvedValue(record);
+ const put=vi.spyOn(campaignRepository,'put').mockRejectedValueOnce(new Error('Storage full'));
+ gameLibrary.list.mockResolvedValue([stale]);
+ gameLibrary.put.mockClear();
+ gameLibrary.remove.mockClear();
+ gameFetch.mockResolvedValue({ok:true,json:async()=>({...live,revision:3})});
+ gameFetch.mockClear();
+ try {
+  await expect(resetCampaignFixture(record,'f')).rejects.toThrow('Storage full');
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(gameLibrary.put).not.toHaveBeenCalled();
+  expect(gameLibrary.remove).not.toHaveBeenCalled();
+ } finally { get.mockRestore(); put.mockRestore(); }
+});
 
 it('passes an existing correction lease and sends only engine identity plus accepted revision',async()=>{const record={id:'c',campaign,revision:4},lease={keys:['campaign:c','game:g']};const get=vi.spyOn(campaignRepository,'get').mockResolvedValue(record),put=vi.spyOn(campaignRepository,'put').mockResolvedValue({...record,revision:5});gameFetch.mockResolvedValue({ok:true,json:async()=>campaign});withWriterLease.mockClear();try{await correctCampaignResult(record,'f','restored-runtime',3,lease);expect(withWriterLease).toHaveBeenCalledWith(['campaign:c'],expect.any(Function),lease);expect(JSON.parse(gameFetch.mock.calls.at(-1)[1].body)).toEqual({campaign,fixture_id:'f',game_id:'restored-runtime',expected_result_revision:3});expect(put).toHaveBeenCalledWith(campaign,4)}finally{get.mockRestore();put.mockRestore()}});

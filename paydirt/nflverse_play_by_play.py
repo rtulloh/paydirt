@@ -140,6 +140,11 @@ def _return_result(row: Mapping[str, object]) -> str:
     return _marked_numeric(yards, _flag(row, "out_of_bounds"))
 
 
+def is_onside_kickoff(row: Mapping[str, object]) -> bool:
+    """Return whether a source row describes an onside kickoff."""
+    return re.search(r"\bonside\b", _text(row, "desc"), re.IGNORECASE) is not None
+
+
 def _has_kick_return(row: Mapping[str, object]) -> bool:
     """Exclude zero placeholders on nonreturn kicks from the return sample."""
     if any(_flag(row, key) for key in (
@@ -553,6 +558,9 @@ def classify_nflverse_rows(
             continue
 
         if play_type == "kickoff":
+            if is_onside_kickoff(row):
+                diagnostics["kickoff_onside"] += 1
+                continue
             kicking_team = defense
             receiving_team = offense
             has_return = _has_kick_return(row)

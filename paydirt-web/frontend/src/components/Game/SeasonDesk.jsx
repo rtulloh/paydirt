@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNativeLibrary } from '../../runtime/useNativeLibrary';
 import * as api from '../../runtime/campaigns';
+import { gameLibrary } from '../../runtime/gameLibrary';
+import { matchingSavedGame } from '../../runtime/savedGameLinks';
 import { gameFetch } from '../../runtime/gameFetch';
 import { API_BASE } from '../../config';
 import TeamIdentityCard from './TeamIdentityCard';
@@ -314,12 +316,18 @@ function Leaders({ leaders = {} }) {
   </div>;
 }
 
-function SeasonSchedule({ view, busy, onPlay, onSaves, onSimulate, onStop, onPostseason, onEdit, followedId }) {
+function SeasonSchedule({ view, busy, onPlay, onSaves, onSimulate, onStop, onPostseason, onEdit, followedId, savedGames, onRetrySavedGames, onResetFixture }) {
   const [week, setWeek] = useState('all');
   const [onlyFollowed, setOnlyFollowed] = useState(true);
   const [playoffSize, setPlayoffSize] = useState(2);
   const participants = Object.fromEntries(view.participants.map(p => [p.id, p]));
   const fixtures = view.fixtures;
+  const savedStatus = savedGames?.status || 'loading';
+  const savedGameFor = fixture => savedStatus === 'ready'
+    ? matchingSavedGame(savedGames?.records || [], view.id, fixture)
+    : null;
+  const missingSave = savedStatus === 'ready'
+    && fixtures.some(fixture => fixture.status === 'in_progress' && !savedGameFor(fixture));
   return <section className="season-card">
     <div className="season-row"><h2>Schedule & results</h2><div className="season-actions">
       {!view.locked_definition && fixtures.every(f => f.status === 'scheduled') && <button disabled={busy} onClick={onEdit}>Edit schedule</button>}
@@ -329,6 +337,10 @@ function SeasonSchedule({ view, busy, onPlay, onSaves, onSimulate, onStop, onPos
         {[...new Set(fixtures.map(fixture => fixture.week))].map(value => <option key={value}>{value}</option>)}
       </select></label>
     </div></div>
+    {savedStatus === 'error' && <div role="alert" className="season-error">
+      Could not check saved games: {savedGames.error}
+      <button disabled={busy} onClick={onRetrySavedGames}>Retry saved games</button>
+    </div>}
     <SeasonTable headers={['Week', 'Round', 'Away', 'Home', 'Result / status', 'Action']}
       rows={fixtures.filter(f => (week === 'all' || String(f.week) === week) && (!followedId || !onlyFollowed || f.home_id === followedId || f.away_id === followedId)).map(fixture => [
         fixture.week, fixture.phase, edition(participants[fixture.away_id]), edition(participants[fixture.home_id]),
@@ -336,9 +348,16 @@ function SeasonSchedule({ view, busy, onPlay, onSaves, onSimulate, onStop, onPos
         fixture.status === 'scheduled'
           ? <button disabled={busy} aria-label="Play fixture" onClick={() => onPlay(fixture)}>Play</button>
           : fixture.status === 'in_progress'
-            ? <button disabled={busy} onClick={onSaves}>Resume in saved games</button>
+            ? savedStatus === 'ready'
+              ? savedGameFor(fixture)
+                ? <button disabled={busy} onClick={onSaves}>Resume in saved games</button>
+                : <div className="season-missing-save"><span>Saved game missing</span><button disabled={busy} onClick={() => onResetFixture(fixture)}>Restart fixture</button></div>
+              : savedStatus === 'error'
+                ? <span className="season-missing-save">Saved games unavailable</span>
+                : <span>Checking saved games…</span>
             : <BoxScore fixture={fixture} participants={participants} />,
       ])} />
+    {missingSave && <p className="season-note">An in-progress fixture has no matching saved game and cannot be resumed. Restart the fixture to mark it unplayed, or restore its season export.</p>}
     <div className="season-actions season-spaced">
       <button disabled={busy || !fixtures.some(f => f.status === 'scheduled' && (week === 'all' || String(f.week) === week))}
         onClick={() => onSimulate(week)}>Simulate unplayed {week === 'all' ? 'games' : 'week'}</button>
@@ -368,20 +387,33 @@ export default function SeasonDesk({ onMenu, onPlay, onSaves }) {
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState([]);
+  const [savedGames, setSavedGames] = useState({ status: 'loading', records: [], error: '' });
   const input = useRef(null);
   const cancel = useRef(false);
+  const mounted = useRef(true);
+  const savedGamesRequest = useRef(0);
   const record = records.find(item => item.id === selected);
   const currentView = view?.id === record?.id ? view : null;
 
+  function reloadSavedGames() {
+    const request = ++savedGamesRequest.current;
+    setSavedGames({ status: 'loading', records: [], error: '' });
+    gameLibrary.list().then(
+      records => { if (mounted.current && request === savedGamesRequest.current) setSavedGames({ status: 'ready', records, error: '' }); },
+      failure => { if (mounted.current && request === savedGamesRequest.current) setSavedGames({ status: 'error', records: [], error: failure.message }); },
+    );
+  }
   async function reload(id) {
     const next = await api.listCampaigns();
     setRecords(next);
     setSelected(previous => id || (next.some(item => item.id === previous) ? previous : next[0]?.id || ''));
+    reloadSavedGames();
   }
   useEffect(() => {
+    mounted.current = true;
     reload().catch(failure => setError(failure.message));
     api.getCampaignTemplates().then(setTemplates).catch(failure => setError(failure.message));
-    return () => { cancel.current = true; };
+    return () => { cancel.current = true; mounted.current = false; savedGamesRequest.current += 1; };
   }, []);
   useEffect(() => {
     let active = true;
@@ -430,6 +462,13 @@ export default function SeasonDesk({ onMenu, onPlay, onSaves }) {
         setRecords(previous => previous.map(item => item.id === current.id ? current : item));
       }
       await reload(current.id);
+    });
+  }
+  async function resetFixture(fixture) {
+    if (!window.confirm('Restart this fixture? It will be marked unplayed so a new game can be started. Any mismatched saved game stays in Saved games as an orphan.')) return;
+    await run(async () => {
+      const saved = await api.resetCampaignFixture(record, fixture.id);
+      await reload(saved.id);
     });
   }
   async function postseason(size) {
@@ -553,7 +592,8 @@ export default function SeasonDesk({ onMenu, onPlay, onSaves }) {
           </li>)}</ul> : <p>No completed games yet.</p>}
         </section>}
         {tab === 'Schedule' && <SeasonSchedule key={record.id} view={currentView} followedId={followed?.id} busy={busy} onPlay={fixture => { setError(''); setPendingGame(fixture); }} onSaves={onSaves}
-          onSimulate={simulate} onStop={() => { cancel.current = true; }} onPostseason={postseason} onEdit={() => setEditingSchedule(true)} />}
+          onSimulate={simulate} onStop={() => { cancel.current = true; }} onPostseason={postseason} onEdit={() => setEditingSchedule(true)}
+          savedGames={savedGames} onRetrySavedGames={reloadSavedGames} onResetFixture={resetFixture} />}
         {tab === 'Team statistics' && <TeamStatistics view={currentView} />}
         {tab === 'Leaders' && <Leaders leaders={currentView.leaders} />}
         <div className="season-actions season-spaced">

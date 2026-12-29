@@ -23,6 +23,7 @@ from paydirt.campaigns import (
     export_campaign,
     import_campaign,
     record_result,
+    reset_fixture,
     resume_fixture,
     seed_postseason,
     start_fixture,
@@ -72,6 +73,11 @@ class ResumeCampaignRequest(CampaignRequest):
     fixture_id: str
     old_game_id: str
     new_game_id: str
+
+
+class ResetCampaignRequest(CampaignRequest):
+    fixture_id: str
+    expected_game_id: str
 
 
 class PostseasonCampaignRequest(CampaignRequest):
@@ -429,6 +435,10 @@ def register_campaign_operations(registry: OperationRegistry, context: Any) -> N
         campaign = _domain(validate_campaign, request.campaign)
         _linked_game(context, campaign, request.fixture_id, request.new_game_id)
         return _domain(resume_fixture, campaign, request.fixture_id, request.old_game_id, request.new_game_id)
+
+    @registry.post("/api/campaign/reset")
+    async def reset(request: ResetCampaignRequest) -> dict:
+        return _domain(reset_fixture, request.campaign, request.fixture_id, request.expected_game_id)
 
     @registry.post("/api/campaign/postseason")
     async def postseason(request: PostseasonCampaignRequest) -> dict:

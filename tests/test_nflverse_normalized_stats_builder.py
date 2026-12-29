@@ -110,6 +110,7 @@ def _write_source(
     *,
     weekly_overrides: dict[tuple[str, str], int] | None = None,
     identical_profiles: bool = False,
+    extra_pbp: tuple[dict, ...] = (),
 ) -> tuple[Path, Path]:
     source = tmp_path / "source"
     source.mkdir()
@@ -141,6 +142,7 @@ def _write_source(
         _pbp_row(play_type="kickoff", posteam="AAA", defteam="BBB", kick_distance=55),
         _pbp_row(play_type="pass", posteam="BBB", defteam="AAA", interception=1,
                  return_yards=15),
+        *extra_pbp,
     ]
     _write_gzip_csv(source / "stats_team_reg_2026.csv.gz", regular)
     _write_gzip_csv(source / "stats_team_week_2026.csv.gz", weekly)
@@ -212,6 +214,32 @@ def test_exporter_cli_writes_normalized_stats(tmp_path: Path) -> None:
     stats = json.loads((output / "Alphas.json").read_text())
     assert stats["defense"]["passing"]["sacks"] == 3
     assert stats["defense"]["passing"]["sack_yards"] == 18
+
+
+def test_exporter_excludes_onside_kickoffs_from_normal_kickoff_stats(tmp_path: Path) -> None:
+    from scripts.build_nflverse_normalized_stats import build_normalized_stats
+
+    source, _ = _write_source(
+        tmp_path,
+        extra_pbp=(
+            _pbp_row(
+                play_type="kickoff",
+                posteam="BBB",
+                defteam="AAA",
+                kick_distance=8,
+                desc="Kicker kicks onside 8 yards from AAA 35 to AAA 43.",
+            ),
+        ),
+    )
+    stats = build_normalized_stats(
+        regular_path=source / "stats_team_reg_2026.csv.gz",
+        weekly_path=source / "stats_team_week_2026.csv.gz",
+        pbp_path=source / "play_by_play_2026.csv.gz",
+        season=2026,
+        team_map={"AAA": "Alphas", "BBB": "Betas"},
+    )
+
+    assert stats["Alphas"]["special_teams"]["kickoff"] == {"attempts": 2, "yards": 125}
 
 
 def test_exporter_rejects_weekly_totals_that_do_not_reconcile(tmp_path: Path) -> None:

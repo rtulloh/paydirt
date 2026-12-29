@@ -1,8 +1,9 @@
 import { withWriterLease, assertSavedRevision } from './writerLease';
 import { API_BASE } from '../config';
 import { gameFetch } from './gameFetch';
-import { openLibraryDB, validateGameRecord } from './gameLibrary';
+import { gameLibrary, openLibraryDB, validateGameRecord } from './gameLibrary';
 import { routeRepository } from './nativeLibrary';
+import { matchingSavedGame } from './savedGameLinks';
 
 function campaignIdentity(campaign) {
   if (!campaign || typeof campaign.id !== 'string' || !campaign.id) throw new Error('Invalid season identity.');
@@ -207,5 +208,19 @@ async function updateCampaign(record, path, fields = {}, lease) {
 export function simulateFixture(record,fixtureId){return updateCampaign(record,'simulate',{fixture_id:fixtureId});}
 export function advancePostseason(record,size){return updateCampaign(record,'postseason',{size});}
 export function editCampaignSchedule(record,fixtures){return updateCampaign(record,'definition',{fixtures});}
+export function resetCampaignFixture(record,fixtureId){
+ return withCampaignWriter(record, async () => {
+  const fixture = record.campaign.fixtures.find(item => item.id === fixtureId);
+  if (!fixture || fixture.status !== 'in_progress' || !fixture.game_id) throw new Error('Only an in-progress fixture can be reset.');
+  const linked = await gameLibrary.list();
+  if (matchingSavedGame(linked, record.id, fixture)) {
+   throw new Error('A saved game now exists for this fixture. Reload the season before restarting it.');
+  }
+  const campaign = await campaignCommand('reset', { campaign: record.campaign, fixture_id: fixtureId, expected_game_id: fixture.game_id });
+  const saved = await campaignRepository.put(campaign, record.revision);
+  active.set(saved.id, saved);
+  return saved;
+ });
+}
 export function correctCampaignResult(record,fixtureId,gameId,expectedResultRevision,lease){return updateCampaign(record,'correct',{fixture_id:fixtureId,game_id:gameId,expected_result_revision:expectedResultRevision},lease);}
 export function duplicateCampaign(record,name){return withCampaignWriter(record,async()=>saveCampaign(await campaignCommand('duplicate',{campaign:record.campaign,name}),0));}

@@ -265,16 +265,123 @@ def test_checkpoint_without_toss_fields_restores_as_resolved(client):
     assert state.ot_receiving_home is None
 
 
-def test_checkpoint_corruption_is_atomic(client):
+@pytest.mark.parametrize('chart_file', ['offense.csv', 'defense.csv', 'special.csv'])
+def test_checkpoint_accepts_chart_data_updates(client, chart_file):
+    """Corrected public chart CSVs do not invalidate existing saved games."""
+    game_id = new_game(client)
+    data = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    data['teams']['home']['hashes'][chart_file] = 'a' * 64
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+
+    assert restored.status_code == 200, restored.text
+    resumed = routes.games[restored.json()['game_id']]
+    assert resumed['home_team'].id == 'Ironclads'
+    assert resumed['home_team'].season == '2026'
+
+
+@pytest.mark.parametrize('metadata_file', ['team.yaml', 'roster.json'])
+def test_checkpoint_metadata_change_is_atomic(client, metadata_file):
+    """Team metadata remains bound to the saved edition."""
     game_id = new_game(client)
     before = set(routes.games)
     exported = client.post(f'/api/game/checkpoint/{game_id}')
     assert exported.status_code == 200
     data = json.loads(exported.json()['checkpoint'])
-    data['teams']['home']['hashes']['offense.csv'] = '0' * 64
+    data['teams']['home']['hashes'][metadata_file] = '0' * 64
     response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
     assert response.status_code == 400
     assert set(routes.games) == before
+
+
+def test_checkpoint_rejects_malformed_chart_hash(client):
+    """Chart updates still require a well-formed SHA-256 identity entry."""
+    game_id = new_game(client)
+    before = set(routes.games)
+    data = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    data['teams']['home']['hashes']['offense.csv'] = 'not-a-sha256'
+
+    response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+
+    assert response.status_code == 400
+    assert set(routes.games) == before
+
+
+def test_checkpoint_chart_file_change_restores_but_metadata_change_rejects(
+    client, tmp_path, monkeypatch,
+):
+    """Changed chart bytes resume while changed metadata fails atomically."""
+    source = Path(routes.SEASONS_DIR) / '2026'
+    season_dir = tmp_path / '2031'
+    shutil.copytree(source, season_dir)
+    rules = season_dir / '2031.yaml'
+    rules.write_text((season_dir / '2026.yaml').read_text().replace('2026', '2031'))
+    (season_dir / '2026.yaml').unlink()
+    monkeypatch.setattr(routes, 'get_all_season_paths', lambda: [tmp_path])
+    game_id = new_game(client, season='2031')
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+
+    chart_path = season_dir / 'Thunderhawks' / 'offense.csv'
+    chart_path.write_text(chart_path.read_text() + '\n')
+    restored = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+    assert restored.status_code == 200, restored.text
+
+    metadata_path = season_dir / 'Ironclads' / 'team.yaml'
+    metadata_path.write_text(metadata_path.read_text() + '\n')
+    before = set(routes.games)
+    rejected = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+    assert rejected.status_code == 400
+    assert set(routes.games) == before
+
+
+@pytest.mark.parametrize('play_as_home', [True, False])
+def test_checkpoint_chart_update_rebuilds_medium_run_bias(client, play_as_home):
+    """Medium AI run bias is recomputed from the current chart after restore."""
+    game_id = new_game(client, difficulty='medium', play_as_home=play_as_home)
+    game = routes.games[game_id]
+    expected = game['ai']._run_bias
+    game['ai']._run_bias = expected + 1.0
+    data = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    data['teams']['home']['hashes']['offense.csv'] = 'b' * 64
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+
+    assert restored.status_code == 200, restored.text
+    resumed = routes.games[restored.json()['game_id']]
+    assert resumed['ai']._run_bias == expected
+
+
+def test_checkpoint_chart_update_rebuilds_hard_ai_analysis(client):
+    """Hard AI caches cannot preserve analysis from superseded chart bytes."""
+    game_id = new_game(client, difficulty='hard')
+    ai = routes.games[game_id]['ai']
+    ai.opponent_model.record_opponent_play(1, 10, 'run', 5, is_pass=False)
+    opponent_model = ai.opponent_model.to_dict()
+    fresh_play = ai.team_analyzer.suggest_play(1, 10)['recommended_play']
+    fresh_weights = ai.offense_strategy.weights(1, 10, [], True)
+    stats_cache = ai.team_analyzer.offense._stats_cache
+    wrong_play = next(
+        name for name in stats_cache
+        if name != fresh_play and ai.team_analyzer.offense.PLAY_TYPE_MAP.get(name) == 'pass'
+    )
+    for name, stats in list(stats_cache.items()):
+        stats_cache[name] = replace(
+            stats, success_rate=100.0 if name == wrong_play else 0.0,
+        )
+    stale_play = min(fresh_weights, key=fresh_weights.get)
+    ai.offense_strategy._score_cache[(1, 10)] = {
+        play: 10.0 if play == stale_play else 0.0 for play in fresh_weights
+    }
+    data = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    data['teams']['home']['hashes']['offense.csv'] = 'c' * 64
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+
+    assert restored.status_code == 200, restored.text
+    resumed = routes.games[restored.json()['game_id']]['ai']
+    assert resumed.team_analyzer.suggest_play(1, 10)['recommended_play'] == fresh_play
+    assert resumed.offense_strategy.weights(1, 10, [], True) == fresh_weights
+    assert resumed.opponent_model.to_dict() == opponent_model
 
 
 @pytest.mark.parametrize('payload', ['{}', 'null', '{', '{"version":999}', 'NaN'])
@@ -446,6 +553,53 @@ def test_checkpoint_without_pending_fumble_facts_still_restores(client):
     assert restored['engine'].play_log[-1].pending_fumble_facts is None
 
 
+def test_checkpoint_without_fumble_end_zone_fields_still_restores(client):
+    """Checkpoints written before end-line fumble depth reuse omit both fields."""
+    from paydirt.game_state import PlayOutcome
+    from paydirt.play_resolver import (
+        DefenseType,
+        PlayResult,
+        PlayType,
+        ResultType,
+    )
+
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    result = PlayResult(
+        result_type=ResultType.FUMBLE,
+        yards=20,
+        fumble_recovery_roll=20,
+        fumble_recovered=True,
+        fumble_resolved=True,
+    )
+    engine.play_log.append(PlayOutcome(
+        play_type=PlayType.MEDIUM_PASS, defense_type=DefenseType.STANDARD,
+        result=result, description='Synthetic logged fumble',
+    ))
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    data = json.loads(checkpoint)
+    result_records = []
+    stack = [data['engine']['attrs']['play_log']['sequence'][-1]['attrs']['result']]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get('record') == 'paydirt.play_resolver.PlayResult':
+                result_records.append(node['attrs'])
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    assert result_records
+    for attrs in result_records:
+        attrs.pop('fumble_end_zone_depth')
+        attrs.pop('fumble_end_zone_roll')
+    response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+    assert response.status_code == 200, response.text
+    restored = routes.games[response.json()['game_id']]
+    restored_result = restored['engine'].play_log[-1].result
+    assert restored_result.fumble_end_zone_depth == 0
+    assert restored_result.fumble_end_zone_roll == ''
+
+
 def test_checkpoint_without_designation_fields_restores_unmodified(client):
     """Checkpoints written before designation preservation omit both pace flags."""
     from paydirt.game_state import PlayOutcome
@@ -520,6 +674,85 @@ def test_checkpoint_preserves_pending_fumble_facts(client):
     assert facts.recovery_roll == 20
     assert facts.offense_recovers is True
     assert facts.ball_position == pending.pending_fumble_facts.ball_position
+
+
+def _pending_fumble_outcome(random_state, post_random_state):
+    from paydirt.game_state import PendingFumbleFacts, PlayOutcome
+    from paydirt.play_resolver import DefenseType, PlayResult, PlayType, ResultType
+
+    facts = PendingFumbleFacts(
+        recovery_roll=20,
+        offense_recovers=True,
+        possession_home=True,
+        ball_position=12,
+        down=2,
+        yards_to_go=4,
+        touchdown=False,
+        safety=False,
+        turnover_on_downs=False,
+        home_score=7,
+        away_score=0,
+        preview='Snap fumble (F - 10): HOME recovers',
+        random_state=random_state,
+        post_random_state=post_random_state,
+    )
+    return facts, PlayOutcome(
+        play_type=PlayType.PUNT, defense_type=DefenseType.STANDARD,
+        result=PlayResult(result_type=ResultType.FUMBLE, yards=-10),
+        pending_fumble_facts=facts,
+    )
+
+
+def test_checkpoint_without_post_random_state_still_restores(client):
+    """Checkpoints written before post-recovery RNG capture omit the new field."""
+    import random
+
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    facts, outcome = _pending_fumble_outcome(
+        random.Random(123).getstate(), random.Random(456).getstate(),
+    )
+    engine.play_log.append(outcome)
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    data = json.loads(checkpoint)
+    fumble_records = []
+    stack = [data['engine']['attrs']['play_log']['sequence'][-1]]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get('record') == 'paydirt.game_state.PendingFumbleFacts':
+                fumble_records.append(node['attrs'])
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    assert fumble_records
+    for attrs in fumble_records:
+        attrs.pop('post_random_state')
+    response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+    assert response.status_code == 200, response.text
+    restored = routes.games[response.json()['game_id']]['engine'].play_log[-1]
+    assert restored.pending_fumble_facts is not None
+    assert restored.pending_fumble_facts.post_random_state is None
+    assert restored.pending_fumble_facts.random_state == facts.random_state
+
+
+def test_checkpoint_preserves_pending_fumble_post_random_state(client):
+    """Pending fumble facts retain both the pre-choice and post-recovery RNG states."""
+    import random
+
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    facts, outcome = _pending_fumble_outcome(
+        random.Random(123).getstate(), random.Random(456).getstate(),
+    )
+    engine.play_log.append(outcome)
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    response = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+    assert response.status_code == 200, response.text
+    restored = routes.games[response.json()['game_id']]['engine'].play_log[-1]
+    assert restored.pending_fumble_facts is not None
+    assert restored.pending_fumble_facts.random_state == facts.random_state
+    assert restored.pending_fumble_facts.post_random_state == facts.post_random_state
 
 
 def test_checkpoint_serializes_retained_return_chain(client):

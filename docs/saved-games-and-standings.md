@@ -10,6 +10,15 @@ select **Resume** to continue, or **View final** for a finished game. Checkpoint
 chart years, the governing rules, game/AI state, supported pending decisions, statistics, and history.
 A pending coin toss reopens as a coin toss. A saved final does not count again in campaign standings.
 
+A season schedule verifies the linked saved game by campaign, fixture, and engine game identity
+before offering **Resume in saved games** for an in-progress fixture. If that checkpoint is missing
+or mismatched, the fixture shows **Saved game missing** and can be restarted back to an unplayed
+fixture after confirmation; restart rechecks saved games and refuses if a matching checkpoint has
+appeared. A mismatched checkpoint for the restarted fixture remains listed in Saved games as an
+orphaned season save. It cannot be resumed against the season, but can be exported as a standalone
+game or deleted. A failed saved-game storage read is shown as an error with a retry rather than
+reported as a missing save.
+
 For a completed campaign save, **Review recorded result** compares the saved engine final with
 the season's accepted result. Confirm to replace that result and recompute standings and team
 statistics; the prior result remains in correction history. Cancel leaves it unchanged. This
@@ -30,12 +39,15 @@ CPU point-after offers **Retry automatic try** when its action was rejected; a p
 save failure must be resolved before that retry can run.
 
 Use **Export** in Saved games, or **Export season** in Seasons, for a portable JSON backup.
-Exporting a linked fixture exports its whole season; import that file from Seasons so its
-schedule, results and active games stay together. Imports
-are validated, and missing/changed chart editions or rules produce an error rather than silently
-substituting another team year. Season exports include active fixture checkpoints; importing creates
-a separate campaign and remaps its linked identities. No chart files or private source material
-are embedded. Keep the referenced compatible charts available at the destination.
+Exporting an active linked fixture exports its whole season; an orphaned season save exports as a
+standalone game. Import a season file from Seasons so its schedule, results and active games stay
+together. Imports
+are validated. Missing chart editions, changed team metadata such as `team.yaml` or `roster.json`,
+or incompatible rules produce an error rather than silently substituting another team year.
+Corrected chart CSV data can resume against the current validated chart edition while preserving
+saved play state and history. Season exports include active fixture checkpoints; importing creates a
+separate campaign and remaps its linked identities. No chart files or private source material are
+embedded. Keep the referenced compatible charts available at the destination.
 
 Browser-owned saves survive ordinary browser restarts in the same origin/profile. Clearing site data,
 private browsing, a different browser/device, or an application origin change are separate boundaries.

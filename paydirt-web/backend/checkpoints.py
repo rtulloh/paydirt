@@ -60,6 +60,11 @@ RECORD_DEFAULTS = {
     game_state.PlayOutcome: {'pending_fumble_facts': None,
                               'out_of_bounds_designation': False,
                               'in_bounds_designation': False},
+    game_state.PendingFumbleFacts: {'post_random_state': None},
+    play_resolver.PlayResult: {
+        'fumble_end_zone_depth': 0,
+        'fumble_end_zone_roll': '',
+    },
     # Added with the interactive overtime coin toss. Older saves had no toss
     # screen, so their recorded winner was already resolved.
     game_state.GameState: {
@@ -106,6 +111,7 @@ OBJECT_TYPES = {
     'paydirt.ai_analysis.TeamAnalyzer', 'paydirt.ai_analysis.OffenseAnalyzer',
     'paydirt.ai_analysis.DefenseAnalyzer', 'paydirt.offense_strategy.OffensiveStrategy',
 }
+CHART_DATA_FILES = ('offense.csv', 'defense.csv', 'special.csv')
 
 
 def _matches(value: Any, annotation: Any) -> bool:
@@ -212,7 +218,7 @@ def _validate_object(template: Any, decoded: dict) -> None:
 
 def chart_identity(team: Any, directory: Path) -> dict:
     """Bind a portable catalog edition to all runtime chart/rule/roster inputs."""
-    required = ('offense.csv', 'defense.csv', 'special.csv', 'team.yaml')
+    required = (*CHART_DATA_FILES, 'team.yaml')
     hashes = {}
     for name in (*required, 'roster.json'):
         path = directory / name
@@ -255,7 +261,7 @@ def restored_season_rules(
 
 
 def chart_identity_matches(identity: Any, actual: dict) -> bool:
-    """Compare a checkpoint identity while allowing only known rules upgrades."""
+    """Allow chart refreshes and known rules upgrades, but bind team metadata."""
     if not isinstance(identity, dict) or set(identity) != {'season', 'team_id', 'hashes'}:
         return False
     if identity['season'] != actual['season'] or identity['team_id'] != actual['team_id']:
@@ -264,7 +270,12 @@ def chart_identity_matches(identity: Any, actual: dict) -> bool:
     if not isinstance(saved_hashes, dict) or set(saved_hashes) != set(actual['hashes']):
         return False
     for name, current_hash in actual['hashes'].items():
-        if name == 'rules':
+        if name in CHART_DATA_FILES:
+            saved_hash = saved_hashes[name]
+            if not (isinstance(saved_hash, str) and len(saved_hash) == 64
+                    and all(char in '0123456789abcdef' for char in saved_hash)):
+                return False
+        elif name == 'rules':
             if not rules_hash_matches(actual['season'], saved_hashes[name], current_hash):
                 return False
         elif saved_hashes[name] != current_hash:
@@ -485,7 +496,11 @@ def parse_checkpoint(text: str) -> dict:
 
 
 def restore_checkpoint(data: dict, game: dict) -> dict:
-    """Decode against a freshly built trusted session, before registration."""
+    """Decode a trusted session and rebuild chart-derived AI analysis.
+
+    Learned opponent state and coaching RNG streams remain restored session
+    state; chart analyzers are rememoized from the currently bound catalog.
+    """
     codec = Codec(game)
     # A hard AI provides templates for all supported analysis objects, even when
     # the saved game uses a different difficulty or an optional object is absent.
@@ -512,6 +527,9 @@ def restore_checkpoint(data: dict, game: dict) -> dict:
         raise ValueError('Reserved session key')
     if session.get('human_is_home') is not game['human_is_home']:
         raise ValueError('Invalid control side')
+    cpu_chart = (engine.state.home_chart if not game['human_is_home']
+                 else engine.state.away_chart)
+    ai.set_team(cpu_chart)
     game.update(session)
     game.update(engine=engine, ai=ai, created_at=datetime.now())
     return game

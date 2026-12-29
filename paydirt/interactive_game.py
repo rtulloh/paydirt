@@ -2767,6 +2767,8 @@ def handle_penalty_decision(
     elif safety_preview:
         print(f"    {play_result.description}")
         print(f"    -> {safety_preview}")
+    elif outcome.pending_fumble_facts is not None and penalty_choice.play_result_preview:
+        print(f"    {penalty_choice.play_result_preview}")
     elif play_result.result_type == ResultType.FUMBLE:
         # Fumble - show the play result and recovery from transaction
         print(f"    {play_result.description}")
@@ -2904,9 +2906,9 @@ def handle_penalty_decision(
         # Option 1 is always the play result
         if safety_preview:
             print(f"    [1] Accept PLAY result: {safety_preview}")
-        elif is_punt_penalty and outcome.pending_fumble_facts is not None:
-            # RULE-034: the engine already resolved this snap fumble's recovery,
-            # so its preview is the authoritative description of keeping it.
+        elif outcome.pending_fumble_facts is not None and penalty_choice.play_result_preview:
+            # RULE-034: the engine already resolved this fumble's recovery, so
+            # its preview is the authoritative description of keeping it.
             print(f"    [1] Accept PLAY result: {penalty_choice.play_result_preview}")
         elif is_punt_penalty and play_result.fumble_recovered:
             print(f"    [1] Accept PLAY result: {play_result.description}")

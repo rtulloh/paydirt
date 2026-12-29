@@ -1,5 +1,7 @@
 import { API_BASE } from '../config';
 import { gameLibrary, validateGameRecord } from './gameLibrary';
+import { rawGameFetch } from './gameFetch';
+import { standaloneMetadata } from './savedGameLinks';
 
 export function newLibraryId() {
   return globalThis.crypto.randomUUID();
@@ -23,6 +25,22 @@ export async function restoreCheckpoint(record, fetcher = globalThis.fetch) {
   return responseBody(await fetcher(`${API_BASE}/api/game/restore`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checkpoint: record.checkpoint }),
   }));
+}
+
+export async function detachCheckpoint(record, fetcher = rawGameFetch) {
+  validateGameRecord(record);
+  const response = await fetcher(`${API_BASE}/api/game/checkpoint-detach`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checkpoint: record.checkpoint }),
+  });
+  const body = await responseBody(response);
+  if (typeof body?.checkpoint !== 'string' || !body.checkpoint) {
+    throw new Error('The game engine returned an unreadable checkpoint response.');
+  }
+  return validateGameRecord({
+    ...record,
+    checkpoint: body.checkpoint,
+    metadata: standaloneMetadata(record.metadata),
+  });
 }
 
 export function exportCheckpoint(record) {

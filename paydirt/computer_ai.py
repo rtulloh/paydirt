@@ -139,6 +139,16 @@ def _defensive_situation_rank(situation: PenaltySituation) -> tuple[int, int, in
     return (100 - situation.ball_position, situation.down, situation.yards_to_go)
 
 
+def _offensive_situation_rank(situation: PenaltySituation) -> tuple[int, int, int, int]:
+    """Rank an offense situation as the offense values it; higher is better."""
+    return (
+        int(situation.first_down),
+        situation.ball_position,
+        -situation.down,
+        -situation.yards_to_go,
+    )
+
+
 def _foul_hands_offense_a_kneel_out(
     game: PaydirtGameEngine, outcome, best_index: int | None,
 ) -> bool:
@@ -2248,6 +2258,18 @@ class ComputerAI:
                 # Keep the actual gain on a tie; never discard it for a shorter
                 # equivalent first down, including a half-distance penalty.
                 return (chosen_index is None, chosen_index)
+            situations = outcome.penalty_situations
+            if (isinstance(retained, PenaltySituation)
+                    and isinstance(situations, dict) and situations):
+                best_rank = _offensive_situation_rank(retained)
+                best_index = None
+                for index, situation in situations.items():
+                    if not isinstance(situation, PenaltySituation):
+                        continue
+                    rank = _offensive_situation_rank(situation)
+                    if rank > best_rank:
+                        best_rank, best_index = rank, index
+                return (best_index is None, best_penalty_idx if best_index is None else best_index)
             best_penalty = None
             if filtered_penalties:
                 # Sort penalties: Prefer auto_first_down, then most yards

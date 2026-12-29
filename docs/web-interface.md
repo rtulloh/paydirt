@@ -101,6 +101,8 @@ Call the coin toss and follow the receive/kick prompts. The engine handles openi
 ## Game Screen
 
 The scoreboard and field show the current period, score, possession, field position, down, distance, and clock.
+Teams switch ends of the field at the end of every quarter. The ball and
+first-down markers remain measured from the offense's own goal after each swap.
 Each team's remaining timeouts appear as **TO: n** beneath its score, including
 zero. **Call timeout** requests a timeout for your team; the opponent's count
 is also visible whether you play home or away.
@@ -120,8 +122,8 @@ TE Short/Long**), the engine result narrative, and the compact resolution trace
 (for example `(O:34→"BLACK" | D:2→"-3" | black)`). The trace keeps total rolls,
 raw chart results, priority results and breakaway, punt, kickoff, interception,
 fumble and return segments without repeating component-level dice breakdowns.
-Scoring, turnovers, commentary, rule explanations and the updated field position
-remain visible, and the live result banner uses the same narrative and trace.
+Scoring, turnovers, commentary, rule explanations, and the updated field position
+remain visible in the play log.
 Older saved entries without the structured labels fall back to a fixed play-key
 name map and retain their recorded description.
 
@@ -156,8 +158,8 @@ Resolve penalty choices when prompted. Penalties on kickoff and other returns ar
 engine without a prompt; the only return decision — keeping a recovered fumble or taking the
 penalty against the returner — is offered to the kicking team, and the CPU keeps the recovery.
 The dialog shows engine-provided previews of the retained play and available
-penalties, including their resulting down, distance and field position when
-the engine can project them without another roll.
+penalties, including which team recovered a fumble and the resulting down,
+distance and field position when the engine can project them without another roll.
 After your touchdown, choose **KICK XP (1 PT)** or, when enabled by the season,
 **GO FOR 2!**. Choosing **GO FOR 2!** opens a try-play selector with the legal
 run and pass calls (keys 1–9). Pick a play and select **TRY 2 POINTS**, or

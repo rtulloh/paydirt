@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { exportCheckpoint, importCheckpoint, restoreCheckpoint, saveCheckpoint } from './checkpoints';
+import { detachCheckpoint, exportCheckpoint, importCheckpoint, restoreCheckpoint, saveCheckpoint } from './checkpoints';
 const checkpoint = '{"schema":1,"large":900719925474099312345}';
 const record = { id: 'one', name: 'A saved game', checkpoint, metadata: { gameId: 'game-one' }, revision: 2, savedAt: '2026-11-18T10:00:00Z' };
 describe('portable checkpoint files and operations', () => {
@@ -31,5 +31,18 @@ describe('portable checkpoint files and operations', () => {
     expect(await restoreCheckpoint(record, fetcher)).toEqual(result);
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ checkpoint });
     await expect(restoreCheckpoint(record, async () => ({ ok: false, json: async () => ({ detail: 'Changed charts' }) }))).rejects.toThrow('Changed charts');
+  });
+  it('detaches an orphaned checkpoint into a standalone file identity', async () => {
+    const linked = { ...record, metadata: { campaignId: 'season', fixtureId: 'fixture', gameId: 'game-one', homeTeam: { season: '2026', name: 'Ironclads' } } };
+    const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ checkpoint: '{"detached":true}' }) }));
+    const detached = await detachCheckpoint(linked, fetcher);
+    expect(fetcher.mock.calls[0][0]).toContain('/api/game/checkpoint-detach');
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ checkpoint });
+    expect(detached.checkpoint).toBe('{"detached":true}');
+    expect(detached.metadata).toEqual({ gameId: 'game-one', homeTeam: { season: '2026', name: 'Ironclads' } });
+    expect(detached.id).toBe(linked.id);
+  });
+  it('rejects detach responses without a valid checkpoint', async () => {
+    await expect(detachCheckpoint(record, async () => ({ ok: true, json: async () => ({}) }))).rejects.toThrow(/checkpoint/i);
   });
 });
