@@ -281,3 +281,13 @@ def test_web_narration_module_is_in_public_worker_allowlist():
 
 def test_play_presentation_module_is_in_public_worker_allowlist():
     assert "paydirt/play_presentation.py" in builder().PUBLIC_FILES
+
+
+def test_team_tendencies_modules_and_config_are_in_public_worker_allowlist():
+    """Browser routes load 2025 identity profiles through the staged sidecar."""
+    required = {
+        "paydirt/team_tendencies.py",
+        "paydirt/tendency_policy.py",
+        "config/team-tendencies/2025.yaml",
+    }
+    assert required <= set(builder().PUBLIC_FILES)

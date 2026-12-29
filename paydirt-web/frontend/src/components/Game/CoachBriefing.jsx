@@ -74,6 +74,7 @@ export default function CoachBriefing({
             <button
               type="button"
               onClick={onClose}
+              disabled={busy}
               className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-200 hover:border-amber-400"
             >
               Hide panel

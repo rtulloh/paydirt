@@ -3,9 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SeasonDesk from './SeasonDesk';
 import * as api from '../../runtime/campaigns';
+import { gameLibrary } from '../../runtime/gameLibrary';
 import { gameFetch } from '../../runtime/gameFetch';
 
 vi.mock('../../runtime/nativeLibrary', () => ({ libraryTransport: { enabled: vi.fn(async () => false) } }));
+vi.mock('../../runtime/gameLibrary', () => ({ gameLibrary: { list: vi.fn() } }));
 vi.mock('../../runtime/campaigns', () => ({
   listCampaigns: vi.fn(), viewCampaign: vi.fn(), duplicateCampaign: vi.fn(),
   editCampaignSchedule: vi.fn(), createCampaign: vi.fn(), getCampaignTemplates: vi.fn(),
@@ -66,24 +68,47 @@ beforeEach(() => {
     ranking_policy: 'Win percentage, point differential, points for, name',
   }));
   api.getCampaignTemplates.mockResolvedValue([]);
+  gameLibrary.list.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
 
-it('offers Coach Assist for profiled fixtures and forwards the choice to the campaign start', async () => {
+async function openGameSetup() {
   api.startCampaignGame.mockResolvedValue({ game_id: 'g', game_state: {}, campaign });
   render(<SeasonDesk onMenu={() => {}} onPlay={() => {}} />);
   await screen.findByRole('heading', { name: campaign.name });
   fireEvent.click(screen.getByRole('tab', { name: 'Schedule' }));
   fireEvent.click(screen.getByRole('button', { name: 'Play fixture' }));
-  const dialog = screen.getByRole('dialog', { name: 'Game setup' });
+  const dialog = within(screen.getByRole('dialog', { name: 'Game setup' }));
+  await dialog.findByLabelText('Coach Assist');
+  return dialog;
+}
 
-  const coachAssist = await within(dialog).findByLabelText('Coach Assist');
-  expect(coachAssist).toHaveValue('hints');
-  expect(within(dialog).getByTestId('campaign-identity')).toHaveTextContent('Run-first offense');
+it.each([
+  ['easy', 'hints'],
+  ['medium', 'off'],
+  ['hard', 'off'],
+])('submits the default Coach Assist mode for %s', async (difficulty, expected) => {
+  const dialog = await openGameSetup();
+  fireEvent.change(dialog.getByLabelText('Difficulty'), { target: { value: difficulty } });
+  expect(dialog.getByLabelText('Coach Assist')).toHaveValue(expected);
+  fireEvent.click(dialog.getByRole('button', { name: 'Start game' }));
+
+  await waitFor(() => expect(api.startCampaignGame).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'one' }),
+    'f',
+    { human_is_home: true, difficulty, coach_assist: expected },
+  ));
+});
+
+it('offers Coach Assist for profiled fixtures and forwards the choice to the campaign start', async () => {
+  const dialog = await openGameSetup();
+  const coachAssist = dialog.getByLabelText('Coach Assist');
+  expect(coachAssist).toHaveValue('off');
+  expect(dialog.getByTestId('campaign-identity')).toHaveTextContent('Run-first offense');
   fireEvent.change(coachAssist, { target: { value: 'full' } });
-  fireEvent.change(within(dialog).getByLabelText('Difficulty'), { target: { value: 'hard' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Start game' }));
+  fireEvent.change(dialog.getByLabelText('Difficulty'), { target: { value: 'hard' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Start game' }));
 
   await waitFor(() => expect(api.startCampaignGame).toHaveBeenCalledWith(
     expect.objectContaining({ id: 'one' }),

@@ -453,6 +453,7 @@ class GameStateResponse(BaseModel):
     away_end_zone_interception_policy: str = "touchback"
     coach_available: bool = False
     coach_assist: str = "off"
+    coach_panel_hidden: bool = False
     coach_briefing: Optional[dict[str, Any]] = None
     default_play: Optional[str] = None
     default_label: Optional[str] = None
@@ -486,7 +487,8 @@ class GameIdRequest(BaseModel):
 
 class CoachAssistRequest(BaseModel):
     game_id: str
-    coach_assist: str
+    coach_assist: Optional[str] = None
+    coach_panel_hidden: Optional[bool] = None
 
 
 class CPUPlayResponse(BaseModel):
@@ -1042,8 +1044,10 @@ def _coach_response_fields(
         else:
             default_key, default_label, default_source = choice, _DEFENSE_LABELS[choice], "coach"
 
+    briefing_id = int(game.get("coach_briefing_id", 0) or 0)
     briefing = {
-        "briefing_id": int(game.get("coach_briefing_id", 0) or 0),
+        "briefing_id": briefing_id,
+        "auto_open": briefing_id != game.get("coach_consumed_briefing_id"),
         "mode": mode,
         "side": "offense" if player_offense else "defense",
         "own_lines": helper.own_coaching_lines(player_offense),
@@ -1219,6 +1223,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         season=game.get("season", "1983"),
         rules_season=str(game.get("rules_season") or game["engine"].season_rules.season),
         play_history=game.get("play_history", []),
+        coach_panel_hidden=game.get("coach_panel_hidden") is True,
         **_coach_response_fields(game, player_offense),
     )
     return response
@@ -1488,17 +1493,25 @@ async def new_game(request: NewGameRequest):
 
 @registry.post("/api/game/coach-assist")
 async def set_coach_assist(request: CoachAssistRequest) -> dict:
-    """Change human guidance without changing CPU difficulty or play choices."""
+    """Update the coaching mode or briefing visibility for the current game."""
     if request.game_id not in games:
         raise HTTPException(status_code=404, detail="Game not found")
+    if request.coach_assist is None and request.coach_panel_hidden is None:
+        raise HTTPException(status_code=422, detail="Provide a coaching mode or panel visibility.")
+
     game = games[request.game_id]
-    mode = _normalize_coach_assist(request.coach_assist)
-    if mode != "off" and not _coach_available(game):
-        raise HTTPException(
-            status_code=400,
-            detail="Coach assist is unavailable for this matchup: no team tendency profile exists.",
-        )
-    _apply_coach_assist(game, mode)
+    if request.coach_assist is not None:
+        mode = _normalize_coach_assist(request.coach_assist)
+        if mode != "off" and not _coach_available(game):
+            raise HTTPException(
+                status_code=400,
+                detail="Coach assist is unavailable for this matchup: no team tendency profile exists.",
+            )
+        _apply_coach_assist(game, mode)
+    if request.coach_panel_hidden is not None:
+        game["coach_panel_hidden"] = request.coach_panel_hidden
+        if not request.coach_panel_hidden:
+            game.pop("coach_consumed_briefing_id", None)
     return {"game_state": game_state_to_response(game)}
 
 
@@ -1913,6 +1926,10 @@ async def execute_play(request: PlayRequest):
         or result.pending_penalty_decision
         or result.penalty_applied
     )
+
+    if _effective_coach_assist(game) != "off":
+        # Consume the pre-snap briefing before the response can open a new possession's.
+        game["coach_consumed_briefing_id"] = game.get("coach_briefing_id")
 
     _record_coach_observation(
         game,

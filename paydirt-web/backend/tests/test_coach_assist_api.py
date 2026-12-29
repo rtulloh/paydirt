@@ -374,6 +374,86 @@ def test_checkpoint_roundtrip_preserves_coach_state_and_old_saves_default_off(
     assert old_state["default_play"] in {"7", "A"}
 
 
+def test_briefing_collapses_after_a_snap_and_reopens_for_a_new_possession(
+    client: TestClient, profiled_teams: dict[str, TeamTendencies]
+) -> None:
+    game_id = _start_game(client, coach_assist="hints")["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(game, human_offense=True)
+    state_url = f"/api/game/state/{game_id}"
+    before = client.get(state_url).json()["coach_briefing"]
+    assert before.get("auto_open", True) is True
+
+    refused = client.post(
+        "/api/game/execute", json={"game_id": game_id, "player_play": "invalid", "cpu_play": "A"}
+    )
+    assert refused.status_code == 400
+    assert client.get(state_url).json()["coach_briefing"].get("auto_open", True) is True
+
+    result = client.post(
+        "/api/game/execute", json={"game_id": game_id, "player_play": "1", "cpu_play": "A"}
+    )
+    assert result.status_code == 200, result.text
+    after = result.json()["game_state"]
+    assert after["coach_briefing"]["briefing_id"] == before["briefing_id"]
+    assert after["coach_briefing"].get("auto_open", True) is False
+    assert after["coach_panel_hidden"] is False
+    assert after["coach_assist"] == "hints"
+    assert client.get(state_url).json()["coach_briefing"]["auto_open"] is False
+
+    checkpoint = client.post(f"/api/game/checkpoint/{game_id}").json()["checkpoint"]
+    restored = client.post("/api/game/restore", json={"checkpoint": checkpoint})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["game_state"]["coach_briefing"]["auto_open"] is False
+
+    reopened = client.post(
+        "/api/game/coach-assist",
+        json={"game_id": restored.json()["game_id"], "coach_panel_hidden": False},
+    )
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["game_state"]["coach_briefing"]["auto_open"] is True
+
+    _set_scrimmage(game, human_offense=False)
+    next_briefing = client.get(state_url).json()["coach_briefing"]
+    assert next_briefing["briefing_id"] > before["briefing_id"]
+    assert next_briefing["auto_open"] is True
+
+
+def test_hidden_coach_panel_survives_possession_change_and_checkpoint(
+    client: TestClient, profiled_teams: dict[str, TeamTendencies]
+) -> None:
+    data = _start_game(client, coach_assist="hints")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(game, human_offense=True)
+    before = client.get(f"/api/game/state/{game_id}").json()
+    hidden = client.post(
+        "/api/game/coach-assist", json={"game_id": game_id, "coach_panel_hidden": True}
+    )
+    assert hidden.status_code == 200, hidden.text
+    assert hidden.json()["game_state"]["coach_panel_hidden"] is True
+    assert before["coach_panel_hidden"] is False
+
+    _set_scrimmage(game, human_offense=False)
+    after = client.get(f"/api/game/state/{game_id}").json()
+    assert after["coach_briefing"]["side"] == "defense"
+    assert after["coach_briefing"]["briefing_id"] > before["coach_briefing"]["briefing_id"]
+    assert after["coach_briefing"]["auto_open"] is True
+    assert after["coach_assist"] == "hints"
+    assert after["coach_panel_hidden"] is True
+
+    checkpoint = client.post(f"/api/game/checkpoint/{game_id}").json()["checkpoint"]
+    restored = client.post("/api/game/restore", json={"checkpoint": checkpoint})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["game_state"]["coach_panel_hidden"] is True
+    reopened = client.post(
+        "/api/game/coach-assist",
+        json={"game_id": restored.json()["game_id"], "coach_panel_hidden": False},
+    )
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["game_state"]["coach_panel_hidden"] is False
+
+
 def test_coach_assist_setting_does_not_change_cpu_play_selection(client, profiled_teams):
     off_game = _start_game(client, coach_assist="off", difficulty="hard")
     full_game = _start_game(client, coach_assist="full", difficulty="hard")

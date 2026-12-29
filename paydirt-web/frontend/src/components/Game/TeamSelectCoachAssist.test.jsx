@@ -86,11 +86,36 @@ describe('TeamSelectPhase Coach Assist', () => {
     expect(screen.getByTestId('identity-card-away')).toHaveTextContent('Base 4-3');
     expect(screen.queryByText(/PROE/)).not.toBeInTheDocument();
     const group = screen.getByRole('group', { name: 'Coach Assist' });
-    expect(group.querySelector('button[aria-pressed="true"]')).toHaveTextContent('Hints');
+    expect(group.querySelector('button[aria-pressed="true"]')).toHaveTextContent('Off');
 
     fireEvent.click(screen.getByRole('button', { name: 'Full' }));
+    fireEvent.click(screen.getByRole('button', { name: 'hard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AWAY' }));
     fireEvent.click(screen.getByRole('button', { name: 'START GAME' }));
-    await waitFor(async () => expect((await submittedBody()).coach_assist).toBe('full'));
+    await waitFor(async () => expect(await submittedBody()).toMatchObject({
+      difficulty: 'hard', play_as_home: false, coach_assist: 'full',
+    }));
+  });
+
+  it.each([
+    ['easy', 'hints'],
+    ['medium', 'off'],
+    ['hard', 'off'],
+  ])('submits the default Coach Assist mode for %s', async (difficulty, expected) => {
+    stubSeasonCatalog({
+      2026: [
+        { ...unprofiledTeams[0], tendencies: { ...profile('Synthetic Alpha', 'Run-first offense'), season: 2026 } },
+        unprofiledTeams[1],
+      ],
+    });
+    render(<TeamSelectPhase onTeamSelected={vi.fn()} />);
+    await screen.findByTestId('home-select');
+    fireEvent.click(screen.getByRole('button', { name: difficulty }));
+    fireEvent.click(screen.getByRole('button', { name: 'START GAME' }));
+    await waitFor(async () => expect(await submittedBody()).toMatchObject({
+      difficulty,
+      coach_assist: expected,
+    }));
   });
 
   it('omits identity cards and Coach Assist controls when no profile exists', async () => {

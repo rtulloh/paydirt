@@ -19,7 +19,8 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
   const [opponentSeason, setOpponentSeason] = useState(null);
   const [playerIsHome, setPlayerIsHome] = useState(true);
   const [difficulty, setDifficulty] = useState('medium');
-  const [coachAssist, setCoachAssist] = useState('hints');
+  const [coachAssistOverride, setCoachAssistOverride] = useState(null);
+  const coachAssist = coachAssistOverride ?? (difficulty === 'easy' ? 'hints' : 'off');
 
   const { setGameId, updateGameState, setIsKickoff, setCurrentSeason } = useGameStore.getState();
 
@@ -248,7 +249,7 @@ const TeamSelectPhase = ({ onTeamSelected, onBackToMenu }) => {
                             key={value}
                             type="button"
                             aria-pressed={coachAssist === value}
-                            onClick={() => setCoachAssist(value)}
+                            onClick={() => setCoachAssistOverride(value)}
                             className={`px-4 py-2 rounded-lg font-medium transition-all ${coachAssist === value ? 'bg-amber-500 text-gray-950' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
                           >{label}</button>
                         ))}

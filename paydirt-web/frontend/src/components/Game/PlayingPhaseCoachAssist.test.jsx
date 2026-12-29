@@ -204,7 +204,40 @@ describe('PlayingPhase Coach Assist', () => {
     expect(within(drawer).queryByText('Opponent')).not.toBeInTheDocument();
   });
 
-  it('shows the briefing once per briefing id, then keeps only the chip and clock note', async () => {
+  it('collapses a shown briefing after the first play and opens again on a new possession', () => {
+    const before = statePayload({
+      home_team: { id: 'alpha', short_name: 'ALP', name: 'Synthetic Alpha', season: '2026' },
+      away_team: { id: 'beta', short_name: 'BET', name: 'Synthetic Beta', season: '2026' },
+      human_team_id: 'alpha',
+      cpu_team_id: 'beta',
+      coach_briefing: { ...hintsBriefing, auto_open: true },
+      clock_tip: 'Two-minute warning: stop the clock.',
+    });
+    useGameStore.getState().updateGameState(before);
+    render(<PlayingPhase />);
+    expect(screen.getByTestId('coach-briefing')).toBeVisible();
+
+    const after = {
+      ...before,
+      down: 2,
+      coach_briefing: { ...before.coach_briefing, auto_open: false },
+    };
+    act(() => useGameStore.getState().updateGameState(after));
+    expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
+    expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Hints');
+    expect(screen.getByTestId('coach-clock-tip')).toHaveTextContent('Two-minute warning');
+    expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '6');
+
+    act(() => useGameStore.getState().updateGameState({
+      ...after,
+      possession: 'away',
+      player_offense: false,
+      coach_briefing: { ...hintsBriefing, briefing_id: 2, side: 'defense', auto_open: true },
+    }));
+    expect(screen.getByTestId('coach-briefing')).toBeVisible();
+  });
+
+  it('keeps the briefing hidden across possession changes and resume until reopened', async () => {
     useGameStore.setState({
       ...basePlayingState,
       coachAvailable: true,
@@ -216,27 +249,47 @@ describe('PlayingPhase Coach Assist', () => {
       clockTip: 'Two-minute warning: stop the clock.',
     }, true);
 
-    render(<PlayingPhase />);
+    let payload = statePayload({ clock_tip: 'Two-minute warning: stop the clock.' });
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (url.endsWith('/api/game/coach-assist')) {
+        payload = { ...payload, coach_panel_hidden: JSON.parse(options.body).coach_panel_hidden };
+      }
+      return { ok: true, json: async () => ({ game_state: payload }) };
+    }));
+    const { unmount } = render(<PlayingPhase />);
     expect(await screen.findByTestId('coach-briefing')).toBeVisible();
     expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '6');
     expect(screen.queryByTestId('coach-chip')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
-    expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument());
     expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Hints');
     expect(screen.getByTestId('coach-clock-tip')).toHaveTextContent('Two-minute warning');
 
     act(() => {
-      useGameStore.getState().updateGameState(statePayload({ clock_tip: 'Two-minute warning: stop the clock.' }));
+      payload = { ...payload, time_remaining: 680 };
+      useGameStore.getState().updateGameState(payload);
     });
     expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
 
     act(() => {
-      useGameStore.getState().updateGameState(statePayload({
-        coach_briefing: { ...hintsBriefing, briefing_id: 2 },
-        clock_tip: 'Two-minute warning: stop the clock.',
-      }));
+      payload = {
+        ...payload,
+        possession: 'away',
+        player_offense: false,
+        coach_briefing: { ...hintsBriefing, briefing_id: 2, side: 'defense', auto_open: true },
+        default_play: 'A',
+      };
+      useGameStore.getState().updateGameState(payload);
     });
+    expect(screen.getByTestId('defense-mock')).toHaveAttribute('data-default', 'A');
+    expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
+
+    unmount();
+    useGameStore.getState().restoreSession({ game_id: 'restored-coach-game', game_state: payload });
+    render(<PlayingPhase />);
+    expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('coach-chip'));
     expect(await screen.findByTestId('coach-briefing')).toBeVisible();
   });
 
@@ -272,7 +325,7 @@ describe('PlayingPhase Coach Assist', () => {
     expect(within(drawer).getByText(/78% of evaluated chart outcomes/)).toBeVisible();
   });
 
-  it('reopens from the chip and turns spread mode off back to classic defaults', async () => {
+  it('switches Coach Assist off and explicitly enables hints from the chip', async () => {
     useGameStore.setState({
       ...basePlayingState,
       coachAvailable: true,
@@ -283,18 +336,20 @@ describe('PlayingPhase Coach Assist', () => {
       defaultSource: 'coach',
       clockTip: '',
     }, true);
-    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => ({
       ok: true,
       json: async () => url.endsWith('/api/game/coach-assist')
         ? {
-          game_state: statePayload({
-            coach_assist: 'off',
-            coach_briefing: null,
-            default_play: '7',
-            default_label: 'Medium Pass',
-            default_source: 'classic',
-            clock_tip: '',
-          }),
+          game_state: JSON.parse(options.body).coach_assist === 'hints'
+            ? statePayload({ coach_briefing: { ...hintsBriefing, briefing_id: 2 } })
+            : statePayload({
+              coach_assist: 'off',
+              coach_briefing: null,
+              default_play: '7',
+              default_label: 'Medium Pass',
+              default_source: 'classic',
+              clock_tip: '',
+            }),
         }
         : { ok: false, text: async () => '' },
     })));
@@ -303,14 +358,14 @@ describe('PlayingPhase Coach Assist', () => {
     expect(await screen.findByTestId('coach-briefing')).toBeVisible();
     expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '9');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
-    fireEvent.click(screen.getByTestId('coach-chip'));
-    expect(await screen.findByTestId('coach-briefing')).toBeVisible();
-
     fireEvent.click(screen.getByRole('button', { name: 'Off' }));
     await waitFor(() => expect(useGameStore.getState().coachAssist).toBe('off'));
     expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
     expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Off');
     expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '');
+
+    fireEvent.click(screen.getByTestId('coach-chip'));
+    expect(await screen.findByTestId('coach-briefing')).toBeVisible();
+    expect(useGameStore.getState().coachAssist).toBe('hints');
   });
 });

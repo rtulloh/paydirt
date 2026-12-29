@@ -220,14 +220,18 @@ show it again for the current call whenever a helper is present, regardless of
 difficulty. Use `?` for the full compact-mode menu and `/` for statistics.
 The browser game exposes the same independent **Coach Assist** setting in team
 selection and campaign **Game setup** whenever at least one selected team has a
-tendency profile. It defaults to `hints` when profiles are available. In game,
-the briefing appears once per possession change and collapses to a **Coach**
-chip that can reopen it or switch between `Off`, `Hints`, and `Full`; a
-**Scouting details** drawer shows the profiles, observed sample, and
-definitions. The browser uses classic defaults immediately when Coach Assist is
-off, highlights the engine-selected default play while it is on, and shows no
-PROE or separate `Recommended:` line. Unprofiled seasons and legacy saves keep
-the classic interface.
+tendency profile. Easy defaults to **Hints**. Medium and Hard default to **Off**.
+An explicit coaching choice in game setup carries over if you change difficulty
+before starting. In game, the briefing opens on the first eligible call of a
+possession and collapses to the **Coach** chip after the first submitted play
+the engine accepts. **Hide panel** keeps the briefing closed across possessions
+and when you resume the saved game. In either case, the selected coaching mode
+stays active. Select the **Coach** chip to reopen the briefing. The mode controls
+let you switch between **Off**, **Hints**, and **Full**. The **Scouting details**
+drawer shows the profiles, observed sample, and definitions. The browser uses
+classic defaults immediately when Coach Assist is off and highlights the
+engine-selected default play while it is on. Unprofiled seasons and legacy saves
+without coach-assist settings keep the classic interface.
 
 | Level | What it shows |
 |-------|---------------|

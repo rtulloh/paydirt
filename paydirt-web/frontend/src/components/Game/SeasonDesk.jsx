@@ -788,7 +788,8 @@ function SeasonSetup({ templates, busy, error, setError, onCreate, onClose }) {
 function GameSetup({ fixture, participants, busy, error, onStart, onClose }) {
   const [side, setSide] = useState('home');
   const [difficulty, setDifficulty] = useState('medium');
-  const [coachAssist, setCoachAssist] = useState('hints');
+  const [coachAssistOverride, setCoachAssistOverride] = useState(null);
+  const coachAssist = coachAssistOverride ?? (difficulty === 'easy' ? 'hints' : 'off');
   const [profiles, setProfiles] = useState({ home: null, away: null });
   const form = useRef(null);
   const coach = useRef(null);
@@ -839,7 +840,7 @@ function GameSetup({ fixture, participants, busy, error, onStart, onClose }) {
         <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
       </select></label>
       {profileAvailable && <>
-        <label>Coach Assist<select value={coachAssist} disabled={busy} onChange={event => setCoachAssist(event.target.value)}>
+        <label>Coach Assist<select value={coachAssist} disabled={busy} onChange={event => setCoachAssistOverride(event.target.value)}>
           <option value="off">Off · classic defaults</option>
           <option value="hints">Hints · identity and scouting</option>
           <option value="full">Full · adds chart-only play suggestions</option>
