@@ -5,6 +5,16 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.5 — Saved-game resume verification
+
+- Verified saved-game identity before offering **Resume** from season
+  schedules. Only an exact campaign, fixture, and game match can resume;
+  missing or mismatched saves now show **Saved game missing** and offer
+  **Restart fixture** (#323).
+- Preserved orphaned season saves instead of mutating them during fixture
+  reset. Orphaned saves can be exported as standalone files or deleted, but
+  cannot be resumed (#323).
+
 ## v1.14.4 — Checkpoint restore across chart updates
 
 - Allowed saved checkpoints to restore after corrected public chart CSV
