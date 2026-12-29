@@ -5,6 +5,18 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.6 — Fumble recovery previews and quarter-end corrections
+
+- Resolve scrimmage fumble recovery before the penalty choice. The penalty dialog
+  names the recovering team and previews the resulting down, distance, and
+  score, while declining the penalty applies the recovery without rerolling it
+  (#254).
+- Do not charge a late spike after the Q4 clock expires, preserving the correct
+  game-end state and remaining down (#322).
+- Switch the displayed field sides at the end of every quarter, keeping the ball
+  and first-down markers measured from the offense's own goal after each swap
+  (#324).
+
 ## v1.14.5 — Saved-game resume verification
 
 - Verified saved-game identity before offering **Resume** from season
