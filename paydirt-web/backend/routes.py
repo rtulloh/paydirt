@@ -788,6 +788,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         home_timeouts=game["engine"].state.home_timeouts,
         away_timeouts=game["engine"].state.away_timeouts,
         player_offense=player_offense,
+        difficulty=str(game.get("difficulty") or "medium").lower(),
         home_end_zone_interception_return=game["engine"].home_end_zone_interception_return,
         away_end_zone_interception_return=game["engine"].away_end_zone_interception_return,
         home_end_zone_interception_policy=game["engine"].get_end_zone_interception_policy(True),
