@@ -4614,9 +4614,13 @@ class PaydirtGameEngine:
             return
         crossed_halftime = context["quarter_before"] == 2 and self.state.quarter == 3
         play_seconds = (context["time_before"] - self.state.time_remaining) * 60
+        period_ended = (
+            self.state.quarter != context["quarter_before"]
+            or self.state.time_remaining <= 0
+        )
+        if period_ended and context["time_before"] - .333 < .0167:
+            return  # The 20-second cap cannot preserve the ended period.
         if self.state.quarter != context["quarter_before"]:
-            if context["time_before"] <= .333:
-                return  # The 20-second cap cannot preserve the ended period.
             play_seconds = context["time_before"] * 60
         should_apply, _ = self._should_apply_spike_after_play(outcome, play_seconds)
         if not should_apply:

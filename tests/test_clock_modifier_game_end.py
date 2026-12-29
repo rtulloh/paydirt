@@ -131,6 +131,93 @@ def test_completion_plus_spike_can_expire_game_when_completion_leaves_time(
     assert not game.has_untimed_down()
 
 
+@pytest.mark.parametrize(
+    "yards,expected_down",
+    [(4, 2), (14, 1)],
+    ids=["short-of-sticks", "first-down"],
+)
+@pytest.mark.parametrize("seconds", [14, 20])
+def test_late_spike_is_not_charged_when_play_expires_q4(
+    game: PaydirtGameEngine, seconds: int, yards: int, expected_down: int,
+) -> None:
+    game.state.time_remaining = seconds / 60
+    choice = PenaltyChoice(PlayResult(ResultType.YARDS, yards=yards))
+    with patch("paydirt.game_engine.resolve_play_with_penalties", return_value=choice), patch(
+        "paydirt.game_engine.random.uniform", return_value=40,
+    ):
+        outcome = game.run_play_with_penalty_procedure(
+            PlayType.MEDIUM_PASS, DefenseType.STANDARD, call_spike=True)
+    assert game.state.quarter == 4
+    assert game.state.time_remaining == 0
+    assert game.state.game_over
+    assert not outcome.spike_used
+    assert game.state.down == outcome.down_after == expected_down
+    assert outcome.transaction is not None
+    assert outcome.transaction.final_down == expected_down
+    assert "Spike: additional down." not in outcome.description
+
+
+def test_late_spike_is_not_charged_when_tied_q4_expires(
+    game: PaydirtGameEngine,
+) -> None:
+    game.state.home_score = game.state.away_score = 24
+    game.state.time_remaining = 14 / 60
+    choice = PenaltyChoice(PlayResult(ResultType.YARDS, yards=4))
+    with patch("paydirt.game_engine.resolve_play_with_penalties", return_value=choice), patch(
+        "paydirt.game_engine.random.uniform", return_value=40,
+    ):
+        outcome = game.run_play_with_penalty_procedure(
+            PlayType.MEDIUM_PASS, DefenseType.STANDARD, call_spike=True)
+    assert game.state.quarter == 4
+    assert game.state.time_remaining == 0
+    assert not game.state.game_over
+    assert not outcome.spike_used
+    assert game.state.down == outcome.down_after == 2
+    assert "Spike: additional down." not in outcome.description
+
+
+def test_spike_reopens_game_when_twenty_second_cap_preserves_time(
+    game: PaydirtGameEngine,
+) -> None:
+    game.state.time_remaining = 30 / 60
+    choice = PenaltyChoice(PlayResult(ResultType.YARDS, yards=4))
+    with patch("paydirt.game_engine.resolve_play_with_penalties", return_value=choice), patch(
+        "paydirt.game_engine.random.uniform", return_value=40,
+    ):
+        outcome = game.run_play_with_penalty_procedure(
+            PlayType.MEDIUM_PASS, DefenseType.STANDARD, call_spike=True)
+    assert game.state.time_remaining == pytest.approx(10 / 60, abs=0.001)
+    assert not game.state.game_over
+    assert outcome.spike_used
+    assert game.state.down == outcome.down_after == 3
+    assert "Spike: additional down." in outcome.description
+
+
+@pytest.mark.parametrize("quarter", [1, 2, 3])
+@pytest.mark.parametrize("seconds,applies", [(20, False), (20.5, False), (21, True)])
+def test_spike_period_end_respects_twenty_second_cap_boundary(
+    game: PaydirtGameEngine, quarter: int, seconds: float, applies: bool,
+) -> None:
+    game.state.quarter = quarter
+    game.state.time_remaining = seconds / 60
+    choice = PenaltyChoice(PlayResult(ResultType.YARDS, yards=4))
+    with patch("paydirt.game_engine.resolve_play_with_penalties", return_value=choice), patch(
+        "paydirt.game_engine.random.uniform", return_value=40,
+    ):
+        outcome = game.run_play_with_penalty_procedure(
+            PlayType.MEDIUM_PASS, DefenseType.STANDARD, call_spike=True)
+    assert outcome.spike_used is applies
+    if applies:
+        assert game.state.quarter == quarter
+        assert game.state.time_remaining == pytest.approx(seconds / 60 - .333)
+        assert game.state.down == outcome.down_after == 3
+    else:
+        assert game.state.quarter == quarter + 1
+        assert game.state.time_remaining == 15
+        assert game.state.down == outcome.down_after == 2
+    assert not game.state.game_over
+
+
 @pytest.mark.parametrize("extension", ["tie", "untimed"])
 def test_spike_expiration_preserves_tied_game_and_untimed_down_processing(
     game: PaydirtGameEngine, extension: str,
