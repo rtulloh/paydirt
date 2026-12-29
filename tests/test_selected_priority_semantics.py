@@ -87,10 +87,13 @@ def test_engine_fumble_recovery_and_reroll_do_not_become_interceptions(
     engine.state.is_home_possession = True
     engine.state.ball_position = 40
     rolls = ([(11, "penalty")] if penalty_reroll else []) + [(10, "play"), (recovery, "recovery")]
+    engine_rolls = ([(recovery, "recovery")] if penalty_reroll else []) + (
+        [(12, "return")] if recovery == 39 else []
+    )
     with (
         patch("paydirt.play_resolver.roll_chart_dice", side_effect=rolls),
         patch("paydirt.play_resolver.roll_defense_dice", return_value=(1, 0, 1)),
-        patch("paydirt.game_engine.roll_chart_dice", return_value=(12, "return")),
+        patch("paydirt.game_engine.roll_chart_dice", side_effect=engine_rolls),
     ):
         outcome = engine.run_play_with_penalty_procedure(PlayType.SHORT_PASS, DefenseType.STANDARD)
     assert outcome.result.result_type == ResultType.FUMBLE

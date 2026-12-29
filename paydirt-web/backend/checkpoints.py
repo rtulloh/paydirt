@@ -60,6 +60,11 @@ RECORD_DEFAULTS = {
     game_state.PlayOutcome: {'pending_fumble_facts': None,
                               'out_of_bounds_designation': False,
                               'in_bounds_designation': False},
+    game_state.PendingFumbleFacts: {'post_random_state': None},
+    play_resolver.PlayResult: {
+        'fumble_end_zone_depth': 0,
+        'fumble_end_zone_roll': '',
+    },
     # Added with the interactive overtime coin toss. Older saves had no toss
     # screen, so their recorded winner was already resolved.
     game_state.GameState: {

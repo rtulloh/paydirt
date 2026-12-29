@@ -123,6 +123,9 @@ class PlayResult:
     fumble_spot: int = 0
     fumble_recovered: bool = False
     fumble_resolved: bool = False  # True if fumble recovery was already determined
+    # Resolved end-line depth so a preview and replay do not roll white dice twice.
+    fumble_end_zone_depth: int = 0
+    fumble_end_zone_roll: str = ""
     fumble_return_yards: int = 0
     fumble_return_dice: int = 0
     # A chained return already resolved by a preview. Replaying the retained
@@ -1442,6 +1445,7 @@ def resolve_play_with_penalties(
     defense_chart: DefenseChart,
     play_type: PlayType,
     defense_type: DefenseType,
+    defer_fumble_recovery: bool = False,
 ) -> PenaltyChoice:
     """
     Resolve a play with full penalty procedure per Paydirt rules.
@@ -1459,6 +1463,15 @@ def resolve_play_with_penalties(
 
     iii. If a PI penalty is rolled, there are no further rerolls; the defensive result is cancelled and
          the final outcome of the play is an incomplete pass.
+
+    Args:
+        offense_chart: Offense team chart.
+        defense_chart: Defense team chart.
+        play_type: Play being resolved.
+        defense_type: Selected defensive formation.
+        defer_fumble_recovery: Leave a penalized fumble unresolved so the engine
+            can roll recovery while presenting the penalty choice. A direct
+            resolver call keeps the default immediate recovery roll.
 
     Returns:
         PenaltyChoice with play result and penalty options for the offended team to choose from
@@ -1649,35 +1662,38 @@ def resolve_play_with_penalties(
         if combined.priority in (PriorityResult.INT, PriorityResult.D_INT):
             play_result.result_type = ResultType.INTERCEPTION
         else:
-            # Fumble - roll for recovery NOW so outcome is known before penalty choice
+            # Fumble - roll for recovery NOW so outcome is known before penalty choice,
+            # unless the engine will present a one-sided penalty decision and owns
+            # that roll so enforcing the foul does not consume it.
             play_result.result_type = ResultType.FUMBLE
-            recovery_roll, recovery_desc = roll_chart_dice()
-            fumble_rec_range = offense_chart.peripheral.fumble_recovered_range
-            offense_recovers = fumble_rec_range[0] <= recovery_roll <= fumble_rec_range[1]
+            if not (defer_fumble_recovery and (has_off_penalty != has_def_penalty)):
+                recovery_roll, recovery_desc = roll_chart_dice()
+                fumble_rec_range = offense_chart.peripheral.fumble_recovered_range
+                offense_recovers = fumble_rec_range[0] <= recovery_roll <= fumble_rec_range[1]
 
-            # Add fumble and recovery events to transaction
-            txn.add_event(
-                create_fumble_event(
-                    yards_before_fumble=combined.final_yards,
-                    fumble_spot=combined.final_yards,  # Will be adjusted by game engine with ball position
-                    acting_team=off_team,
+                # Add fumble and recovery events to transaction
+                txn.add_event(
+                    create_fumble_event(
+                        yards_before_fumble=combined.final_yards,
+                        fumble_spot=combined.final_yards,  # Will be adjusted by game engine with ball position
+                        acting_team=off_team,
+                    )
                 )
-            )
-            txn.add_event(
-                create_recovery_event(
-                    recovery_roll=recovery_roll,
-                    recovery_desc=recovery_desc,
-                    offense_recovers=offense_recovers,
-                    recovery_range=fumble_rec_range,
-                    acting_team=off_team if offense_recovers else def_team,
+                txn.add_event(
+                    create_recovery_event(
+                        recovery_roll=recovery_roll,
+                        recovery_desc=recovery_desc,
+                        offense_recovers=offense_recovers,
+                        recovery_range=fumble_rec_range,
+                        acting_team=off_team if offense_recovers else def_team,
+                    )
                 )
-            )
 
-            # Store recovery info on PlayResult
-            play_result.fumble_recovery_roll = recovery_roll
-            play_result.fumble_recovered = offense_recovers
-            play_result.fumble_resolved = True
-            play_result.turnover = not offense_recovers  # Only a turnover if defense recovers
+                # Store recovery info on PlayResult
+                play_result.fumble_recovery_roll = recovery_roll
+                play_result.fumble_recovered = offense_recovers
+                play_result.fumble_resolved = True
+                play_result.turnover = not offense_recovers  # Only a turnover if defense recovers
 
     elif combined.is_incomplete:
         play_result.result_type = ResultType.INCOMPLETE

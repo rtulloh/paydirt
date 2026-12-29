@@ -133,8 +133,8 @@ Resolve penalty choices when prompted. Penalties on kickoff and other returns ar
 engine without a prompt; the only return decision — keeping a recovered fumble or taking the
 penalty against the returner — is offered to the kicking team, and the CPU keeps the recovery.
 The dialog shows engine-provided previews of the retained play and available
-penalties, including their resulting down, distance and field position when
-the engine can project them without another roll.
+penalties, including which team recovered a fumble and the resulting down,
+distance and field position when the engine can project them without another roll.
 After your touchdown, choose **KICK XP (1 PT)** or, when enabled by the season,
 **GO FOR 2!**. Choosing **GO FOR 2!** opens a try-play selector with the legal
 run and pass calls (keys 1–9). Pick a play and select **TRY 2 POINTS**, or

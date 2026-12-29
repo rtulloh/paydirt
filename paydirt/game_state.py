@@ -290,8 +290,10 @@ class PendingFumbleFacts:
     The recovery roll is consumed before the choice is presented, so the
     offended team compares a known football outcome against enforcement
     instead of guessing what a later die would say. ``random_state`` is the
-    stream from just before the recovery roll, so declining leaves the dice
-    exactly where they were while the choice was pending.
+    stream from just before the recovery roll, restored while the choice is
+    pending and kept when the penalty is enforced; ``post_random_state`` is the
+    stream after the resolved recovery and any return rolls, restored when the
+    play is kept so those rolls are consumed exactly once.
 
     A recovery that chains into a return (rolls 17-19 and 37-39) resolves that
     advance during the preview too. Its resolved chain is carried on the
@@ -314,6 +316,7 @@ class PendingFumbleFacts:
     # Offsetting fouls on a chained return nullify the play: the down replays.
     replay_down: bool = False
     random_state: tuple | None = field(default=None, repr=False, compare=False)
+    post_random_state: tuple | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass
