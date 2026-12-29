@@ -1734,7 +1734,15 @@ class ComputerAI:
         return self._weighted_defense(weights)
 
     def _model_defense(self, weights: dict[str, float]) -> DefenseType:
-        """Take the model's top call, with a bounded second-choice risk."""
+        """Select a formation from the opponent model.
+
+        Profiled defenses with a non-zero Blitz tilt sample the full weight
+        map so the bounded team prior is expressed instead of being capped by
+        the legacy second-choice risk. Neutral defenses keep the rank-based
+        top call plus the bounded second-choice roll.
+        """
+        if self._current_tendency_policy().blitz_bias:
+            return self._weighted_defense(weights)
         defense_map = self._model_mapping()
         choices = sorted(
             ((defense_map[key], weight) for key, weight in weights.items()

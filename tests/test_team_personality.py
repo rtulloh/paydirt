@@ -1,7 +1,9 @@
 """Synthetic regressions for team personality layered into CPU coaching."""
 from __future__ import annotations
 
+from collections import Counter
 from math import exp
+from unittest.mock import Mock
 
 import pytest
 
@@ -32,6 +34,19 @@ DEFENSE_CHOICES = [
     DefenseType.SHORT_PASS,
     DefenseType.BLITZ,
 ]
+
+
+def hard_defense_game(*, blitz_bias: float = 0.0):
+    """Return a first-and-10 Hard-defense sample game for the CPU."""
+    game = make_sample_game()
+    attach_profile(game.state.away_chart, blitz_bias=blitz_bias)
+    state = game.state
+    state.is_home_possession = True
+    state.down, state.yards_to_go = 1, 10
+    state.ball_position = 50
+    state.quarter, state.time_remaining = 1, 15.0
+    state.home_score = state.away_score = 0
+    return game
 
 
 def attach_profile(chart, *, run_bias: float = 0.0, blitz_bias: float = 0.0) -> None:
@@ -458,6 +473,89 @@ def test_hard_defense_identity_is_a_bounded_prior_not_an_override(monkeypatch) -
 
     ai._tendency_blitz_bias = 0.0
     assert ai._apply_defense_personality(base) == base
+
+
+def test_profiled_hard_model_selection_uses_bounded_weight_shares() -> None:
+    game = hard_defense_game(blitz_bias=1.0)
+    ai = create_computer_ai("hard", game, cpu_is_home=False)
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"A": 0.8, "B": 0.2}
+    )
+    ai._formation_rng().seed(20261229)
+
+    calls = Counter(ai.select_defense(game) for _ in range(1500))
+
+    blitz_share = calls[DefenseType.BLITZ] / 1500
+    assert blitz_share == pytest.approx(ComputerAI.HARD_DEFENSE_BLITZ_PRIOR, abs=0.035)
+    assert calls[DefenseType.STANDARD] > calls[DefenseType.BLITZ]
+
+
+def test_profiled_hard_model_selects_blitz_beyond_the_second_weight() -> None:
+    game = hard_defense_game(blitz_bias=0.25)
+    ai = create_computer_ai("hard", game, cpu_is_home=False)
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"D": 0.72, "E": 0.16}
+    )
+    ai._formation_rng().seed(20261229)
+
+    calls = Counter(ai.select_defense(game) for _ in range(3000))
+
+    blitz_share = calls[DefenseType.BLITZ] / 3000
+    assert blitz_share == pytest.approx(0.05, abs=0.015)
+    assert calls[DefenseType.SHORT_PASS] > calls[DefenseType.BLITZ]
+
+
+def test_coverage_first_hard_model_never_adds_blitz_weight() -> None:
+    game = hard_defense_game(blitz_bias=-1.0)
+    ai = create_computer_ai("hard", game, cpu_is_home=False)
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"D": 0.78, "E": 0.14, "F": 0.08}
+    )
+    ai._formation_rng().seed(20261229)
+
+    calls = Counter(ai.select_defense(game) for _ in range(500))
+
+    assert calls[DefenseType.BLITZ] == 0
+    assert ai.last_defense_detail["model_weights"]["F"] == pytest.approx(0.0)
+
+
+def test_neutral_hard_model_keeps_legacy_second_choice_selection() -> None:
+    game = hard_defense_game()
+    ai = create_computer_ai("hard", game, cpu_is_home=False)
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"A": 0.8, "B": 0.2}
+    )
+    ai._decision_rng = Mock()
+    ai._defense_rng = RecordingRng()
+
+    ai._decision_rng.random.return_value = 0.99
+    assert ai.select_defense(game) == DefenseType.STANDARD
+
+    ai._decision_rng.random.return_value = 0.0
+    assert ai.select_defense(game) == DefenseType.SHORT_YARDAGE
+    assert ai._defense_rng.choices_calls == []
+
+
+def test_zero_blitz_profile_keeps_legacy_model_selection() -> None:
+    game = make_sample_game()
+    attach_profile(game.state.away_chart, run_bias=0.8, blitz_bias=0.0)
+    state = game.state
+    state.is_home_possession = True
+    state.down, state.yards_to_go = 1, 10
+    state.ball_position = 50
+    state.quarter, state.time_remaining = 1, 15.0
+    state.home_score = state.away_score = 0
+    ai = create_computer_ai("hard", game, cpu_is_home=False)
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"A": 0.8, "B": 0.2}
+    )
+    ai._decision_rng = Mock()
+    ai._defense_rng = RecordingRng()
+
+    assert ai._tendency_blitz_bias == 0.0
+    ai._decision_rng.random.return_value = 0.0
+    assert ai.select_defense(game) == DefenseType.SHORT_YARDAGE
+    assert ai._defense_rng.choices_calls == []
 
 
 def test_set_team_accepts_charts_without_tendency_data() -> None:

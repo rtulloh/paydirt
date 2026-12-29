@@ -95,6 +95,37 @@ def test_hard_defense_does_not_consume_the_gameplay_dice():
     assert random.getstate() == before
 
 
+def test_profiled_hard_weighted_model_selection_does_not_consume_gameplay_dice():
+    game = basic_defense_game()
+    ai = hard_defender(game)
+    ai._tendency_blitz_bias = 1.0
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"A": 0.8, "B": 0.2}
+    )
+    before = random.getstate()
+
+    for _ in range(200):
+        ai.select_defense(game)
+
+    assert random.getstate() == before
+
+
+def test_profiled_hard_special_situation_still_precedes_weighted_model():
+    game = basic_defense_game()
+    game.state.ball_position = 97
+    game.state.yards_to_go = 2
+    ai = hard_defender(game)
+    ai._tendency_blitz_bias = 1.0
+    ai.opponent_model.predict_defense_weights = Mock(
+        return_value={"A": 0.9, "F": 0.1}
+    )
+    situational = Mock(return_value=DefenseType.SHORT_YARDAGE)
+    ai._goal_line_defense = situational
+
+    assert ai.select_defense(game) == DefenseType.SHORT_YARDAGE
+    situational.assert_called_once()
+
+
 @pytest.mark.parametrize("down,handler", [(3, "_third_down_defense"), (4, "_fourth_down_defense")])
 def test_hard_key_downs_blend_model_and_situational_calls(down: int, handler: str):
     game = basic_defense_game()

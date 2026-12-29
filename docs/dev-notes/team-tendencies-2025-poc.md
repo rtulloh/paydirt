@@ -154,7 +154,10 @@ and opponent-model analysis; personality only adds a bounded prior:
   the strategy-based hurry-up weights.
 - Hard defense: Blitz share in the model weights moves by at most 20 percentage
   points at full identity, capped at 35%; the opponent model remains the primary
-  read. Late-trailing defense uses half the tilt.
+  read. Profiled defenses with a non-zero Blitz tilt sample the full bounded
+  weight map on model calls, so the Blitz share is realized instead of capped by
+  the legacy second-choice roll; neutral, zero-Blitz, and unprofiled teams keep
+  that legacy path. Late-trailing defense uses half the tilt.
 
 The tilt values and caps are intentionally small. The intent is recognisable
 identity, not a forced ratio or an override of down-and-distance coaching.
@@ -326,6 +329,52 @@ Hard had zero observational concentration warnings. Easy and Medium showed
 only small differences between season and neutral runs (Easy 7 vs 5; Medium 3
 vs 2), mostly already-existing 3rd-and-11+ defaults rather than tendency
 caricatures.
+
+### Finding 1: weight-sensitive Hard selection
+
+A Hard-game audit found that `_model_defense()` selected only the top model
+call, or the second choice 9% of the time. Blitz was never the top weight, so
+its adjusted weight share was capped near 9% regardless of the bounded prior.
+For high-identity teams such as the Vikings and Falcons, the prior could not
+show through.
+
+Profiled Hard defenses with a non-zero Blitz tilt now sample the full bounded
+model weight map through the dedicated defensive RNG stream. Coverage-first
+profiles still clamp Blitz to zero, special-situation branches remain
+authoritative, and neutral, zero-Blitz, and unprofiled teams keep the legacy
+rank plus second-choice path and seeded decision stream.
+
+Validation used the 2025 generated season at seed 8306 (256 games, Hard vs
+Hard) with `--neutral-tendencies` as the control. Both runs completed 256/256
+games with zero observational concentration warnings. "Before" reruns the same
+branch with only `_model_defense()` reverted to the legacy rank/second-choice
+selector; "After" is the weight-sensitive selector.
+
+| Check (seed 8306) | Before | After |
+|-------------------|--------|-------|
+| All defensive Blitz rate | 6.2% | 7.0% (neutral 4.8%) |
+| Early-down Blitz rate | 3.7% | 4.7% (neutral 2.0%) |
+| Dropback Blitz rate | 6.7% | 7.5% (neutral 5.4%) |
+| Pressure-situation Blitz rate | 9.2% | 9.6% (neutral 8.0%) |
+| `blitz_bias` vs all Blitz delta correlation | +0.799 | +0.896 |
+| `blitz_bias` vs early-down Blitz delta correlation | +0.787 | +0.905 |
+| `blitz_bias` vs dropback Blitz delta correlation | +0.806 | +0.912 |
+| `blitz_heavy` delta vs neutral (all / early / dropback) | +7.9 / +7.5 / +8.1 | +10.2 / +9.8 / +10.7 |
+| `coverage_first` delta vs neutral (all / dropback) | -1.6 / -2.4 | -1.5 / -2.2 |
+| `four_man_pressure` delta vs neutral (all / dropback) | -0.9 / -1.3 | -1.1 / -1.4 |
+| `balanced` delta vs neutral (all / early) | -0.4 / +0.0 | +0.4 / +1.2 |
+
+The highest-identity teams now express their weight share: Vikings 22.5%
+(13.4% before), Falcons 20.1% (12.7%), Chiefs 16.8% (14.3%), and Buccaneers
+15.1% (11.7%). Mid-bias `blitz_heavy` teams such as the Browns (11.0%) remain
+bounded because the 20-point prior produces roughly an 8% model Blitz share;
+Hard's neutral baseline is lower than Easy/Medium's situational lists. A
+separate passing-down prior calibration, or documenting Hard's identity as a
+relative bump, remains an open decision.
+
+Difficulty separation remained intact in a same-seed 2025 Hard-vs-Medium season
+(256 games): Hard won 60.9%, Medium 38.7%, with one tie; Hard averaged 20.9
+points to Medium's 17.1.
 
 ## Manual play-testing
 

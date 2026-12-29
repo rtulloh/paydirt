@@ -393,8 +393,11 @@ never reveals the human's unrevealed offense.
 
 When the defense has a 2025 tendency profile, a bounded team prior also nudges
 Blitz share in the model weights by at most 20 points at full identity, capped at
-35%. The opponent model remains the primary read, and neutral profiles are
-unchanged.
+35%. A profiled defense with a non-zero Blitz tilt samples the full bounded
+weight map on model calls, so the adjusted Blitz share is realized instead of
+being capped by a rank-only second choice. The opponent model remains the
+primary read, and neutral, zero-Blitz, or unprofiled defenses keep the legacy
+rank plus second-choice path unchanged.
 
 Fourth-and-short (one to three yards) is a **base-rate call** instead of a blend.
 A punt or field goal ignores the defensive formation, so the old
@@ -412,9 +415,10 @@ of four weighted run and pass observations. Sparse evidence therefore stays clos
 to balanced rather than pretending to be a strong tendency. On obvious passing
 downs (third or fourth and seven or more), the model keeps a bounded minority
 share for Long Pass and Blitz instead of collapsing every call onto one pass
-defense. A 9% second-choice mechanism occasionally selects the next-best
-formation, so Hard is less predictable without becoming random. These are coaching
-heuristics, not new dice probabilities or defensive-formation quotas.
+defense. Neutral and unprofiled defenses keep a 9% second-choice mechanism that
+often selects the next-best formation, so Hard is less predictable without
+becoming random. These are coaching heuristics, not new dice probabilities or
+defensive-formation quotas.
 
 Call history is game-local and shared by the CLI and browser engine. Recommendations
 and previews do not add calls; penalty rerolls belong to one executed call. CLI saves
