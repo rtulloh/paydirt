@@ -8453,6 +8453,23 @@ class PaydirtGameEngine:
             return "kickoff" if self.can_kickoff_after_play() else None
         return None
 
+    def pending_try_quarter(self) -> int | None:
+        """Return the scoring quarter of an owed try, if one is pending.
+
+        The clock may advance into the next period before an untimed try is
+        resolved. Display callers keep the scoring quarter's field orientation
+        until the try clears.
+
+        Returns:
+            The quarter of the preceding touchdown, or None when no try is owed.
+        """
+        if self.pending_post_score_action() != "try":
+            return None
+        touchdown = self._try_touchdown()
+        if touchdown is not None:
+            return touchdown.quarter
+        return self._last_play_start_quarter
+
     def can_kickoff_after_play(self, quarter_before: int | None = None) -> bool:
         """Whether a scoring play may be followed by a kick in the current period.
 

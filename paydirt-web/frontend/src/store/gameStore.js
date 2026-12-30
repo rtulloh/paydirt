@@ -28,6 +28,7 @@ const initialGameState = {
   pendingExtraPoint: null,
   canGoForTwo: false,
   pendingPat: false,
+  pendingTryQuarter: null,
   pendingPenalty: null,
   restoredPendingResult: null,
   difficulty: 'medium',
@@ -123,6 +124,7 @@ export const useGameStore = create((set, get) => ({
     
     // pending_pat comes from backend after a touchdown
     const pendingPat = state.pending_pat || false
+    const pendingTryQuarter = pendingPat ? (state.pending_try_quarter ?? null) : null
     
     // overtime state
     const isOvertime = state.is_overtime || false
@@ -165,6 +167,7 @@ export const useGameStore = create((set, get) => ({
       // Engine-owned halftime signal (first half over, second-half kickoff owed).
       halftimePending: state.halftime_pending || false,
       pendingPat: pendingPat,
+      pendingTryQuarter,
       canGoForTwo: state.can_go_for_two === true,
       isOvertime: isOvertime,
       otPeriod: otPeriod,
@@ -251,6 +254,7 @@ export const useGameStore = create((set, get) => ({
       cpuTeamId: gameData.cpuTeamId,
       playLog: gameData.playLog,
       pendingPat: gameData.pendingPat || false,
+      pendingTryQuarter: gameData.pendingTryQuarter ?? null,
       savedAt: new Date().toISOString(),
       currentSeason: gameData.currentSeason || get().currentSeason || '1983',
     };
@@ -292,6 +296,7 @@ export const useGameStore = create((set, get) => ({
             cpu_team_id: data.cpuTeamId,
             human_is_home: data.homeTeam?.id === data.humanTeamId,
             pending_pat: data.pendingPat || false,
+            pending_try_quarter: data.pendingTryQuarter ?? null,
           },
           play_history: data.playLog || [],
           season: data.currentSeason || '2026',
@@ -341,6 +346,7 @@ export const useGameStore = create((set, get) => ({
               isKickoff: backendData.game_state.is_kickoff,
               halftimePending: backendData.game_state.halftime_pending || false,
               pendingPat: backendData.game_state.pending_pat || false,
+              pendingTryQuarter: backendData.game_state.pending_try_quarter ?? null,
               canGoForTwo: backendData.game_state.can_go_for_two === true,
               currentSeason: backendData.game_state.season || replayData.season || '1983',
             });
@@ -399,6 +405,7 @@ export const useGameStore = create((set, get) => ({
         cpu_team_id: state.cpuTeamId,
         human_is_home: state.humanIsHome,
         pending_pat: state.pendingPat || false,
+        pending_try_quarter: state.pendingTryQuarter ?? null,
         season: state.currentSeason || '2026',
       },
       play_history: state.playLog,
@@ -470,6 +477,7 @@ export const useGameStore = create((set, get) => ({
               isKickoff: data.game_state.is_kickoff || false,
               halftimePending: data.game_state.halftime_pending || false,
               pendingPat: data.game_state.pending_pat || false,
+              pendingTryQuarter: data.game_state.pending_try_quarter ?? null,
               currentSeason: data.game_state.season || replayData.season || '1983',
             });
             return data;

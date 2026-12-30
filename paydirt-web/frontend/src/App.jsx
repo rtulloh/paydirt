@@ -204,6 +204,7 @@ const handleSaveGame = () => {
     cpuTeamId: state.cpuTeamId,
     playLog: state.playLog,
     pendingPat: state.pendingPat,
+    pendingTryQuarter: state.pendingTryQuarter,
     currentSeason: state.currentSeason,
   });
   
