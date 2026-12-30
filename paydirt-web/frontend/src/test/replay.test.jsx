@@ -77,6 +77,8 @@ describe('Replay Functionality', () => {
       humanTeamId: 'Thunderhawks',
       cpuTeamId: 'Ironclads',
       humanIsHome: true,
+      pendingPat: true,
+      pendingTryQuarter: 3,
       playLog: [{ description: 'Test play' }],
     })
     
@@ -89,6 +91,7 @@ describe('Replay Functionality', () => {
     expect(result.game_state.possession).toBe('away')
     expect(result.game_state.ball_position).toBe(45)
     expect(result.game_state.player_offense).toBe(false)
+    expect(result.game_state.pending_try_quarter).toBe(3)
     expect(result.play_history).toHaveLength(1)
     
     // Verify it was saved to localStorage
@@ -148,6 +151,8 @@ describe('Replay Functionality', () => {
           cpu_team_id: 'Ironclads',
           human_is_home: true,
           player_offense: false,
+          pending_pat: true,
+          pending_try_quarter: 3,
         },
         difficulty: 'medium',
       }),
@@ -161,6 +166,7 @@ describe('Replay Functionality', () => {
     expect(state.homeScore).toBe(7)
     expect(state.possession).toBe('away')
     expect(state.playerOffense).toBe(false)
+    expect(state.pendingTryQuarter).toBe(3)
   })
 
   it('keeps a legacy play-log entry byte-for-byte through save and load', async () => {

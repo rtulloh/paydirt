@@ -105,6 +105,7 @@ const PlayingPhase = () => {
     otRules,
     setIsKickoff,
     pendingPat,
+    pendingTryQuarter,
     setPendingPat,
     isOvertime,
     otPeriod,
@@ -1391,7 +1392,7 @@ const PlayingPhase = () => {
         <FootballField 
           ballPosition={ballPosition} 
           possession={possession}
-          quarter={quarter}
+          quarter={pendingPat ? (pendingTryQuarter ?? quarter) : quarter}
           homeEndzoneColor={homeTeam?.team_color || '#8B0000'}
           awayEndzoneColor={awayTeam?.team_color || '#1E3A8A'}
           homeTeamName={homeTeam?.name || homeTeam?.abbreviation || 'HOME'}

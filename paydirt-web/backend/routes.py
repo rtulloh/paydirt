@@ -427,6 +427,7 @@ class GameStateResponse(BaseModel):
     human_is_home: Optional[bool] = None
     is_kickoff: bool = False
     pending_pat: bool = False
+    pending_try_quarter: Optional[int] = None
     can_go_for_two: bool = False
     kickoff_onside_eligible: bool = False
     kickoff_onside_reason: Optional[str] = None
@@ -1140,6 +1141,11 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         can_go_for_two = game["engine"].season_rules.two_point_conversion
 
     engine = game["engine"]
+    pending_try_quarter = None
+    if pending_pat:
+        pending_try_quarter = engine.pending_try_quarter()
+        if pending_try_quarter is None:
+            pending_try_quarter = game.get("pending_try_quarter")
     kicking_home = (
         engine.second_half_kicking_home()
         if engine.halftime_pending()
@@ -1197,6 +1203,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         human_is_home=human_is_home,
         is_kickoff=is_kickoff,
         pending_pat=pending_pat,
+        pending_try_quarter=pending_try_quarter,
         can_go_for_two=can_go_for_two,
         kickoff_onside_eligible=kickoff_onside_eligible,
         kickoff_onside_reason=kickoff_onside_reason,
@@ -3166,6 +3173,23 @@ async def save_replay(game_id: str):
     )
 
 
+def _replay_touchdown_quarter(play_history: Any) -> Optional[int]:
+    """Infer a legacy pending try's scoring quarter from its touchdown entry."""
+    if not isinstance(play_history, list):
+        return None
+    for play in reversed(play_history):
+        if not isinstance(play, dict):
+            continue
+        text = f"{play.get('description') or ''} {play.get('headline') or ''}".lower()
+        if "touchdown" not in text:
+            continue
+        quarter = play.get("quarter")
+        if type(quarter) is int and quarter >= 1:
+            return quarter
+        return None
+    return None
+
+
 @registry.post("/api/game/load-replay")
 async def load_replay(request: LoadReplayRequest):
     """Load a saved replay and create a new game from it."""
@@ -3372,6 +3396,12 @@ async def load_replay(request: LoadReplayRequest):
         state.ball_position = 100
         has_pending_pat = True
         new_game["pending_pat"] = True
+
+    saved_try_quarter = game_state.get("pending_try_quarter")
+    if type(saved_try_quarter) is not int or saved_try_quarter < 1:
+        saved_try_quarter = _replay_touchdown_quarter(play_history)
+    if new_game["pending_pat"] and type(saved_try_quarter) is int and saved_try_quarter >= 1:
+        new_game["pending_try_quarter"] = saved_try_quarter
 
     return NewGameResponse(
         game_id=game_id,

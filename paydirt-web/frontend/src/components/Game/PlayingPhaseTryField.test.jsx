@@ -37,6 +37,7 @@ const pendingTryState = (overrides = {}) => ({
   quarter: 2,
   timeRemaining: 0,
   pendingPat: true,
+  pendingTryQuarter: null,
   canGoForTwo: true,
   isKickoff: false,
   gameOver: false,
@@ -422,5 +423,148 @@ describe('PAT field state during the try-result display', () => {
 
     expect(useGameStore.getState().overtimePending).toBe(true);
     expect(screen.getByTestId('overtime-announcement')).toBeVisible();
+  });
+
+  it('keeps a quarter-expiring human try on the scoring end through the result', async () => {
+    useGameStore.setState(pendingTryState({
+      humanIsHome: false,
+      playerOffense: true,
+      possession: 'away',
+      quarter: 4,
+      timeRemaining: 900,
+      pendingTryQuarter: 3,
+      homeScore: 27,
+      awayScore: 9,
+    }), true);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        description: 'Extra point GOOD!',
+        offense_call: 'Extra Point',
+        defense_call: '',
+        is_kickoff: true,
+        game_state: responseState({
+          human_is_home: false,
+          player_offense: true,
+          possession: 'away',
+          quarter: 4,
+          time_remaining: 900,
+          home_score: 27,
+          away_score: 10,
+          ball_position: 35,
+          pending_pat: false,
+          pending_try_quarter: null,
+          is_kickoff: true,
+        }),
+      }),
+    })));
+
+    render(<PlayingPhase />);
+    expect(fieldState()).toBe('3|98|away');
+    fireEvent.click(screen.getByRole('button', { name: 'KICK XP (1 PT)', exact: true }));
+    await advance(0);
+
+    expect(fieldState()).toBe('3|98|away');
+    expect(useGameStore.getState().pendingTryQuarter).toBe(3);
+
+    await advance(2000);
+
+    expect(fieldState()).toBe('4|35|away');
+    expect(useGameStore.getState().pendingTryQuarter).toBeNull();
+  });
+
+  it('keeps a quarter-expiring CPU try on the scoring end through the result', async () => {
+    useGameStore.setState(pendingTryState({
+      humanIsHome: true,
+      playerOffense: false,
+      possession: 'away',
+      quarter: 4,
+      timeRemaining: 900,
+      pendingTryQuarter: 3,
+      homeScore: 27,
+      awayScore: 9,
+    }), true);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        description: 'Extra point GOOD!',
+        offense_call: 'Extra Point',
+        defense_call: '',
+        is_kickoff: true,
+        game_state: responseState({
+          human_is_home: true,
+          player_offense: false,
+          possession: 'away',
+          quarter: 4,
+          time_remaining: 900,
+          home_score: 27,
+          away_score: 10,
+          ball_position: 35,
+          pending_pat: false,
+          pending_try_quarter: null,
+          is_kickoff: true,
+        }),
+      }),
+    })));
+
+    render(<PlayingPhase />);
+    await advance(0);
+
+    expect(fieldState()).toBe('3|98|away');
+    expect(useGameStore.getState().pendingTryQuarter).toBe(3);
+
+    await advance(2000);
+
+    expect(fieldState()).toBe('4|35|away');
+    expect(useGameStore.getState().pendingTryQuarter).toBeNull();
+  });
+
+  it('keeps a quarter-expiring two-point try on the scoring end through the result', async () => {
+    useGameStore.setState(pendingTryState({
+      humanIsHome: false,
+      playerOffense: true,
+      possession: 'away',
+      quarter: 4,
+      timeRemaining: 900,
+      pendingTryQuarter: 3,
+      homeScore: 27,
+      awayScore: 9,
+    }), true);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        result: { conversion_success: false, description: 'Two-point conversion NO GOOD!' },
+        game_state: responseState({
+          human_is_home: false,
+          player_offense: true,
+          possession: 'away',
+          quarter: 4,
+          time_remaining: 900,
+          home_score: 27,
+          away_score: 9,
+          ball_position: 35,
+          pending_pat: false,
+          pending_try_quarter: null,
+          is_kickoff: true,
+        }),
+      }),
+    })));
+
+    render(<PlayingPhase />);
+    expect(fieldState()).toBe('3|98|away');
+    fireEvent.click(screen.getByRole('button', { name: 'GO FOR 2!', exact: true }));
+    fireEvent.click(screen.getByTestId('two-point-play-6'));
+    fireEvent.click(screen.getByRole('button', { name: 'TRY 2 POINTS', exact: true }));
+    await advance(0);
+
+    expect(fieldState()).toBe('3|98|away');
+    expect(useGameStore.getState().pendingTryQuarter).toBe(3);
+
+    await advance(2000);
+
+    expect(fieldState()).toBe('4|35|away');
+    expect(useGameStore.getState().pendingTryQuarter).toBeNull();
   });
 });

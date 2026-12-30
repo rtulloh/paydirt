@@ -22,6 +22,7 @@ it.each([{pending_penalty_decision:true,penalty_choice:{description:'Choose foul
 it('clears pending choice on a different restore',()=>{useGameStore.setState({restoredPendingResult:{pending_penalty_decision:true}});useGameStore.getState().restoreSession({game_id:'plain',game_state:{}});expect(useGameStore.getState().restoredPendingResult).toBeNull()});
 
 it('keeps an expired regulation touchdown in play until its owed try resolves',()=>{useGameStore.getState().restoreSession({game_id:'owed',game_state:{game_over:true,pending_pat:true}});expect(useGameStore.getState()).toMatchObject({gamePhase:'playing',gameOver:true,pendingPat:true})});
+it('restores the pending try scoring quarter and clears it with the try',()=>{useGameStore.getState().restoreSession({game_id:'try',game_state:{quarter:4,pending_pat:true,pending_try_quarter:3}});expect(useGameStore.getState()).toMatchObject({quarter:4,pendingPat:true,pendingTryQuarter:3});useGameStore.getState().updateGameState({quarter:4,pending_pat:false,pending_try_quarter:null});expect(useGameStore.getState()).toMatchObject({quarter:4,pendingPat:false,pendingTryQuarter:null})});
 
 it('restores the overtime toss, its winner and the home-governed rules',()=>{
  useGameStore.getState().restoreSession({game_id:'ot',game_state:{
