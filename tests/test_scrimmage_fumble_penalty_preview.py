@@ -11,6 +11,7 @@ from paydirt.computer_ai import cpu_should_accept_penalty
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.game_state import PenaltySituation
 from paydirt.interactive_game import handle_penalty_decision
+from paydirt.play_presentation import format_compact_trace
 from paydirt.play_resolver import (
     ColumnResult,
     DefenseType,
@@ -198,6 +199,24 @@ def test_scrimmage_fumble_decision_matches_preview_without_reroll(
         assert game.state.home_stats.fumbles_lost == 0
         assert game.state.home_stats.turnovers == 0
         assert final.penalty_applied is True
+
+
+@pytest.mark.parametrize(
+    "recovery", [20, 35], ids=["offense-recovers", "defense-recovers"],
+)
+def test_accepted_penalty_trace_omits_discarded_fumble_recovery_rolls(
+    recovery: int,
+) -> None:
+    game, pending, _ = pending_scrimmage_foul("OFF 5", recovery, return_roll=12)
+    pending_trace = format_compact_trace(pending)
+    assert f'R:{recovery}→' in pending_trace
+
+    final = game.apply_penalty_decision(pending, accept_play=False, penalty_index=0)
+
+    trace = format_compact_trace(final)
+    assert trace == '(O:20→"F + 20" | D:2→"0" | F+#)'
+    assert "R:" not in trace
+    assert "Ret:" not in trace
 
 
 @pytest.mark.parametrize(

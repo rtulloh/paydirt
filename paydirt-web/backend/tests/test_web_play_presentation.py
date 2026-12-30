@@ -190,6 +190,123 @@ def test_pending_penalty_history_preserves_preplay_calls_and_final_presentation(
     assert entry["trace"].startswith('(O:20→"BLACK" | D:2→"-3" | ')
 
 
+def test_accepted_scrimmage_penalty_keeps_triggering_trace_and_dice(client):
+    game_id, game = _create_game(client)
+    game["engine"].state.is_home_possession = False
+    description = "Incomplete pass [Off: B2+W0+W0=20, Def: R1+G1=2]"
+    choice = PenaltyChoice(
+        PlayResult(
+            result_type=ResultType.INCOMPLETE,
+            raw_result="BLACK",
+            dice_roll=20,
+            defense_modifier="-3",
+            defense_dice="R1+G1=2",
+            description=description,
+        ),
+        [PenaltyOption("OFF", "OFF 5", 5, "Offensive penalty, 5 yards")],
+        offended_team="defense",
+    )
+
+    with patch(
+        "paydirt.game_engine.resolve_play_with_penalties",
+        return_value=choice,
+    ):
+        played = client.post("/api/game/execute", json={
+            "game_id": game_id,
+            "player_play": "A",
+            "cpu_play": "6",
+        })
+
+    assert played.status_code == 200, played.text
+    assert played.json()["result"]["pending_penalty_decision"] is True
+
+    decided = client.post("/api/game/penalty-decision", json={
+        "game_id": game_id,
+        "accept_penalty": True,
+        "penalty_index": 0,
+    })
+    assert decided.status_code == 200, decided.text
+    body = decided.json()
+    assert body["offense_call"] == "Short Pass"
+    assert body["defense_call"] == "Standard (A)"
+    assert body["result"]["narrative"] == "Offensive penalty, 5 yards"
+    assert body["result"]["trace"].startswith('(O:20→"BLACK" | D:2→"-3" | ')
+    assert body["dice_roll_offense"] == 20
+    assert body["dice_roll_defense"] == 2
+    assert body["dice_details"]["offense"] == {
+        "black": 2, "white1": 0, "white2": 0, "total": 20,
+    }
+    assert body["dice_details"]["defense"] == {
+        "red": 1, "green": 1, "total": 2,
+    }
+
+    entry = body["game_state"]["play_history"][0]
+    assert entry["offensePlay"] == "6"
+    assert entry["defensePlay"] == "A"
+    assert entry["offenseCall"] == "Short Pass"
+    assert entry["defenseCall"] == "Standard (A)"
+    assert entry["narrative"] == body["result"]["narrative"]
+    assert entry["trace"] == body["result"]["trace"]
+    assert entry["offenseDice"] == body["dice_details"]["offense"]
+    assert entry["defenseDice"] == body["dice_details"]["defense"]
+
+
+def test_accepted_scrimmage_penalty_does_not_invent_dice_components(client):
+    game_id, game = _create_game(client)
+    game["engine"].state.is_home_possession = False
+    choice = PenaltyChoice(
+        PlayResult(
+            result_type=ResultType.INCOMPLETE,
+            raw_result="BLACK",
+            dice_roll=39,
+            defense_modifier="-3",
+            defense_dice="R1+G1=2",
+            description="Incomplete pass",
+        ),
+        [PenaltyOption("OFF", "OFF 5", 5, "Offensive penalty, 5 yards")],
+        offended_team="defense",
+    )
+
+    with patch(
+        "paydirt.game_engine.resolve_play_with_penalties",
+        return_value=choice,
+    ):
+        played = client.post("/api/game/execute", json={
+            "game_id": game_id,
+            "player_play": "A",
+            "cpu_play": "6",
+        })
+    assert played.status_code == 200, played.text
+
+    decided = client.post("/api/game/penalty-decision", json={
+        "game_id": game_id,
+        "accept_penalty": True,
+        "penalty_index": 0,
+    })
+    assert decided.status_code == 200, decided.text
+    body = decided.json()
+    assert body["result"]["trace"].startswith('(O:39→"BLACK" | D:2→"-3" | ')
+    assert body["dice_roll_offense"] == 39
+    assert body["dice_roll_defense"] == 2
+    assert body["dice_details"] == {
+        "defense": {"red": 1, "green": 1, "total": 2},
+    }
+    entry = body["game_state"]["play_history"][0]
+    assert entry["offenseDice"] is None
+    assert entry["defenseDice"] == {"red": 1, "green": 1, "total": 2}
+
+
+def test_penalty_decision_dice_details_helper_handles_missing_data():
+    assert routes._dice_details_for_retained_result(None) is None
+    assert routes._dice_details_for_retained_result(object()) is None
+    assert routes._dice_details_for_retained_result(
+        PlayResult(ResultType.YARDS, 5, "5 yards")
+    ) is None
+    assert routes._dice_details_for_retained_result(
+        PlayResult(ResultType.YARDS, 5, "5 yards", dice_roll=39)
+    ) is None
+
+
 def test_extra_point_payload_separates_narrative_and_roll_trace(client):
     game_id, game = _create_game(client)
     game["pending_pat"] = True

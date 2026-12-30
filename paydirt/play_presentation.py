@@ -293,7 +293,9 @@ def _format_field_goal_trace(outcome: PlayOutcome) -> str:
     )
 
 
-def _format_scrimmage_trace(outcome: PlayOutcome) -> str:
+def _format_scrimmage_trace(
+    outcome: PlayOutcome, *, include_result_extras: bool = True,
+) -> str:
     result = outcome.result
     description = outcome.description or result.description or ""
     offense_roll = result.dice_roll
@@ -319,15 +321,16 @@ def _format_scrimmage_trace(outcome: PlayOutcome) -> str:
     if not omit_defense:
         segments.append(f'D:{defense_row}→"{defense_modifier}"')
     segments.append(combined.priority.value)
-    extra_segments = _transaction_extra_segments(outcome)
-    if extra_segments is None:
-        extra_segments = _result_extra_segments(outcome)
-    segments.extend(extra_segments)
-    if (result.result_type == ResultType.BREAKAWAY
-            and result.breakaway_dice):
-        segments.append(f"B:{result.breakaway_dice}→{result.breakaway_yards}")
-    if result.qb_scramble_dice:
-        segments.append(f"QT:{result.qb_scramble_dice}→{result.qb_scramble_yards}")
+    if include_result_extras:
+        extra_segments = _transaction_extra_segments(outcome)
+        if extra_segments is None:
+            extra_segments = _result_extra_segments(outcome)
+        segments.extend(extra_segments)
+        if (result.result_type == ResultType.BREAKAWAY
+                and result.breakaway_dice):
+            segments.append(f"B:{result.breakaway_dice}→{result.breakaway_yards}")
+        if result.qb_scramble_dice:
+            segments.append(f"QT:{result.qb_scramble_dice}→{result.qb_scramble_yards}")
     return f"({' | '.join(segments)})"
 
 
@@ -335,14 +338,17 @@ def format_compact_trace(outcome: PlayOutcome) -> str:
     """Format the compact CLI-style dice and resolution trace for an outcome."""
     penalty_choice = getattr(outcome, "penalty_choice", None)
     result = getattr(outcome, "result", None)
-    if getattr(outcome, "penalty_applied", False) or getattr(
-        result, "replay_down", False
-    ) or (
+    penalty_applied = getattr(outcome, "penalty_applied", False)
+    if getattr(result, "replay_down", False) or (
         penalty_choice is not None and getattr(penalty_choice, "offsetting", False)
     ):
         return ""
     description = outcome.description or outcome.result.description or ""
     if outcome.play_type in (PlayType.PUNT, PlayType.KICKOFF, PlayType.FIELD_GOAL):
+        # An accepted special-teams penalty cancels the kick; its trace belongs
+        # to the nullified play rather than the enforced penalty.
+        if penalty_applied:
+            return ""
         embedded = extract_compact_trace(description)
         if embedded:
             return embedded
@@ -351,4 +357,7 @@ def format_compact_trace(outcome: PlayOutcome) -> str:
         if outcome.play_type == PlayType.KICKOFF:
             return _format_kickoff_trace(outcome)
         return _format_field_goal_trace(outcome)
-    return _format_scrimmage_trace(outcome)
+    # Accepted scrimmage penalties retain the triggering roll on outcome.result
+    # and keep its trace so the play log explains what drew the flag. Resolution
+    # rolls previewed after that trigger were discarded, so omit them.
+    return _format_scrimmage_trace(outcome, include_result_extras=not penalty_applied)

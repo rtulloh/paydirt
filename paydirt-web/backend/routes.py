@@ -518,6 +518,31 @@ def parse_dice_from_description(description: str) -> dict[str, Any]:
     return dice_info
 
 
+def _dice_details_for_retained_result(result: Any) -> dict[str, Any] | None:
+    """Return exact dice components retained by a penalty decision, if known."""
+    if result is None or not hasattr(result, "result_type"):
+        return None
+    dice_details = parse_dice_from_description(getattr(result, "description", "") or "")
+    if dice_details["defense"]["total"] == 0:
+        defense_match = re.search(
+            r"R(\d)\+G(\d)=(\d+)", getattr(result, "defense_dice", "") or "",
+        )
+        if defense_match:
+            dice_details["defense"] = {
+                "red": int(defense_match.group(1)),
+                "green": int(defense_match.group(2)),
+                "total": int(defense_match.group(3)),
+            }
+    # Never infer die faces from an offense total alone: one total can come from
+    # several face combinations, and some synthesized faces do not exist.
+    exact = {
+        side: dice_details[side]
+        for side in ("offense", "defense")
+        if dice_details[side]["total"] > 0
+    }
+    return exact or None
+
+
 def _confined_directory(parent: Path, identifier: str) -> Optional[Path]:
     """Resolve a single directory entry without escaping its configured parent."""
     if not isinstance(identifier, str) or not identifier or identifier in {".", ".."}:
@@ -2384,6 +2409,18 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
     offense_play = pending_calls.get("history_offense_play") or offense_play
     defense_play = pending_calls.get("history_defense_play") or defense_play
     narrative, trace = _web_presentation(new_outcome)
+    retained_result = new_outcome.result
+    dice_details = (
+        _dice_details_for_retained_result(retained_result) if trace else None
+    )
+    dice_roll_offense = 0
+    dice_roll_defense = 0
+    if trace:
+        dice_roll_offense = getattr(retained_result, "dice_roll", 0) or 0
+        if dice_details and "offense" in dice_details:
+            dice_roll_offense = dice_details["offense"]["total"]
+        if dice_details and "defense" in dice_details:
+            dice_roll_defense = dice_details["defense"]["total"]
 
     penalty_choice_model = None
     if new_outcome.penalty_choice:
@@ -2432,8 +2469,9 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         defense_play=defense_play,
         offense_call=offense_call,
         defense_call=defense_call,
-        dice_roll_offense=0,
-        dice_roll_defense=0,
+        dice_roll_offense=dice_roll_offense,
+        dice_roll_defense=dice_roll_defense,
+        dice_details=dice_details,
         result=play_result,
         game_state=game_state_to_response(
             game, is_kickoff=False if overtime_started else None,

@@ -381,9 +381,20 @@ def test_clean_play_narrative_only_strips_known_evidence_suffix(description, exp
                 dice_roll=11,
                 defense_modifier="-3",
                 defense_dice="R1+G1=2",
+                replay_down=True,
                 description="Cancelled scrimmage play [Off: B1+W1+W0=11, Def: R1+G1=2]",
             ),
             "Cancelled scrimmage play [Off: B1+W1+W0=11, Def: R1+G1=2]",
+        ),
+        (
+            PlayType.KICKOFF,
+            PlayResult(
+                result_type=ResultType.YARDS,
+                raw_result="60",
+                dice_roll=26,
+                description="Cancelled kickoff. (KO:26→60 | RT:none)",
+            ),
+            "Cancelled kickoff. (KO:26→60 | RT:none)",
         ),
         (
             PlayType.PUNT,
@@ -418,6 +429,66 @@ def test_penalty_applied_suppresses_cancelled_play_trace(
     )
 
     assert format_compact_trace(outcome) == ""
+
+
+def test_accepted_scrimmage_penalty_keeps_triggering_compact_trace():
+    trigger = PlayResult(
+        result_type=ResultType.PENALTY_DEFENSE,
+        yards=15,
+        raw_result="DEF 15",
+        dice_roll=34,
+        defense_modifier="DEF 15",
+        defense_dice="R1+G0=1",
+        description="Off Tackle [Off: B3+W4+W0=34, Def: R1+G0=1]",
+    )
+    outcome = _outcome(
+        PlayType.OFF_TACKLE,
+        trigger,
+        description="Defensive penalty, 15 yards",
+        penalty_choice=PenaltyChoice(play_result=trigger, offended_team="offense"),
+        penalty_applied=True,
+    )
+
+    assert format_compact_trace(outcome) == '(O:34→"DEF 15" | D:1→"DEF 15" | offense)'
+
+
+def test_accepted_scrimmage_penalty_omits_discarded_result_extras():
+    trigger = PlayResult(
+        result_type=ResultType.FUMBLE,
+        yards=0,
+        raw_result="F + 20",
+        dice_roll=20,
+        defense_modifier="0",
+        defense_dice="R1+G1=2",
+        fumble_recovery_roll=35,
+        fumble_recovered=True,
+        fumble_return_dice=14,
+        fumble_return_yards=6,
+        qb_scramble_dice=12,
+        qb_scramble_yards=8,
+        description="Fumble [Off: B2+W0+W0=20, Def: R1+G1=2]",
+    )
+    choice = PenaltyChoice(play_result=trigger, offended_team="defense")
+
+    retained = _outcome(
+        PlayType.SHORT_PASS,
+        trigger,
+        description="Offensive penalty, 5 yards",
+        penalty_choice=choice,
+    )
+    enforced = _outcome(
+        PlayType.SHORT_PASS,
+        trigger,
+        description="Offensive penalty, 5 yards",
+        penalty_choice=choice,
+        penalty_applied=True,
+    )
+
+    assert format_compact_trace(retained) == (
+        '(O:20→"F + 20" | D:2→"0" | F+# | '
+        'R:35→"kept" | Ret:14→6 | QT:12→8)'
+    )
+    assert format_compact_trace(enforced) == '(O:20→"F + 20" | D:2→"0" | F+#)'
 
 
 def test_offsetting_penalty_suppresses_nullified_play_trace():
