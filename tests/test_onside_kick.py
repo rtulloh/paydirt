@@ -270,3 +270,39 @@ class TestOnsideKickDiceDisplay:
             
             assert "(ON:8→" in outcome.description
             assert "FAILED" in outcome.description
+
+
+class TestOnsideKickHistoryContext:
+    """The kickoff origin context must describe the onside kick itself."""
+
+    def test_onside_kick_replaces_stale_regular_kickoff_context(self, game):
+        """A prior kickoff by the other team must not leak into onside history."""
+        game.last_kickoff_context = {
+            "spot": 35,
+            "kicking_home": True,
+            "field_position": "TST 35",
+        }
+
+        with patch('paydirt.game_engine.roll_chart_dice') as mock_dice:
+            mock_dice.return_value = (10, "B1+W0+W0=10")
+
+            game.onside_kick(kicking_home=False, kickoff_spot=45)
+
+        assert game.last_kickoff_context == {
+            "spot": 45,
+            "kicking_home": False,
+            "field_position": "TST 45",
+        }
+
+    def test_onside_kick_context_uses_season_default_spot(self, game):
+        """The default onside spot is recorded in the kickoff context."""
+        with patch('paydirt.game_engine.roll_chart_dice') as mock_dice:
+            mock_dice.return_value = (15, "B1+W3+W2=15")
+
+            game.onside_kick(kicking_home=True)
+
+        assert game.last_kickoff_context == {
+            "spot": 35,
+            "kicking_home": True,
+            "field_position": "TST 35",
+        }

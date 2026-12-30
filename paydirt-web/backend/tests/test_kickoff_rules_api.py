@@ -19,12 +19,12 @@ def client():
         routes.games.pop(identity, None)
 
 
-def _create_game(client):
+def _create_game(client, *, play_as_home=True):
     created = client.post("/api/game/new", json={
         "season": "2026",
         "player_team": "Ironclads",
         "opponent_team": "Thunderhawks",
-        "play_as_home": True,
+        "play_as_home": play_as_home,
     })
     assert created.status_code == 200, created.text
     game_id = created.json()["game_id"]
@@ -208,3 +208,84 @@ def test_kickoff_omitting_spot_uses_season_default(client):
     assert response.status_code == 200, response.text
     assert engine.last_kickoff_context["spot"] == 40
     assert response.json()["game_state"]["ball_position"] == 35
+
+
+def _run_onside_after_regular_kickoff(client, *, kicking_home, roll):
+    """Run a regular kickoff by one team, then an onside kick by the other."""
+    game_id, game = _create_game(client, play_as_home=kicking_home)
+    engine = game["engine"]
+    _configure_kickoff(
+        game, 2026, quarter=1, home_score=0, away_score=0,
+        kicking_home=not kicking_home,
+    )
+    for chart in (engine.state.home_chart, engine.state.away_chart):
+        chart.special_teams.kickoff[24] = "65"
+        chart.special_teams.kickoff_return[24] = "0"
+    with patch(
+        "paydirt.game_engine.roll_chart_dice",
+        side_effect=[(24, "Roll 24"), (24, "Roll 24")],
+    ), patch("paydirt.game_engine.random.uniform", return_value=5):
+        regular = client.post("/api/game/kickoff", json={"game_id": game_id})
+    assert regular.status_code == 200, regular.text
+
+    _configure_kickoff(
+        game, 2026, quarter=4,
+        home_score=0 if kicking_home else 7,
+        away_score=7 if kicking_home else 0,
+        kicking_home=kicking_home,
+    )
+    with patch(
+        "paydirt.game_engine.roll_chart_dice",
+        return_value=(roll, f"Roll {roll}"),
+    ), patch("paydirt.game_engine.random.uniform", return_value=5):
+        onside = client.post("/api/game/kickoff", json={
+            "game_id": game_id, "onside": True,
+        })
+    assert onside.status_code == 200, onside.text
+    return game, onside.json()
+
+
+@pytest.mark.parametrize("kicking_home, roll", [
+    (True, 15), (True, 10), (False, 15), (False, 10),
+])
+def test_onside_kick_history_uses_actual_kicker_after_regular_kickoff(
+    client, kicking_home, roll,
+):
+    """The history origin belongs to the onside kicker, not the previous kicker."""
+    game, payload = _run_onside_after_regular_kickoff(
+        client, kicking_home=kicking_home, roll=roll,
+    )
+    history = payload["game_state"]["play_history"]
+    entry = history[-1]
+    home_label = game["home_team"].short_name or game["home_team"].id
+    away_label = game["away_team"].short_name or game["away_team"].id
+    kicker_label, receiver_label = (
+        (home_label, away_label) if kicking_home else (away_label, home_label)
+    )
+    kicker_short = kicker_label.split()[0]
+
+    expected_description = "ONSIDE KICK RECOVERED" if roll == 15 else "Onside kick FAILED"
+    assert expected_description in entry["description"]
+    assert entry["offenseTeam"] == kicker_label
+    assert entry["defenseTeam"] == receiver_label
+    assert entry["possession"] == ("home" if kicking_home else "away")
+    assert entry["fieldPosition"] == f"{kicker_short} 35"
+    assert entry["newFieldPosition"] == f"{kicker_short} 47"
+    assert entry["newPosition"] == (47 if roll == 15 else 53)
+    assert payload["game_state"]["possession"] == (
+        "home" if (kicking_home == (roll == 15)) else "away"
+    )
+
+
+def test_game_state_omits_onside_eligibility_when_not_at_kickoff(client):
+    game_id, game = _create_game(client)
+    _configure_kickoff(game, 2024, quarter=1, home_score=0, away_score=7)
+    game["is_kickoff"] = False
+
+    state = client.get(f"/api/game/state/{game_id}")
+
+    assert state.status_code == 200, state.text
+    body = state.json()
+    assert body["is_kickoff"] is False
+    assert body["kickoff_onside_eligible"] is False
+    assert body["kickoff_onside_reason"] is None

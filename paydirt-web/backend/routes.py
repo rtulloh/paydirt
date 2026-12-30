@@ -772,13 +772,16 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         pending_try_quarter = engine.pending_try_quarter()
         if pending_try_quarter is None:
             pending_try_quarter = game.get("pending_try_quarter")
-    kicking_home = (
-        engine.second_half_kicking_home()
-        if engine.halftime_pending()
-        else engine.state.is_home_possession
-    )
-    kickoff_onside_reason = engine.onside_kick_eligibility_reason(kicking_home)
-    kickoff_onside_eligible = kickoff_onside_reason is None
+    kickoff_onside_reason = None
+    kickoff_onside_eligible = False
+    if is_kickoff:
+        kicking_home = (
+            engine.second_half_kicking_home()
+            if engine.halftime_pending()
+            else engine.state.is_home_possession
+        )
+        kickoff_onside_reason = engine.onside_kick_eligibility_reason(kicking_home)
+        kickoff_onside_eligible = kickoff_onside_reason is None
 
     # Get team stats if available
     home_stats = None

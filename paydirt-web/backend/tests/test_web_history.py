@@ -160,3 +160,47 @@ def test_pending_penalty_logs_only_resolved_decision_and_original_preplay_state(
     assert history[0]['yardsToGo'] == 9
     assert history[0]['possession'] == 'away'
     assert history[0]['description'] == decided.json()['result']['description']
+
+
+def test_onside_kick_history_survives_checkpoint_with_actual_kicker(client):
+    created = client.post('/api/game/new', json={'season': '2026', 'player_team': 'Ironclads',
+        'opponent_team': 'Thunderhawks', 'play_as_home': False}).json()
+    identity = created['game_id']
+    game = routes.games[identity]
+    engine = game['engine']
+    # A prior regular kickoff by the home team leaves home origin context behind.
+    game['is_kickoff'] = True
+    engine.state.is_home_possession = True
+    for chart in (engine.state.home_chart, engine.state.away_chart):
+        chart.special_teams.kickoff[24] = '65'
+        chart.special_teams.kickoff_return[24] = '0'
+    with patch('paydirt.game_engine.roll_chart_dice',
+               side_effect=[(24, 'Roll 24'), (24, 'Roll 24')]), \
+            patch('paydirt.game_engine.random.uniform', return_value=5):
+        assert client.post('/api/game/kickoff', json={'game_id': identity}).status_code == 200
+    # The human away team kicks an onside kick (2026 allows onside at any time).
+    game['is_kickoff'] = True
+    engine.state.is_home_possession = False
+    with patch('paydirt.game_engine.roll_chart_dice', return_value=(10, 'Roll 10')), \
+            patch('paydirt.game_engine.random.uniform', return_value=5):
+        kicked = client.post('/api/game/kickoff', json={
+            'game_id': identity, 'onside': True,
+        })
+    assert kicked.status_code == 200, kicked.text
+    history = kicked.json()['game_state']['play_history']
+    assert len(history) == 2
+    entry = history[-1]
+    home_label = game['home_team'].short_name or game['home_team'].id
+    away_label = game['away_team'].short_name or game['away_team'].id
+    assert 'Onside kick FAILED' in entry['description']
+    assert entry['offenseTeam'] == away_label
+    assert entry['defenseTeam'] == home_label
+    assert entry['possession'] == 'away'
+    assert entry['fieldPosition'] == f"{away_label.split()[0]} 35"
+    assert entry['newFieldPosition'] == f"{away_label.split()[0]} 47"
+    assert entry['newPosition'] == 53
+    checkpoint = client.post('/api/game/checkpoint/' + identity).json()
+    routes.games.pop(identity)
+    restored = client.post('/api/game/restore', json=checkpoint).json()
+    assert restored['play_history'] == history
+    assert restored['game_state']['play_history'] == history
