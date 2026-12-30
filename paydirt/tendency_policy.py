@@ -6,7 +6,8 @@ bounded tilt/conversion rules and the conservative coach-assist defensive
 policy so both consumers interpret the same profile consistently.
 
 These values are coaching preferences, never chart odds or conversion
-probabilities. Neutral profiles retain unit factors and legacy behavior.
+probabilities. Neutral profiles retain unit personality factors; the shared
+conservative defensive bands are baseline behavior for every team.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ LATE_TRAILING_BLITZ_SCALE = 0.5
 HARD_BLITZ_PRIOR = 0.20
 HARD_BLITZ_PRIOR_CAP = 0.35
 
-COACH_DEFENSE_MIN_OBSERVATIONS = 4
+COACH_DEFENSE_MIN_OBSERVATIONS = 3
 COACH_BLITZ_PRESSURE_THRESHOLD = IDENTITY_THRESHOLD
 
 
@@ -172,13 +173,59 @@ def identity_defense_prior(offense_identity: str) -> dict[str, float] | None:
     return None
 
 
+def _displayed_pass_percent(pass_share: float) -> int:
+    """Return the whole pass percentage shown in coach-assist briefings."""
+    return round(max(0.0, min(1.0, pass_share)) * 100)
+
+
 def stable_defense_weights(pass_share: float) -> dict[str, float]:
-    """Map game-long observed pass share to conservative early-down weights."""
-    if pass_share > 0.60:
-        return {"D": 0.88, "A": 0.06, "E": 0.06}
-    if pass_share >= 0.40:
-        return {"C": 0.86, "A": 0.07, "D": 0.07}
-    return {"A": 0.88, "D": 0.06, "C": 0.06}
+    """Map game-long observed pass share to conservative early-down weights.
+
+    Bands use the whole percentage shown in the briefing so the displayed
+    evidence and the defensive default cannot cross a boundary: a balanced or
+    run-leaning sample keeps Standard (A) on top, and Short Pass (D) leads only
+    once the displayed pass share exceeds 60%. Spread (C) remains a bounded
+    minority alternative rather than the balanced default.
+    """
+    percent = _displayed_pass_percent(pass_share)
+    if percent > 60:
+        return {"D": 0.86, "A": 0.07, "E": 0.07}
+    if percent >= 40:
+        return {"A": 0.86, "C": 0.07, "D": 0.07}
+    return {"A": 0.90, "D": 0.05, "C": 0.05}
+
+
+def situational_defense_weights(down: int, distance: int) -> dict[str, float]:
+    """Return bounded model weights around the conservative situational default."""
+    base = situational_defense_default(down, distance)
+    if base == "B":
+        return {"B": 0.88, "A": 0.06, "D": 0.06}
+    if base == "E":
+        return {"E": 0.82, "D": 0.10, "A": 0.08}
+    if base == "D":
+        return {"D": 0.82, "A": 0.10, "E": 0.08}
+    return {"A": 0.92, "D": 0.04, "C": 0.04}
+
+
+def observed_defense_weights(
+    down: int, distance: int, pass_share: float
+) -> dict[str, float]:
+    """Map observed pass share and down/distance to conservative AI weights."""
+    base = situational_defense_default(down, distance)
+    if base == "B":
+        return {"B": 0.88, "A": 0.06, "D": 0.06}
+    percent = _displayed_pass_percent(pass_share)
+    if percent > 60:
+        return stable_defense_weights(pass_share)
+    if base == "E":
+        if percent >= 40:
+            return {"E": 0.62, "D": 0.22, "A": 0.10, "C": 0.06}
+        return {"A": 0.64, "D": 0.22, "E": 0.08, "C": 0.06}
+    if base == "D":
+        if percent >= 40:
+            return {"D": 0.72, "A": 0.16, "C": 0.12}
+        return {"A": 0.64, "D": 0.24, "C": 0.12}
+    return stable_defense_weights(pass_share)
 
 
 def recommend_defense(
@@ -189,14 +236,14 @@ def recommend_defense(
     opponent_tendencies: Any | None = None,
     observed_pass_share: float | None = None,
     observed_count: int = 0,
-    legacy_weights: Mapping[str, float] | None = None,
 ) -> str:
     """Return a conservative human-facing defensive default.
 
     ``A/Standard`` stays the balanced early-down default. ``B`` is reserved for
     genuine short yardage, ``D/E`` for obvious passing situations, and ``F``
     only when a pressure situation agrees with a blitz-heavy own identity.
-    Unprofiled opponents keep the legacy tracker read when evidence exists.
+    Observed evidence uses the same displayed game-long share for profiled and
+    unprofiled opponents so the briefing and the Enter default cannot disagree.
     """
     own = TendencyPolicy.from_profile(own_tendencies)
     opponent = TendencyPolicy.from_profile(opponent_tendencies)
@@ -214,17 +261,15 @@ def recommend_defense(
         and observed_pass_share is not None
     )
     if has_evidence:
+        observed = stable_defense_weights(observed_pass_share)
         if prior:
-            observed = stable_defense_weights(observed_pass_share)
             keys = set(observed) | set(prior)
             weights = {
                 key: 0.75 * observed.get(key, 0.0) + 0.25 * prior.get(key, 0.0)
                 for key in keys
             }
-        elif legacy_weights:
-            weights = dict(legacy_weights)
         else:
-            weights = stable_defense_weights(observed_pass_share)
+            weights = observed
     elif prior:
         weights = dict(prior)
     else:

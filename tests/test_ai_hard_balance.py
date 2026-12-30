@@ -254,6 +254,49 @@ def test_hard_obvious_passing_downs_keep_a_bounded_long_pass_and_blitz_mix():
     assert weights["E"] + weights["F"] < weights["D"]
 
 
+@pytest.mark.parametrize("down", [3, 4])
+def test_hard_mixed_long_yardage_keeps_bounded_long_pass_and_blitz_mix(down: int):
+    game = basic_defense_game()
+    game.state.down, game.state.yards_to_go = down, 10
+    ai = hard_defender(game)
+    for _ in range(10):
+        ai.opponent_model.record_opponent_play(down, 10, "Long", 15, is_pass=True)
+        ai.opponent_model.record_opponent_play(down, 10, "Off Tackle", 4, is_pass=False)
+    weights = ai.opponent_model.predict_defense_weights(down, 10, 0, 1, 10.0)
+
+    assert weights["E"] > weights["D"] > weights["F"] > 0
+
+
+def test_hard_run_heavy_long_yardage_stays_standard():
+    game = basic_defense_game()
+    game.state.down, game.state.yards_to_go = 3, 10
+    ai = hard_defender(game)
+    for _ in range(10):
+        ai.opponent_model.record_opponent_play(3, 10, "Off Tackle", 4, is_pass=False)
+    weights = ai.opponent_model.predict_defense_weights(3, 10, 0, 1, 10.0)
+
+    assert weights["A"] > weights["D"] > weights["E"] > 0
+
+
+def test_hard_mixed_third_and_long_model_branch_uses_weighted_selection():
+    game = basic_defense_game()
+    game.state.down, game.state.yards_to_go = 3, 10
+    ai = hard_defender(game)
+    for _ in range(10):
+        ai.opponent_model.record_opponent_play(3, 10, "Long", 15, is_pass=True)
+        ai.opponent_model.record_opponent_play(3, 10, "Off Tackle", 4, is_pass=False)
+    weights = ai.opponent_model.predict_defense_weights(3, 10, 0, 1, 10.0)
+    ai._decision_rng = Mock()
+    ai._decision_rng.random.return_value = 0.99
+    ai._defense_rng = Mock()
+    ai._defense_rng.choices.return_value = [DefenseType.LONG_PASS]
+
+    result = ai._blended_key_down_defense(3, 10, 50, weights)
+
+    assert result == DefenseType.LONG_PASS
+    ai._defense_rng.choices.assert_called_once()
+
+
 def test_tendency_tracker_weights_recent_plays_over_lifetime_counts():
     tracker = OpponentTendencyTracker()
     for _ in range(10):
@@ -261,7 +304,8 @@ def test_tendency_tracker_weights_recent_plays_over_lifetime_counts():
     for _ in range(10):
         tracker.record_play(3, 10, "Off Tackle", 4, is_pass=False)
 
-    assert tracker.get_defense_recommendation(3, 10) == "B"
+    # The recent run-heavy read stays balanced; B is reserved for two yards or fewer.
+    assert tracker.get_defense_recommendation(3, 10) == "A"
 
 
 def test_tendency_tracker_uses_a_neutral_prior_before_evidence():
@@ -270,8 +314,8 @@ def test_tendency_tracker_uses_a_neutral_prior_before_evidence():
     assert tracker.get_defense_recommendation(1, 10) == "A"
 
 
-@pytest.mark.parametrize("is_pass,expected", [(True, "D"), (False, "B")])
-def test_tendency_tracker_preserves_the_original_60_40_calls(
+@pytest.mark.parametrize("is_pass,expected", [(True, "D"), (False, "A")])
+def test_tendency_tracker_uses_conservative_third_and_long_bands(
     is_pass: bool, expected: str,
 ):
     tracker = OpponentTendencyTracker()
@@ -282,13 +326,31 @@ def test_tendency_tracker_preserves_the_original_60_40_calls(
     assert tracker.get_defense_recommendation(3, 10) == expected
 
 
-def test_tendency_tracker_keeps_spread_for_a_mixed_opponent():
+def test_tendency_tracker_uses_situational_long_pass_for_a_mixed_opponent():
     tracker = OpponentTendencyTracker()
     for _ in range(10):
         tracker.record_play(3, 10, "Long", 5, is_pass=True)
         tracker.record_play(3, 10, "Off Tackle", 5, is_pass=False)
 
-    assert tracker.get_defense_recommendation(3, 10) == "C"
+    assert tracker.get_defense_recommendation(3, 10) == "E"
+
+
+def test_tendency_tracker_keeps_standard_on_mixed_first_down():
+    tracker = OpponentTendencyTracker()
+    for _ in range(10):
+        tracker.record_play(1, 10, "Long", 5, is_pass=True)
+        tracker.record_play(1, 10, "Off Tackle", 5, is_pass=False)
+
+    assert tracker.get_defense_recommendation(1, 10) == "A"
+
+
+def test_tendency_tracker_keeps_short_yardage_for_short_yardage():
+    tracker = OpponentTendencyTracker()
+    for _ in range(10):
+        tracker.record_play(1, 10, "Off Tackle", 4, is_pass=False)
+
+    assert tracker.get_defense_recommendation(1, 10) == "A"
+    assert tracker.get_defense_recommendation(1, 2) == "B"
 
 
 def test_every_tendency_recommendation_has_a_ranked_second_choice():

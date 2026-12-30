@@ -321,7 +321,7 @@ def test_suggest_defense_uses_stable_share_not_recent_runs_for_pass_first() -> N
     assert helper.suggest_defense(1, 10) == "D"
 
 
-def test_suggest_defense_keeps_spread_for_balanced_observed_mix() -> None:
+def test_suggest_defense_keeps_standard_for_observed_balanced_mix() -> None:
     _, human, opponent = profiled_charts()
     opponent.tendencies = make_profile(offense_identity="run_first", run_bias=0.8)
     helper = EasyModeHelper(human, opponent)
@@ -329,7 +329,7 @@ def test_suggest_defense_keeps_spread_for_balanced_observed_mix() -> None:
         helper.record_opponent_offense(1, 10, PlayType.OFF_TACKLE, 4)
         helper.record_opponent_offense(1, 10, PlayType.MEDIUM_PASS, 8)
 
-    assert helper.suggest_defense(1, 10) == "C"
+    assert helper.suggest_defense(1, 10) == "A"
 
 
 def test_neutral_profile_with_observations_keeps_legacy_defense_read() -> None:
@@ -339,6 +339,40 @@ def test_neutral_profile_with_observations_keeps_legacy_defense_read() -> None:
         helper.record_opponent_offense(1, 10, PlayType.MEDIUM_PASS, 8)
 
     assert helper.suggest_defense(1, 10) == "D"
+
+
+def test_unprofiled_observed_share_matches_defense_default() -> None:
+    game = make_sample_game()
+    helper = EasyModeHelper(game.state.home_chart, game.state.away_chart)
+    for _ in range(10):
+        helper.record_opponent_offense(1, 10, PlayType.MEDIUM_PASS, 8)
+    for _ in range(5):
+        helper.record_opponent_offense(1, 10, PlayType.OFF_TACKLE, 4)
+
+    assert "67% pass" in helper.observed_offense_tip(1, 10)
+    assert helper.suggest_defense(1, 10) == "D"
+
+
+def test_three_observations_align_briefing_and_default() -> None:
+    game = make_sample_game()
+    helper = EasyModeHelper(game.state.home_chart, game.state.away_chart)
+    for _ in range(3):
+        helper.record_opponent_offense(1, 10, PlayType.MEDIUM_PASS, 8)
+
+    assert "100% pass (3 plays)" in helper.observed_offense_tip(1, 10)
+    assert helper.suggest_defense(1, 10) == "D"
+
+
+def test_observed_percentage_and_default_band_agree_at_rounding_boundary() -> None:
+    game = make_sample_game()
+    helper = EasyModeHelper(game.state.home_chart, game.state.away_chart)
+    for _ in range(29):
+        helper.record_opponent_offense(1, 10, PlayType.MEDIUM_PASS, 8)
+    for _ in range(19):
+        helper.record_opponent_offense(1, 10, PlayType.OFF_TACKLE, 4)
+
+    assert "60% pass (48 plays)" in helper.observed_offense_tip(1, 10)
+    assert helper.suggest_defense(1, 10) == "A"
 
 
 def test_suggest_defense_never_uses_short_yardage_on_long_yardage() -> None:

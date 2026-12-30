@@ -248,7 +248,8 @@ class ComputerAI:
     """
 
     # Team personality is bounded coaching identity layered beneath difficulty.
-    # A neutral profile (zero bias) keeps every legacy choice and RNG stream.
+    # A neutral profile (zero bias) keeps every identity-dependent legacy choice
+    # and RNG stream; shared defensive bands are baseline behavior.
     TENDENCY_RUN_TILT = EARLY_DOWN_RUN_TILT
     STRATEGY_TENDENCY_SCALE = RUN_WEIGHT_SCALE
     HURRY_TENDENCY_SCALE = HURRY_UP_RUN_TILT
@@ -1704,7 +1705,7 @@ class ComputerAI:
                 return self._fourth_down_defense(ytg, field_pos, formation_rng)
             return self._third_down_defense(ytg, formation_rng)
         primary = max(model_weights, key=model_weights.get)
-        if ytg >= 7 and primary in ("C", "D") and len(model_weights) > 1:
+        if ytg >= 7 and primary in ("C", "D", "E") and len(model_weights) > 1:
             return self._weighted_defense(model_weights)
         return self._model_defense(model_weights)
 

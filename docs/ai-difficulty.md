@@ -84,7 +84,11 @@ layer beneath difficulty:
   points at full identity and capping it at 35%. Late-trailing defense uses half
   the blitz tilt.
 - Neutral profiles, missing files, malformed data, and seasons without a sidecar
-  profile leave all legacy choices and seeded RNG streams unchanged.
+  profile apply zero personality tilt: they take the same identity-dependent
+  branches and seeded RNG streams as before. Conservative defensive bands from
+  the shared opponent tracker and the obvious-passing-down weighted mix apply to
+  every team, neutral or profiled, and are baseline behavior rather than a
+  personality tilt.
 
 Only 2025 has a profile in this POC. Earlier eras without play-by-play data stay
 neutral until a reviewed generalization is chosen. For the data definitions,
@@ -301,12 +305,19 @@ default does not favor a short pass merely because of its conditional chart
 target rate; the verbose tip also names the goal-line run preference. At 1 yard
 to go, `hints` and `full` both default to QB Sneak (`Q`) and name it in the tip.
 On neutral early downs, a profiled opponent starts from its identity prior. Once
-at least four observations exist in the current situation class, Easy blends 75%
-of the full-game observed pass share with 25% of that identity prior: above 60%
-pass leans Short Pass, 40-60% leans Spread, and below 40% stays Standard. A short
-recent streak therefore cannot contradict the displayed sample or flip a
-run-first opponent to Spread. Unprofiled opponents retain the legacy tracker
-read when evidence exists; otherwise Standard remains the default.
+at least three observations exist in the current situation class, matching the
+briefing's three-play display threshold, Easy blends 75% of the full-game
+observed pass share with 25% of that identity prior: a displayed pass share
+above 60% leans Short Pass (`D`), while a displayed 40-60% mix and a run-leaning
+sample stay Standard (`A`). Bands use the whole percentage the briefing shows,
+so a rounded 60% stays Standard and only 61% or more leans Short Pass. Short
+Yardage remains reserved for short-yardage situations, and Spread (`C`) is a
+manual situational call and bounded CPU minority rather than the balanced
+default. A short recent streak therefore cannot contradict the displayed
+sample, and a merely balanced mix no longer turns a run-first opponent into
+Spread. Unprofiled opponents use the same displayed game-long observed share
+without an identity prior, so the briefing and Enter default agree; otherwise
+Standard remains the default.
 While coach assist is active, its defensive recommendation is shown through the
 prompt's Enter default on every defensive call instead of a separate
 `Recommended:` line. In `full` mode, the offense prompt's Enter default is
@@ -396,8 +407,9 @@ Blitz share in the model weights by at most 20 points at full identity, capped a
 35%. A profiled defense with a non-zero Blitz tilt samples the full bounded
 weight map on model calls, so the adjusted Blitz share is realized instead of
 being capped by a rank-only second choice. The opponent model remains the
-primary read, and neutral, zero-Blitz, or unprofiled defenses keep the legacy
-rank plus second-choice path unchanged.
+primary read, and on ordinary downs neutral, zero-Blitz, or unprofiled defenses
+keep the rank plus second-choice path. Obvious passing downs use the bounded
+weighted mix below for every defense.
 
 Fourth-and-short (one to three yards) is a **base-rate call** instead of a blend.
 A punt or field goal ignores the defensive formation, so the old
@@ -412,10 +424,16 @@ read. The rule is symmetric for both teams and changes no dice odds.
 The opponent model uses a recency window of the last 20 calls in the same
 down/distance situation, exponential decay of 0.88 per call, and a neutral prior
 of four weighted run and pass observations. Sparse evidence therefore stays close
-to balanced rather than pretending to be a strong tendency. On obvious passing
-downs (third or fourth and seven or more), the model keeps a bounded minority
-share for Long Pass and Blitz instead of collapsing every call onto one pass
-defense. Neutral and unprofiled defenses keep a 9% second-choice mechanism that
+to balanced rather than pretending to be a strong tendency. Standard (`A`) leads
+balanced and run-heavy early downs, Short Yardage (`B`) is used only at two yards
+or fewer, strong pass evidence (displayed above 60%) leads Short Pass (`D`), and
+mixed 3rd/4th-and-8+ leads Long Pass (`E`) while 3rd-and-7 stays Short Pass;
+Spread (`C`) remains a bounded minority rather than the default response to a
+40-60% sample. On obvious passing downs (third or fourth and seven or more),
+the model keeps a bounded minority mix instead of collapsing every call onto
+one pass defense: Short Pass or Spread leaders add Long Pass and Blitz, and a
+mixed third-and-long led by Long Pass adds Short Pass and Blitz. On ordinary
+downs, neutral and unprofiled defenses keep a 9% second-choice mechanism that
 often selects the next-best formation, so Hard is less predictable without
 becoming random. These are coaching heuristics, not new dice probabilities or
 defensive-formation quotas.

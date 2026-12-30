@@ -192,9 +192,9 @@ class TestOpponentTendencyTracker:
         defense = tracker.get_defense_recommendation(3, 10)
         assert defense == "D"  # Short Pass defense
         
-        # Should recommend run defense for 1st & 10
+        # Run-heavy first down stays balanced Standard; B is for short yardage.
         defense = tracker.get_defense_recommendation(1, 10)
-        assert defense == "B"  # Short Yardage
+        assert defense == "A"  # Standard
     
     def test_streak_detection(self):
         """Should detect play streaks."""

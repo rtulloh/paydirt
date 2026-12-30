@@ -12,8 +12,10 @@ from paydirt.team_tendencies import DefenseTendencies, OffenseTendencies, TeamTe
 from paydirt.tendency_policy import (
     TendencyPolicy,
     is_pressure_situation,
+    observed_defense_weights,
     recommend_defense,
     situational_defense_default,
+    situational_defense_weights,
 )
 
 
@@ -91,7 +93,10 @@ def test_cpu_class_constants_alias_the_shared_policy_values() -> None:
         (1, 2, "B"),
         (2, 8, "D"),
         (2, 18, "D"),
+        (3, 7, "D"),
+        (3, 8, "E"),
         (3, 10, "E"),
+        (4, 8, "E"),
         (3, 1, "B"),
     ],
 )
@@ -99,6 +104,40 @@ def test_situational_defense_default_is_conservative_and_obvious(
     down: int, distance: int, expected: str
 ) -> None:
     assert situational_defense_default(down, distance) == expected
+
+
+@pytest.mark.parametrize(
+    ("down", "distance", "expected"),
+    [(1, 10, "A"), (3, 1, "B"), (2, 8, "D"), (3, 10, "E")],
+)
+def test_situational_defense_weights_keep_the_default_on_top(
+    down: int, distance: int, expected: str
+) -> None:
+    weights = situational_defense_weights(down, distance)
+
+    assert max(weights, key=weights.get) == expected
+    assert len(weights) > 1
+
+
+@pytest.mark.parametrize(
+    ("down", "distance", "pass_share", "expected"),
+    [
+        (1, 10, 0.50, "A"),
+        (1, 10, 0.70, "D"),
+        (1, 10, 0.20, "A"),
+        (2, 8, 0.50, "D"),
+        (2, 8, 0.20, "A"),
+        (3, 10, 0.50, "E"),
+        (3, 10, 0.20, "A"),
+        (3, 1, 0.90, "B"),
+    ],
+)
+def test_observed_defense_weights_use_conservative_situational_bands(
+    down: int, distance: int, pass_share: float, expected: str
+) -> None:
+    weights = observed_defense_weights(down, distance, pass_share)
+
+    assert max(weights, key=weights.get) == expected
 
 
 @pytest.mark.parametrize(
@@ -136,10 +175,33 @@ def test_recommend_defense_uses_pass_identity_or_strong_observed_pass_share() ->
     assert recommend_defense(1, 10, opponent_tendencies=pass_first) == "D"
     assert recommend_defense(
         1, 10, opponent_tendencies=pass_first, observed_pass_share=0.5, observed_count=8
-    ) == "C"
+    ) == "A"
     assert recommend_defense(
         1, 10, opponent_tendencies=run_first, observed_pass_share=0.7, observed_count=8
     ) == "D"
+
+
+def test_recommend_defense_keeps_balanced_observed_mix_standard() -> None:
+    pass_first = make_profile(offense_identity="pass_first", run_bias=-0.8)
+    run_first = make_profile(offense_identity="run_first", run_bias=0.8)
+
+    assert recommend_defense(
+        1,
+        10,
+        opponent_tendencies=pass_first,
+        observed_pass_share=0.5,
+        observed_count=8,
+    ) == "A"
+    assert recommend_defense(
+        1,
+        10,
+        opponent_tendencies=run_first,
+        observed_pass_share=0.5,
+        observed_count=8,
+    ) == "A"
+    assert recommend_defense(
+        1, 10, observed_pass_share=0.5, observed_count=8
+    ) == "A"
 
 
 def test_recommend_defense_only_blitzes_when_identity_and_situation_agree() -> None:
@@ -153,21 +215,20 @@ def test_recommend_defense_only_blitzes_when_identity_and_situation_agree() -> N
     assert recommend_defense(3, 10, own_tendencies=coverage_first) == "E"
 
 
-def test_recommend_defense_preserves_legacy_tracker_for_unprofiled_opponent() -> None:
+def test_recommend_defense_uses_observed_share_for_unprofiled_opponent() -> None:
     assert recommend_defense(
-        1,
-        10,
-        observed_pass_share=1.0,
-        observed_count=4,
-        legacy_weights={"D": 0.88, "A": 0.12},
+        1, 10, observed_pass_share=1.0, observed_count=4
     ) == "D"
+    assert recommend_defense(
+        1, 10, observed_pass_share=0.5, observed_count=4
+    ) == "A"
 
 
 @pytest.mark.parametrize(
     ("pass_share", "expected"),
-    [(0.75, "D"), (0.50, "C"), (0.25, "A")],
+    [(0.75, "D"), (0.50, "A"), (0.25, "A")],
 )
-def test_recommend_defense_uses_observed_share_without_legacy_weights(
+def test_recommend_defense_uses_observed_share_bands(
     pass_share: float, expected: str
 ) -> None:
     assert recommend_defense(
@@ -175,5 +236,13 @@ def test_recommend_defense_uses_observed_share_without_legacy_weights(
         10,
         observed_pass_share=pass_share,
         observed_count=4,
-        legacy_weights=None,
     ) == expected
+
+
+def test_recommend_defense_bands_the_whole_percent_shown() -> None:
+    assert recommend_defense(
+        1, 10, observed_pass_share=29 / 48, observed_count=48
+    ) == "A"
+    assert recommend_defense(
+        1, 10, observed_pass_share=30 / 48, observed_count=48
+    ) == "D"

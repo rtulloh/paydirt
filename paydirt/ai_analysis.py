@@ -28,8 +28,10 @@ from .team_tendencies import (
 from .tendency_policy import (
     RUN_WEIGHT_SCALE,
     TendencyPolicy,
+    observed_defense_weights,
     recommend_defense,
     situational_defense_default,
+    situational_defense_weights,
 )
 
 _CHART_ROLL_WEIGHTS = chart_roll_weights()
@@ -839,11 +841,15 @@ class OpponentTendencyTracker:
         The last :attr:`RECENCY_WINDOW` observations in this situation carry
         exponential weight. A symmetric prior keeps sparse samples from
         pretending to be strong evidence: without enough evidence the result
-        stays a balanced Standard call rather than a confident tendency read.
+        stays close to the conservative situational default rather than a
+        confident tendency read.
 
+        Standard (A) leads balanced and run-heavy early downs, Short Yardage (B)
+        is used only at two yards or fewer, Short Pass (D) leads strong pass
+        evidence, and Long Pass (E) leads mixed 3rd/4th-and-8+. Spread (C)
+        remains a bounded minority alternative rather than the balanced default.
         The map is ranked, so a caller may keep the top call or take the
-        documented second-choice risk. Obvious-passing-down additions live in
-        :meth:`OpponentModel.predict_defense_weights`.
+        documented second-choice risk.
         """
         situation = get_situation_type(down, distance)
         plays = self.situation_plays.get(situation, [])[-self.RECENCY_WINDOW:]
@@ -858,13 +864,9 @@ class OpponentTendencyTracker:
 
         evidence = run + pas - 2 * self.NEUTRAL_PRIOR
         if evidence <= 0.5:
-            return {"A": 0.92, "B": 0.04, "D": 0.04}
+            return situational_defense_weights(down, distance)
         pass_share = pas / (run + pas)
-        if pass_share > 0.60:
-            return {"D": 0.88, "A": 0.06, "E": 0.06}
-        if pass_share > 0.40:
-            return {"C": 0.86, "A": 0.07, "D": 0.07}
-        return {"B": 0.88, "A": 0.06, "D": 0.06}
+        return observed_defense_weights(down, distance, pass_share)
     
     def to_dict(self) -> dict:
         """
@@ -966,7 +968,9 @@ class OpponentModel:
 
         ``score_diff`` is the opponent offense's score minus our defense's
         score. Game-state overrides stay deterministic; ordinary calls use the
-        tracker's recency-weighted prior.
+        tracker's recency-weighted prior. On obvious passing downs a bounded
+        minority mix keeps Short Pass, Long Pass, and Blitz alive instead of
+        collapsing onto a single formation.
         """
         if update_state:
             self.update_game_state(score_diff, quarter, time_remaining)
@@ -976,8 +980,11 @@ class OpponentModel:
             return {"E": 0.94, "D": 0.06}
         weights = self.tracker.defense_weights(down, distance)
         primary = max(weights, key=weights.get)
-        if down >= 3 and distance >= 7 and primary in ("C", "D"):
-            return {primary: 0.78, "E": 0.14, "F": 0.08}
+        if down >= 3 and distance >= 7:
+            if primary == "E":
+                return {"E": 0.78, "D": 0.14, "F": 0.08}
+            if primary in ("C", "D"):
+                return {primary: 0.78, "E": 0.14, "F": 0.08}
         return weights
     
     def record_opponent_play(self, down: int, distance: int, play_type: str,
@@ -1032,7 +1039,8 @@ class EasyModeHelper:
     """Coach-assist helper for a human player, independent of CPU difficulty.
 
     Provides chart-only play estimates, team/opponent identity scouting, and
-    observed-opponent tracking. Neutral profiles keep the legacy output.
+    observed-opponent tracking. Neutral profiles keep the legacy scouting text
+    and no identity prior; conservative defensive bands apply to every opponent.
     """
 
     # Suggestion ordering only: these parameters do not alter chart estimates
@@ -1398,8 +1406,9 @@ class EasyModeHelper:
         Uses the shared conservative tendency policy. Standard (A) remains the
         balanced early-down default, short yardage (B) is reserved for genuine
         short yardage, and Blitz (F) requires a clear pressure situation plus a
-        blitz-heavy own identity. Profiled opponents combine game-long observed
-        pass share with identity; unprofiled opponents retain legacy behavior.
+        blitz-heavy own identity. Profiled and unprofiled opponents use the same
+        displayed game-long observed pass share; identity adds a bounded prior
+        only when profiled.
         """
         tendency = self.opponent_tracker.get_tendency(down, distance)
         observed_pass_share = (
@@ -1413,7 +1422,6 @@ class EasyModeHelper:
             opponent_tendencies=self.opponent_tendencies,
             observed_pass_share=observed_pass_share,
             observed_count=self.opponent_tracker.observation_count(down, distance),
-            legacy_weights=self.opponent_tracker.defense_weights(down, distance),
         )
 
     @staticmethod

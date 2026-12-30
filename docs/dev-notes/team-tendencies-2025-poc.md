@@ -123,8 +123,11 @@ The remaining teams are `balanced` on that side of the ball.
   never raise during gameplay.
 - `chart_loader.load_team_chart()` attaches the profile to `TeamChart.tendencies`.
   No chart CSV or `team.yaml` was modified, so released chart identity is intact.
-- Neutral profiles mean zero bias everywhere, which preserves legacy selections
-  and seeded RNG streams.
+- Neutral profiles mean zero personality bias: they take the same
+  identity-dependent branches and seeded RNG streams as before. The shared
+  opponent tracker's conservative bands (Finding 2) and the
+  obvious-passing-down weighted mix are baseline behavior for every team, not a
+  personality tilt.
 
 ### Shared policy beneath CPU difficulty
 
@@ -157,7 +160,9 @@ and opponent-model analysis; personality only adds a bounded prior:
   read. Profiled defenses with a non-zero Blitz tilt sample the full bounded
   weight map on model calls, so the Blitz share is realized instead of capped by
   the legacy second-choice roll; neutral, zero-Blitz, and unprofiled teams keep
-  that legacy path. Late-trailing defense uses half the tilt.
+  that rank-based path on ordinary downs, while obvious passing downs use the
+  bounded weighted mix for every defense. Late-trailing defense uses half the
+  tilt.
 
 The tilt values and caps are intentionally small. The intent is recognisable
 identity, not a forced ratio or an override of down-and-distance coaching.
@@ -192,13 +197,19 @@ line. A front-aware engine mechanic would be a separate design step.
 - a conservative defensive recommendation from the shared policy: Standard (`A`)
   remains the balanced early-down default, Short Yardage (`B`) is reserved for 2
   yards or fewer, Short Pass (`D`) starts at 2nd/3rd-and-6, and Long Pass (`E`)
-  starts at 3rd-and-8. Blitz (`F`) is offered only on a clear pressure down
-  (3rd-and-6+ or 2nd-and-10+) when the human defense has a blitz-heavy profile.
-  On neutral early downs, profiled opponents combine 75% game-long observed pass
-  share in the current situation class with 25% identity once at least four
-  observations exist; the full-game share prevents a short recent streak from
-  flipping a run-first opponent to Spread. Unprofiled opponents keep the legacy
-  tracker read when evidence exists, otherwise Standard remains. The
+  starts at 3rd-and-8 (3rd-and-7 stays Short Pass). Blitz (`F`) is offered only
+  on a clear pressure down (3rd-and-6+ or 2nd-and-10+) when the human defense has
+  a blitz-heavy profile. On neutral early downs, profiled opponents combine 75%
+  game-long observed pass share in the current situation class with 25% identity
+  once at least three observations exist, matching the briefing's three-play
+  display threshold; a displayed share above 60% leans Short Pass (`D`), while a
+  displayed 40-60% mix and a run-leaning sample stay Standard (`A`). Bands use
+  the displayed whole percent, so a rounded 60% stays Standard. The full-game
+  share prevents a short recent streak from disagreeing with the displayed
+  sample, and Spread (`C`) is no longer the default for a balanced mix.
+  Unprofiled opponents use the same displayed game-long share without an
+  identity prior, so the briefing and default agree; otherwise Standard remains.
+  The
   recommendation appears as the defensive prompt default on every defensive call
   while the helper is active rather than as a separate `Recommended:` line;
 - control-aware situation/clock advice without chart estimates in `hints` mode,
@@ -375,6 +386,48 @@ relative bump, remains an open decision.
 Difficulty separation remained intact in a same-seed 2025 Hard-vs-Medium season
 (256 games): Hard won 60.9%, Medium 38.7%, with one tie; Hard averaged 20.9
 points to Medium's 17.1.
+
+### Finding 2: conservative defense bands and displayed-evidence alignment
+
+The Hard-game audit after Finding 1 exposed the deferred Finding 2 mismatch:
+the briefing could display a raw game-long pass share such as 62% while the
+Enter default used a recency-weighted tracker band, and both coach and CPU
+weights mapped a 40-60% pass sample to Spread (`C`) and run-leaning early downs
+to Short Yardage (`B`). That over-called Spread (27/67 overall, 18/31 first
+downs in the audited MIN-CIN game) and conflicted with the intended conservative
+grammar: Standard is the balanced default, B is for two yards or fewer, and C
+is a situational call.
+
+The shared policy now keeps A on top for balanced and run-leaning early downs,
+leads with D only above 60% pass evidence, and limits B to short yardage. Bands
+use the displayed whole percentage, so a rounded 60% stays Standard. The Hard
+opponent tracker uses the same bands: mixed 3rd/4th-and-8+ leads with E while C
+remains a bounded minority, and 3rd-and-7 stays Short Pass. On 3rd/4th-and-7+
+every defense keeps a bounded mix — D- or C-led adds E and F, E-led adds D and
+F — instead of collapsing onto one call. Coach assist uses the same displayed
+game-long share for profiled and unprofiled opponents with a three-observation
+minimum that matches the briefing, eliminating the separate recency-weighted
+default for unprofiled teams.
+
+Validation used the 2025 generated season at seed 8306 (256 Hard-vs-Hard games)
+with before/after runs from the same commit and `--neutral-tendencies` controls;
+all 256 games passed in each run with zero observational concentration warnings.
+The after column reflects the current implementation, including the reviewer
+follow-up fixes (bounded E/D/F mix on mixed third-and-long, three-observation
+coach threshold, and rounded-percent banding).
+
+| Check (seed 8306) | Before | After |
+|-------------------|--------|-------|
+| Overall defensive mix A/B/C/D/E/F | 22.8 / 7.6 / 35.3 / 23.0 / 4.3 / 7.0% | 36.9 / 9.0 / 5.1 / 32.3 / 9.4 / 7.3% |
+| First-down A / C | 14.7% / 44.6% | 56.7% / 5.5% |
+| Run-first opponent first-down A / C | 14.2% / 52.5% | 62.6% / 6.1% |
+| Pass-first opponent first-down A / C | 15.1% / 37.7% | 50.9% / 5.0% |
+| All Blitz, profiled / neutral | 7.0% / 5.0% | 7.3% / 5.2% |
+| `blitz_bias` vs all Blitz delta correlation | +0.894 | +0.931 |
+
+Hard-vs-Medium separation remained intact in the same-seed 2025 season (256
+games): Hard won 62.9%, Medium 36.7%, with one tie; Hard averaged 21.6 points to
+Medium's 17.7.
 
 ## Manual play-testing
 

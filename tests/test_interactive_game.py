@@ -698,13 +698,13 @@ class TestAIOpponentAnalysis:
         assert tendency.pass_plays == 4
         assert tendency.run_plays == 0
 
-    def test_opponent_tracker_gets_defense_recommendation(self):
-        """Recency weighting can downgrade an old lifetime pass majority.
+    def test_opponent_tracker_uses_long_pass_for_mixed_third_and_long(self):
+        """A mixed third-and-long read uses the situational Long Pass call.
 
         Seven passes followed by three runs are only 70% passes over the whole
-        game, but the recent runs decay the pass evidence. The intended new
-        policy therefore calls Spread (C) rather than the old lifetime-average
-        Short Pass (D).
+        game, but the recent runs decay the pass evidence into the balanced
+        band. Third-and-long therefore defaults to Long Pass (E) instead of
+        over-calling Spread (C) from an ordinary mixed sample.
         """
         from paydirt.computer_ai import ComputerAI
 
@@ -721,7 +721,7 @@ class TestAIOpponentAnalysis:
 
         rec = ai.opponent_model.tracker.get_defense_recommendation(3, 8)
 
-        assert rec == "C"
+        assert rec == "E"
 
     def test_opponent_tracker_recommends_short_pass_for_a_recent_pass_heavy_trend(self):
         """Recent, consistently pass-heavy evidence should still call D."""
