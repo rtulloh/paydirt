@@ -76,6 +76,24 @@ describe('PlayLogDisplay', () => {
     expect(screen.queryByText(/\[Off: B3/)).not.toBeInTheDocument()
   })
 
+  it('renders the compact triggering trace for an accepted penalty entry', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 1, timeRemaining: 951, down: 3, yardsToGo: 11,
+      offenseTeam: 'CIN', defenseTeam: 'MIN', playerTeam: 'MIN',
+      offensePlay: '3', defensePlay: 'F',
+      offenseCall: 'Off Tackle', defenseCall: 'Blitz (F)',
+      description: 'Defensive penalty, 15 yards',
+      narrative: 'Defensive penalty, 15 yards',
+      trace: '(O:34→"DEF 15" | D:1→"DEF 15" | offense)',
+      yards: 15,
+    }]} />)
+
+    expect(screen.getByText('Defense: Blitz (F)')).toBeInTheDocument()
+    expect(screen.getByText('Offense runs: Off Tackle')).toBeInTheDocument()
+    expect(screen.getByText('Defensive penalty, 15 yards')).toBeInTheDocument()
+    expect(screen.getByText('(O:34→"DEF 15" | D:1→"DEF 15" | offense)')).toBeInTheDocument()
+  })
+
   it('preserves extended compact trace segments and result metadata', () => {
     render(<PlayLogDisplay plays={[{
       quarter: 4, timeRemaining: 120, down: 2, yardsToGo: 7,

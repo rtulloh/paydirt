@@ -21,6 +21,7 @@ from paydirt.chart_loader import (
     TeamChart,
 )
 from paydirt.game_engine import PaydirtGameEngine, PlayOutcome
+from paydirt.play_presentation import format_compact_trace
 from paydirt.play_resolver import (
     DefenseType,
     PenaltyChoice,
@@ -463,6 +464,44 @@ class TestGameEnginePenaltyProcedure:
         assert final.pending_penalty_decision is False
         # Ball should have moved forward (defensive penalty)
         assert game.state.ball_position > ball_before
+
+    def test_apply_penalty_decision_accept_penalty_keeps_triggering_trace(self, game):
+        """An enforced scrimmage penalty keeps the roll that drew the flag."""
+        game.state.ball_position = 40
+        game.state.down = 3
+        game.state.yards_to_go = 11
+        play_result = PlayResult(
+            ResultType.PENALTY_DEFENSE,
+            yards=15,
+            raw_result="DEF 15",
+            dice_roll=34,
+            defense_modifier="DEF 15",
+            defense_dice="R1+G0=1",
+        )
+        penalty_choice = PenaltyChoice(
+            play_result=play_result,
+            penalty_options=[
+                PenaltyOption("DEF", "DEF 15", 15, "Defensive penalty, 15 yards")
+            ],
+            offended_team="offense",
+        )
+        outcome = PlayOutcome(
+            play_type=PlayType.OFF_TACKLE,
+            defense_type=DefenseType.STANDARD,
+            result=play_result,
+            yards_gained=0,
+            field_position_before="own 40",
+            down_before=3,
+            penalty_choice=penalty_choice,
+            pending_penalty_decision=True,
+        )
+        pending_trace = format_compact_trace(outcome)
+
+        final = game.apply_penalty_decision(outcome, accept_play=False, penalty_index=0)
+
+        assert final.penalty_applied is True
+        assert format_compact_trace(final) == pending_trace
+        assert format_compact_trace(final).startswith('(O:34→"DEF 15" | D:1→"DEF 15" | ')
 
 
 class TestPenaltyChoiceDataclass:
