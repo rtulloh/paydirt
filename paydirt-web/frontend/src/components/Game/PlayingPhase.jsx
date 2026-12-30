@@ -142,12 +142,12 @@ const PlayingPhase = () => {
   const otCardDismissedRef = useRef(false);
   const halftimeShownRef = useRef(false);
   const halftimeAcknowledgedRef = useRef(false);
-  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || otCoinTossPending || showOvertime || isKickoff;
+  const normalPlayBlocked = halftimePending || showHalftime || overtimePending || otCoinTossPending || showOvertime || isKickoff || gameOver;
   // A click callback may predate the render that displays the halftime overlay.
   const blocksNormalPlay = () => {
     const current = useGameStore.getState();
     return normalPlayBlocked || current.halftimePending || current.overtimePending
-      || current.otCoinTossPending || current.isKickoff;
+      || current.otCoinTossPending || current.isKickoff || current.gameOver;
   };
   const cpuPatInFlightRef = useRef(false);
   const [saveRecovery, setSaveRecovery] = useState(0);
@@ -165,12 +165,14 @@ const PlayingPhase = () => {
   useEffect(() => { useGameStore.setState({ restoredPendingResult: null }); }, []);
 
   // Every API path publishes the engine's final flag through the store.
-  // Keep an outstanding PAT/decision on screen until it has been resolved.
+  // Keep an outstanding PAT/decision or final result on screen until acknowledged.
   useEffect(() => {
-    if (gameOver && !pendingPat && !localExecuting && !localShowPenaltyChoice && !localShowEndZoneChoice) {
+    if (gameOver && !pendingPat && !localExecuting && !localShowPenaltyChoice
+      && !localShowEndZoneChoice && !localLastResult) {
       setGamePhase('gameOver');
     }
-  }, [gameOver, pendingPat, localExecuting, localShowPenaltyChoice, localShowEndZoneChoice, setGamePhase]);
+  }, [gameOver, pendingPat, localExecuting, localShowPenaltyChoice, localShowEndZoneChoice,
+    localLastResult, setGamePhase]);
   // Halftime is an engine fact (first half over, second-half kickoff still owed).
   // Show it once per transition, after any outstanding try or penalty decision.
   useEffect(() => {
@@ -283,13 +285,15 @@ const PlayingPhase = () => {
     }
   }, [pendingPat, localShowPatChoice, playerOffense, localShowPenaltyChoice, localShowEndZoneChoice]);
 
-  // Auto-clear transient result state for non-special plays after 2 seconds
+  // Auto-clear transient result state for non-special plays after 2 seconds.
+  // A game-ending result stays until the player acknowledges it.
   useEffect(() => {
     if (localLastResult && !localExecuting && !localShowPatChoice && !localShowPenaltyChoice && !localShowEndZoneChoice) {
       const isSpecial = localLastResult?.turnover || localLastResult?.touchdown || 
                         localLastResult?.safety || localLastResult?.pending_penalty_decision;
+      const isFinalResult = gameOver && !pendingPat;
       
-      if (!isSpecial) {
+      if (!isSpecial && !isFinalResult) {
         const timer = setTimeout(() => {
           setLocalLastResult(null);
           // Don't clear dice - keep them visible for aesthetics
@@ -298,7 +302,8 @@ const PlayingPhase = () => {
         return () => clearTimeout(timer);
       }
     }
-  }, [localLastResult, localExecuting, localShowPatChoice, localShowPenaltyChoice, localShowEndZoneChoice]);
+  }, [localLastResult, localExecuting, localShowPatChoice, localShowPenaltyChoice,
+    localShowEndZoneChoice, gameOver, pendingPat]);
 
   // Check for 4th down CPU decision when player is on defense
   useEffect(() => {
@@ -524,10 +529,6 @@ const PlayingPhase = () => {
           newFieldPosition: data.game_state.field_position,
           scoreChange: data.result.touchdown ? `SCORE! ${data.game_state.home_score}-${data.game_state.away_score}` : null,
         });
-        
-        if (data.game_state.game_over && !data.game_state.pending_pat) {
-          setGamePhase('gameOver');
-        }
       }
     } catch (err) {
       console.error('Failed to perform kickoff:', err);
@@ -1544,22 +1545,24 @@ const PlayingPhase = () => {
           )}
       </GamePlayArea>
 
-      {/* Play Result - Show CONTINUE button for special plays only */}
+      {/* Final result acknowledgment or CONTINUE button for special plays */}
       {localLastResult && !localExecuting && !localIsRolling && !localShowPatChoice && !localShowPenaltyChoice && !localShowEndZoneChoice && (
         (() => {
           const result = localLastResult;
+          const isFinalResult = gameOver && !pendingPat;
           const isSpecial = result?.turnover || result?.touchdown || result?.safety || result?.pending_penalty_decision;
-          return isSpecial ? (
+          return (isFinalResult || isSpecial) ? (
             <div className="px-4 pb-2">
               <button
                 onClick={() => {
                   setLocalLastResult(null);
                   setLocalDiceResult(null);
                   setHumanPlay(null);
+                  if (isFinalResult) setGamePhase('gameOver');
                 }}
                 className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700"
               >
-                CONTINUE
+                {isFinalResult ? 'VIEW FINAL SCORE' : 'CONTINUE'}
               </button>
             </div>
           ) : null;
