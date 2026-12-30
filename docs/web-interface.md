@@ -72,8 +72,9 @@ side (and once at your first snap), then collapses to a **Coach: Hints/Full**
 chip while any late-game clock note stays visible. Select the chip to reopen the
 briefing, **Hide panel** to dismiss it, or **Scouting details** for the profiles,
 this-game observed samples, and definitions. **Hints** shows identity, scouting,
-and clock guidance; **Full** adds chart-only offensive suggestions and marks the
-top suggestion as the default play. **Off** restores the classic defaults
+clock guidance, and the ordered offensive default play without numeric
+estimates; **Full** adds the chart-only offensive suggestions and marks the top
+suggestion as the default play. **Off** restores the classic defaults
 (Medium Pass `7` on ordinary offense and Standard `A` on ordinary defense) and
 hides the briefing. The briefing shows no PROE and no separate `Recommended:`
 line; the recommendation is expressed through the highlighted default play.

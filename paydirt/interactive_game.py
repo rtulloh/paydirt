@@ -121,8 +121,11 @@ def _show_coach_assist(easy_helper, game, *, is_offense: bool, force: bool = Fal
 
 
 def _coach_offense_chart_default(easy_helper, state, game=None) -> str | None:
-    """Return the chart play default for full coach assist on every snap."""
-    if easy_helper is None or getattr(easy_helper, "coach_assist", "full") != "full":
+    """Return the ordered coach play default while coach assist is active."""
+    if easy_helper is None or getattr(easy_helper, "coach_assist", "full") not in (
+        "hints",
+        "full",
+    ):
         return None
     suggest = getattr(easy_helper, "suggest_offense_plays", None)
     if not callable(suggest):
@@ -146,10 +149,9 @@ def _coach_goal_line_default(easy_helper, state, game=None) -> str | None:
         return None
     if state.yards_to_go <= 1:
         return "Q"
-    if getattr(easy_helper, "coach_assist", "full") == "full":
-        suggestion = _coach_offense_chart_default(easy_helper, state, game)
-        if suggestion in ("1", "2", "3", "4"):
-            return suggestion
+    suggestion = _coach_offense_chart_default(easy_helper, state, game)
+    if suggestion in ("1", "2", "3", "4"):
+        return suggestion
     return "1"
 
 

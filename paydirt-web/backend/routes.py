@@ -1004,8 +1004,8 @@ def _coach_response_fields(
             "clock_tip": "",
         }
 
-    suggestions: list[dict[str, Any]] = []
-    if mode == "full" and player_offense:
+    ordered_suggestions: list[dict[str, Any]] = []
+    if player_offense:
         for suggestion in helper.suggest_offense_plays(
             state.down,
             state.yards_to_go,
@@ -1017,7 +1017,7 @@ def _coach_response_fields(
             key = _OFFENSE_CHART_KEYS.get(str(suggestion.get("play")))
             if key is None:
                 continue
-            suggestions.append(
+            ordered_suggestions.append(
                 {
                     "key": key,
                     "play": str(suggestion.get("play", "")),
@@ -1032,6 +1032,7 @@ def _coach_response_fields(
                     "explanation": str(suggestion.get("explanation", "")),
                 }
             )
+    suggestions = ordered_suggestions if mode == "full" else []
 
     score_diff, timeouts_remaining = _human_clock_context(game)
     clock_tip = helper.get_clock_advice(
@@ -1049,15 +1050,20 @@ def _coach_response_fields(
         elif state.ball_position >= 95:
             if state.yards_to_go <= 1:
                 default_key, default_label, default_source = "Q", "QB Sneak", "coach"
-            elif suggestions and suggestions[0]["key"] in {"1", "2", "3", "4"}:
-                default_key = suggestions[0]["key"]
-                default_label = suggestions[0]["label"]
+            elif ordered_suggestions and ordered_suggestions[0]["key"] in {
+                "1",
+                "2",
+                "3",
+                "4",
+            }:
+                default_key = ordered_suggestions[0]["key"]
+                default_label = ordered_suggestions[0]["label"]
                 default_source = "coach"
             else:
                 default_key, default_label, default_source = "1", "Line Plunge", "coach"
-        elif suggestions:
-            default_key = suggestions[0]["key"]
-            default_label = suggestions[0]["label"]
+        elif ordered_suggestions:
+            default_key = ordered_suggestions[0]["key"]
+            default_label = ordered_suggestions[0]["label"]
             default_source = "coach"
         else:
             default_key, default_label = _classic_default_play(state, True)

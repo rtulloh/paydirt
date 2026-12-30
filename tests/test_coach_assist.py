@@ -1564,6 +1564,41 @@ def test_compact_full_offense_default_rotates_after_recorded_call(
     assert "COACH ASSIST" not in second_output
 
 
+def test_compact_hints_offense_default_rotates_after_recorded_call(
+    monkeypatch, capsys: pytest.CaptureFixture
+) -> None:
+    game = make_sample_game()
+    game.state.home_chart.offense = _ranking_chart()
+    game.state.home_chart.tendencies = TeamTendencies()
+    game.state.away_chart.tendencies = TeamTendencies()
+    game.state.down, game.state.yards_to_go = 1, 10
+    game.state.ball_position = 40
+    game.state.is_home_possession = True
+    helper = EasyModeHelper(
+        game.state.home_chart, game.state.away_chart, coach_assist="hints"
+    )
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+
+    first = cli._get_human_offense_play_compact(game, game.state, False, helper)
+    first_output = capsys.readouterr().out
+
+    assert first[0] == PlayType.SHORT_PASS
+    assert "Default=6/Short Pass" in first_output
+    assert "Play Suggestions" not in first_output
+
+    game.offensive_call_history.append({
+        "is_home": True, "down": 1, "distance": 10,
+        "play": PlayType.SHORT_PASS.value,
+    })
+    second = cli._get_human_offense_play_compact(game, game.state, False, helper)
+    second_output = capsys.readouterr().out
+
+    assert second[0] == PlayType.TE_SHORT_LONG
+    assert "Default=9/TE Short/Long" in second_output
+    assert "COACH ASSIST" not in second_output
+
+
 def test_compact_full_offense_default_follows_team_identity(
     monkeypatch, capsys: pytest.CaptureFixture
 ) -> None:
@@ -1655,8 +1690,15 @@ def test_compact_hints_offense_goal_line_default_is_run(
     result = cli._get_human_offense_play_compact(game, game.state, False, helper)
 
     output = capsys.readouterr().out
-    assert "Default=1/Line Plunge" in output
-    assert result[0] == PlayType.LINE_PLUNGE
+    run_plays = {
+        PlayType.LINE_PLUNGE,
+        PlayType.OFF_TACKLE,
+        PlayType.END_RUN,
+        PlayType.DRAW,
+    }
+    assert result[0] in run_plays
+    assert "Default=Q" not in output
+    assert "Default=9" not in output
 
 
 def test_compact_full_offense_z_uses_chart_recommendation_as_default(
@@ -1704,7 +1746,7 @@ def test_compact_full_offense_stats_preserves_chart_default(
     assert result[0] == PlayType.TE_SHORT_LONG
 
 
-def test_compact_hints_offense_default_ignores_chart_suggestion(
+def test_compact_hints_offense_default_uses_ordered_suggestion_without_estimates(
     monkeypatch, capsys: pytest.CaptureFixture
 ) -> None:
     game, human, opponent = profiled_charts()
@@ -1721,9 +1763,10 @@ def test_compact_hints_offense_default_ignores_chart_suggestion(
 
     output = capsys.readouterr().out
     assert "Play Suggestions" not in output
+    assert "positive gain" not in output
     assert "Recommended:" not in output
-    assert "Default=7/Med Pass" in output
-    assert result[0] == PlayType.MEDIUM_PASS
+    assert "Default=9/TE Short/Long" in output
+    assert result[0] == PlayType.TE_SHORT_LONG
 
 
 @pytest.mark.parametrize("coach_assist", ["hints", "full"])

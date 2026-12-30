@@ -274,8 +274,9 @@ def test_hints_and_full_coach_assist_return_engine_owned_briefings_and_defaults(
     state = client.get(f"/api/game/state/{game_id}").json()
     assert state["coach_available"] is True
     assert state["coach_assist"] == "hints"
-    assert state["default_play"] == "7"
-    assert state["default_source"] == "classic"
+    hints_default = state["default_play"]
+    assert hints_default != "7"
+    assert state["default_source"] == "coach"
     briefing = state["coach_briefing"]
     assert briefing["mode"] == "hints"
     assert briefing["side"] == "offense"
@@ -297,6 +298,7 @@ def test_hints_and_full_coach_assist_return_engine_owned_briefings_and_defaults(
     )
     assert full_state["default_play"] == suggestions[0]["key"]
     assert full_state["default_source"] == "coach"
+    assert hints_default == suggestions[0]["key"]
 
     off = client.post(
         "/api/game/coach-assist", json={"game_id": game_id, "coach_assist": "off"}
@@ -307,6 +309,32 @@ def test_hints_and_full_coach_assist_return_engine_owned_briefings_and_defaults(
     assert off_state["coach_briefing"] is None
     assert off_state["default_play"] == "7"
     assert off_state["default_source"] == "classic"
+
+
+def test_hints_offense_default_rotates_after_recorded_call_and_hides_estimates(
+    client, profiled_teams
+):
+    data = _start_game(client, coach_assist="hints")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(game, human_offense=True)
+
+    first_state = client.get(f"/api/game/state/{game_id}").json()
+    first_default = first_state["default_play"]
+    assert first_state["default_source"] == "coach"
+    assert first_state["coach_briefing"]["suggestions"] == []
+
+    response = client.post(
+        "/api/game/execute",
+        json={"game_id": game_id, "player_play": first_default, "cpu_play": "A"},
+    )
+    assert response.status_code == 200, response.text
+
+    _set_scrimmage(game, human_offense=True)
+    second_state = client.get(f"/api/game/state/{game_id}").json()
+    assert second_state["coach_briefing"]["suggestions"] == []
+    assert second_state["default_source"] == "coach"
+    assert second_state["default_play"] != first_default
 
 
 def test_observed_cpu_offense_drives_defensive_default_and_new_possession_briefing(

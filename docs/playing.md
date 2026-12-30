@@ -102,11 +102,12 @@ Add `T` to request a defensive timeout after the play, for example `AT`.
 coach-assist panel appears once after each change of possession and at the start
 of the second half or overtime, then stays out of the way; press `Z` to display
 it again for the current call. While coach assist is active, the defensive
-recommendation and, in `full` mode, the top offensive suggestion continue to be
-recalculated for each play's Enter default even after the verbose panel hides.
-The offensive ordering favors your team's run/pass identity and avoids
-repeating recent calls while keeping the displayed chart estimates unchanged.
-On fourth down, an active helper puts the special-teams default (punt,
+recommendation and the top ordered offensive suggestion continue to be
+recalculated for each play's Enter default even after the verbose panel hides;
+`hints` shows that default without chart estimates, while `full` also displays
+the estimates. The offensive ordering favors your team's run/pass identity and
+avoids repeating recent calls while keeping the displayed chart estimates
+unchanged. On fourth down, an active helper puts the special-teams default (punt,
 or a field goal inside 45 yards when in range) in the Enter prompt instead of a
 chart play. Inside the opponent's 5-yard line, the chart advice ranks runs ahead
 of passes, and at 1 yard to go it defaults to QB Sneak (`Q`). With coach assist

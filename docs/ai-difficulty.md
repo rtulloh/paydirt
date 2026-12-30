@@ -240,8 +240,8 @@ without coach-assist settings keep the classic interface.
 | Level | What it shows |
 |-------|---------------|
 | `off` | No coach-assist panel or `Z` prompt |
-| `hints` | Team and opponent identity summaries including base front, coaching advice for that identity, control-aware clock/down advice, observed opponent offense by broad situation class, observed CPU blitz rate after three calls, and a defensive formation recommendation carried by the prompt default on every defensive call while the helper is active |
-| `full` | Everything in `hints` plus chart-based offensive play estimates ordered with a bounded team-identity prior and recent-call variety, with the top suggestion recalculated for each offensive call's prompt default rather than repeated in a `Recommended:` tip |
+| `hints` | Team and opponent identity summaries including base front, coaching advice for that identity, control-aware clock/down advice, observed opponent offense by broad situation class, observed CPU blitz rate after three calls, a defensive formation recommendation carried by the prompt default on every defensive call while the helper is active, and the ordered offensive play default without chart estimates |
+| `full` | Everything in `hints` plus visible chart-based offensive play estimates ordered with a bounded team-identity prior and recent-call variety, with the top suggestion recalculated for each offensive call's prompt default rather than repeated in a `Recommended:` tip |
 
 Identity scouting describes the team's tendency profile and what it means for
 coaching: a run-first offense should establish the run on early downs, while a
@@ -320,18 +320,19 @@ without an identity prior, so the briefing and Enter default agree; otherwise
 Standard remains the default.
 While coach assist is active, its defensive recommendation is shown through the
 prompt's Enter default on every defensive call instead of a separate
-`Recommended:` line. In `full` mode, the offense prompt's Enter default is
-recalculated for each offensive call from the top ordered suggestion, and the
-tip line does not repeat the recommendation. The ordering applies the same
-bounded run-bias scale used by Hard's identity prior, then discounts recent
+`Recommended:` line. In `hints` and `full` modes, the offense prompt's Enter
+default is recalculated for each offensive call from the top ordered suggestion,
+and the tip line does not repeat the recommendation. The ordering applies the
+same bounded run-bias scale used by Hard's identity prior, then discounts recent
 executed calls across the game, with an extra discount in the same down/distance
 band, so repeated play calls or two-play alternation do not become the permanent
 default. The verbose panel still shows only once per change of possession (and
-on `Z`). The `hints` offense default
-remains the legacy situational default on ordinary downs. On fourth down,
-`hints` and `full` both put the special-teams default in Enter: punt, or field
-goal when inside 45 yards and the team's chart is in range. With assist `off` or
-chart suggestions unavailable, the prompt keeps the legacy situational default.
+on `Z`). `hints` keeps the numeric chart estimates hidden and `full` displays
+them, but both carry the same ordered default so hints advice never settles on
+one repeated play. On fourth down, `hints` and `full` both put the
+special-teams default in Enter: punt, or field goal when inside 45 yards and the
+team's chart is in range. With assist `off` or chart orderings unavailable, the
+prompt keeps the classic default.
 
 ## Medium Team Strengths
 

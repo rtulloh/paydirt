@@ -216,14 +216,15 @@ line. A front-aware engine mechanic would be a separate design step.
   naming timeouts, no-huddle, sideline, in-bounds, spike, and defensive-timeout
   controls when the two-minute or late-game window applies, with the concise
   clock `Tip:` continuing on each play prompt after the one-shot panel hides;
-- chart-based offensive play suggestions only in `full` mode, ordered with the
+- ordered offensive play selection in both `hints` and `full` modes, using the
   shared bounded run/pass identity prior and a recency discount across all
   same-side calls, with an extra discount when the down/distance band matches.
   This keeps the coach leaning toward the team's style without fixating on one
   play or alternating between two calls for an entire game. The top suggestion
-  is recalculated for the offense prompt default on every call while `full`
-  coach assist is active and is not repeated as a separate `Recommended:` tip;
-  displayed chart estimates are unchanged by the ordering;
+  is recalculated for the offense prompt default on every call while coach
+  assist is active and is not repeated as a separate `Recommended:` tip. Only
+  `full` displays the numeric chart estimates, and the ordering does not change
+  them;
 - a goal-line preference that ranks run plays ahead of passes inside the
   opponent's 5-yard line, defaults to QB Sneak (`Q`) at 1 yard to go in both
   assist levels, and adds a matching situation tip;
@@ -234,15 +235,16 @@ line. A front-aware engine mechanic would be a separate design step.
 The verbose panel displays automatically once when the human's side of the ball changes,
 at the start of the second half or overtime, and on the first human snap after a
 resume, then disarms so it does not clutter every play. During that prompt the
-defensive recommendation is carried by the Enter default, and in `full` mode the
-top ordered offensive suggestion is carried by the offense Enter default.
+defensive recommendation is carried by the Enter default, and the top ordered
+offensive suggestion is carried by the offense Enter default in both `hints`
+and `full` modes.
 The advice does not expire with the panel: those defaults are recalculated on
 every call while the helper is active, and time-sensitive clock guidance is
 repeated as a concise `Tip:` while the two-minute or late-game window applies.
-In `hints` mode, the offense default
-remains legacy on ordinary downs because chart estimates belong to `full`.
-Fourth down is the exception in both modes: the prompt defaults to punt or a
-makeable field goal rather than a chart play. `Z` shows the panel
+`hints` withholds the numeric chart estimates while `full` displays them, but
+the ordered default is shared so hints never falls back to a single repeated
+play. Fourth down defaults to punt or a makeable field goal rather than a chart
+play in both modes. `Z` shows the panel
 again on demand at offense or defense play selection whenever a helper is
 present, independent of difficulty, and remains one-shot. With assist `off`, no
 panel, `Z` option, or recommendation default is present. Opponent play-streak warnings
