@@ -15,7 +15,7 @@ from routes import router as api_router
 app = FastAPI(
     title="Paydirt Web API",
     description="Backend API for the Paydirt board game web interface",
-    version="1.14.6"
+    version="1.14.7"
 )
 
 app.add_middleware(

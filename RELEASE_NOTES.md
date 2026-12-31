@@ -5,6 +5,31 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.7 — 2025 team tendencies, Coach Assist, and game-flow fixes
+
+- Added 2025 team-tendency profiles for offense (neutral pass rate) and defense
+  (blitz and pressure rates, plus base 3-4/4-3 front). CPU offense and defense
+  now play in character at every difficulty, and team selection, campaign
+  setup, and scouting panels show each team's identity.
+- Added an independent **Coach Assist** setting (`Hints`, `Full`, `Off`) to the
+  browser and CLI. Easy defaults to Hints; the panel combines identity
+  scouting, chart-backed field-goal advice, and ranked play suggestions, stays
+  open until explicitly hidden, and restores the classic interface when off
+  (#337, #338, #340, #347, #348).
+- Fixed the selected web difficulty not configuring CPU AI and reported the
+  actual game difficulty in game-state responses (#328).
+- Show the final box score and play log on Game Over, and keep the final play
+  result visible before the Game Over transition (#332, #333).
+- Show the untimed-down notice and the two-minute warning banner in the browser
+  (#336, #346).
+- Keep quarter-expiring tries on the scoring field end (#329), reset kickoff
+  history down and distance (#349), and fix onside-kick history origin
+  attribution (#334).
+- Retain the compact dice trace for accepted scrimmage penalties (#330), fix
+  punt yardage display after penalties (#350), stop trailing CPU punts from
+  opponent territory in the final minute of a half (#351), and weight roster
+  narration by player usage (#339).
+
 ## v1.14.6 — Fumble recovery previews and quarter-end corrections
 
 - Resolve scrimmage fumble recovery before the penalty choice. The penalty dialog

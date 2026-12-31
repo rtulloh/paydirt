@@ -1,10 +1,10 @@
 # 2025 team tendencies and coach-assist POC
 
-**Status:** Implemented prototype on branch `poc/team-tendencies-2025` with CLI
-and browser UI support. Multi-seed calibration, source validation, automated
-CLI/UI contract tests, and the first CLI manual play-test round are complete.
-The browser UI manual play-test pass is next; historical-era profiles and any
-decision to merge are still pending review. Released season charts and
+**Status:** Implemented in the CLI and browser UI and merged into `main` for
+the v1.14.7 release. Multi-seed calibration, source validation, automated
+CLI/UI contract tests, CLI manual play-testing, and browser UI play-testing
+(Easy difficulty with Full Coach Assist) are complete. Historical-era profiles
+remain neutral until a reviewed data path exists. Released season charts and
 `team.yaml` metadata are unchanged.
 
 ## Question
@@ -443,11 +443,12 @@ Medium's 17.7.
 ## Manual play-testing
 
 The CLI manual round established the identity feel, one-shot briefing,
-independent Coach Assist levels, and classic fallback. The next validation step
-is the browser UI pass through the same profiles and mixed-season cases. See the
-[manual play-test plan](team-tendencies-manual-playtest.md) for the CLI matrix,
-the browser UI matrix, exact commands, capture procedure, sample sizes, and
-notes checklist.
+independent Coach Assist levels, and classic fallback. The browser UI
+play-test followed at Easy difficulty with Full Coach Assist; its coaching and
+game-flow findings were addressed in #337, #338, #340, #347, #348, #349, #350,
+and #351. See the [manual play-test plan](team-tendencies-manual-playtest.md)
+for the CLI matrix, the browser UI matrix, exact commands, capture procedure,
+sample sizes, and notes checklist.
 
 ## Open questions and recommendations
 

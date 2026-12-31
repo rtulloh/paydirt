@@ -1,6 +1,7 @@
 # Team tendencies manual play-test plan (2025 POC)
 
-**Status:** Developer-only test plan for branch `poc/team-tendencies-2025`.
+**Status:** Developer-only test plan used for the 2025 POC on branch
+`poc/team-tendencies-2025`, now merged into `main` for the v1.14.7 release.
 It covers the CLI pilot and the browser UI follow-up after the automated
 calibration in [the POC note](team-tendencies-2025-poc.md).
 
