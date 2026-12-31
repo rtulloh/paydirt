@@ -263,6 +263,9 @@ possession; the web API reports `halftime_pending` in every game state.
 The same game-state payload reports `untimed_down_pending` directly from
 `engine.has_untimed_down()`. The browser shows a non-blocking untimed-down notice while
 the engine requires the extra play and clears it from the next game state.
+The payload also reports the engine-owned `two_minute_warning_called`; the browser derives a
+one-per-half false-to-true notice from live state updates (never from restored, loaded, or
+replayed state that already has the flag set) and clears it on the next update.
 
 ## OpenCode project permissions
 

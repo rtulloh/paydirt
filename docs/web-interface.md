@@ -134,6 +134,8 @@ engine without a prompt; the only return decision — keeping a recovered fumble
 penalty against the returner — is offered to the kicking team, and the CPU keeps the recovery.
 If an accepted defensive or offsetting foul extends a period at 0:00, the play screen shows an
 **UNTIMED DOWN** notice for the extra play and clears it from the engine's next game state.
+Crossing the 2:00 mark in the second or fourth quarter shows a non-blocking **TWO-MINUTE
+WARNING** notice naming the half once per half; it clears from the next game state.
 The dialog shows engine-provided previews of the retained play and available
 penalties, including which team recovered a fumble and the resulting down,
 distance and field position when the engine can project them without another roll.
