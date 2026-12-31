@@ -17,6 +17,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 POSITIONS = ("qb", "rb", "wr", "te", "ol", "dl", "lb", "db", "k", "p", "kr")
 
@@ -64,8 +65,8 @@ def _ordered(
     names: dict[str, str],
     known_positions: dict[str, str],
     position: str,
-) -> list[str]:
-    """Order one position group by real usage, then append the unused names.
+) -> tuple[list[str], Counter[str]]:
+    """Order one position group by real usage and return its player counts.
 
     The roster feed's position is authoritative: a quarterback who scrambled or
     a tight end who lined up wide must not appear in another group. Players the
@@ -80,14 +81,16 @@ def _ordered(
     by_full_name = {_full_name(name): name for name in candidates}
     by_surname = _name_index(candidates)
     ordered: list[str] = []
+    counts: Counter[str] = Counter()
     used_names: set[str] = set()
-    for key, _count in usage.most_common():
-        if key not in eligible:
+    for key, count in usage.most_common():
+        if key not in eligible or count <= 0:
             continue
         display = names.get(key)
         if display is None:
             continue
         spelled = by_full_name.get(_full_name(display)) or by_surname.get(surname(display), display)
+        counts[spelled] += count
         if spelled in used_names:
             continue
         ordered.append(spelled)
@@ -96,7 +99,19 @@ def _ordered(
         if name not in used_names:
             ordered.append(name)
             used_names.add(name)
-    return ordered
+    return ordered, counts
+
+
+def _normalized_usage(counts: Counter[str]) -> dict[str, float]:
+    """Normalize positive per-player counts into shares that sum to one."""
+    total = sum(counts.values())
+    if total <= 0:
+        return {}
+    return {
+        name: round(count / total, 6)
+        for name, count in counts.items()
+        if count > 0
+    }
 
 
 def build_rosters(
@@ -105,7 +120,7 @@ def build_rosters(
     roster_source: Path | None = None,
     *,
     roster_glob: str = "*/roster.json",
-) -> dict[str, dict[str, list[str]]]:
+) -> dict[str, dict[str, Any]]:
     """Return rebuilt rosters keyed by team directory name.
 
     Args:
@@ -115,7 +130,8 @@ def build_rosters(
         roster_glob: Pattern selecting existing rosters to rebuild.
 
     Returns:
-        Mapping of team directory name to position lists, starters first.
+        Mapping of team directory name to position lists, starters first, plus
+        an optional ``usage`` map of normalized shares for sampled positions.
     """
     passing: dict[str, Counter] = defaultdict(Counter)
     rushing: dict[str, Counter] = defaultdict(Counter)
@@ -149,7 +165,7 @@ def build_rosters(
                 if team:
                     known_teams[player_id] = team
 
-    rebuilt: dict[str, dict[str, list[str]]] = {}
+    rebuilt: dict[str, dict[str, Any]] = {}
     for roster_path in sorted(season_dir.glob(roster_glob)):
         team_dir = roster_path.parent
         metadata = (team_dir / "team.yaml").read_text(encoding="utf-8")
@@ -158,22 +174,34 @@ def build_rosters(
             continue
         code = TEAM_CODE_ALIASES.get(team_dir.name, match.group(1))
         existing = json.loads(roster_path.read_text(encoding="utf-8"))
-        groups = {position: list(existing.get(position, [])) for position in POSITIONS}
+        groups: dict[str, Any] = {
+            position: list(existing.get(position, [])) for position in POSITIONS
+        }
         usage = {
             "qb": passing[code],
             "rb": rushing[code],
             "wr": receiving[code],
             "te": receiving[code],
         }
+        group_usage: dict[str, dict[str, float]] = {}
         for position in ("qb", "rb", "wr", "te"):
             source_names = (
                 names[key] for key, listed in known_positions.items()
                 if known_teams.get(key) == code
                 and (listed == position or (position == "rb" and listed == "fb"))
             )
-            groups[position] = _ordered(
+            order, counts = _ordered(
                 usage[position], source_names, names, known_positions, position
             )
+            groups[position] = order
+            # Quarterback narration always names the starter (qb[0]), so only
+            # the sampled skill positions need per-player weights.
+            if position != "qb":
+                weights = _normalized_usage(counts)
+                if weights:
+                    group_usage[position] = weights
+        if group_usage:
+            groups["usage"] = group_usage
         rebuilt[team_dir.name] = {key: value for key, value in groups.items() if value}
     return rebuilt
 

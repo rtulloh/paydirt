@@ -85,5 +85,31 @@
   ],
   "p": [
     "Tommy Townsend"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Joe Mixon": 0.692124,
+      "Dameon Pierce": 0.109785,
+      "Dare Ogunbowale": 0.076372,
+      "Cam Akers": 0.095465,
+      "J.J. Taylor": 0.023866,
+      "British Brooks": 0.002387
+    },
+    "wr": {
+      "Tank Dell": 0.212598,
+      "Stefon Diggs": 0.167979,
+      "Nico Collins": 0.301837,
+      "Xavier Hutchinson": 0.086614,
+      "Robert Woods": 0.089239,
+      "John Metchie III": 0.12336,
+      "Diontae Johnson": 0.013123,
+      "Jared Wayne": 0.005249
+    },
+    "te": {
+      "Brevin Jordan": 0.02439,
+      "Dalton Schultz": 0.756098,
+      "Cade Stover": 0.211382,
+      "Irv Smith": 0.00813
+    }
+  }
 }

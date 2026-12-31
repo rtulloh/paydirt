@@ -85,5 +85,29 @@
   ],
   "p": [
     "Thomas Morstead"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Christian McCaffrey": 0.764172,
+      "Brian Robinson": 0.21542,
+      "Kyle Juszczyk": 0.006803,
+      "Jordan James": 0.013605
+    },
+    "wr": {
+      "Ricky Pearsall": 0.199275,
+      "Jauan Jennings": 0.365942,
+      "Marquez Valdes-Scantling": 0.028986,
+      "Kendrick Bourne": 0.199275,
+      "Skyy Moore": 0.028986,
+      "Demarcus Robinson": 0.15942,
+      "Malik Turner": 0.007246,
+      "Jordan Watkins": 0.01087
+    },
+    "te": {
+      "George Kittle": 0.493056,
+      "Luke Farrell": 0.118056,
+      "Jake Tonges": 0.381944,
+      "Brayden Willis": 0.006944
+    }
+  }
 }

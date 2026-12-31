@@ -177,4 +177,60 @@ describe('PlayingPhase rule explanations', () => {
     expect(screen.getByText(narrative)).toBeInTheDocument();
     expect(useGameStore.getState().playLog).toHaveLength(1);
   });
+
+  it('shows an engine untimed-down notice at 0:00 and clears it after the play', async () => {
+    useGameStore.setState({
+      ...initialState, gameId: 'untimed-game', playerOffense: true, humanIsHome: true,
+      homeTeam: { short_name: 'BAL' }, awayTeam: { short_name: 'CIN' },
+      quarter: 2, timeRemaining: 0, untimedDownPending: true, playLog: [],
+    }, true);
+    render(<PlayingPhase />);
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(/UNTIMED DOWN/i);
+    expect(notice).toHaveTextContent(/accepted defensive or offsetting foul/i);
+
+    await act(async () => {
+      useGameStore.getState().updateGameState({
+        quarter: 3, time_remaining: 900, untimed_down_pending: false, game_over: false,
+      });
+    });
+    expect(screen.queryByText(/UNTIMED DOWN/i)).not.toBeInTheDocument();
+  });
+
+  it('shows the engine two-minute warning with its half and clears it on the next action', async () => {
+    useGameStore.setState({
+      ...initialState, gameId: 'two-minute-game', playerOffense: true, humanIsHome: true,
+      homeTeam: { short_name: 'BAL' }, awayTeam: { short_name: 'CIN' },
+      quarter: 2, timeRemaining: 150, twoMinuteWarningCalled: false,
+      twoMinuteWarningHalf: null, playLog: [],
+    }, true);
+    render(<PlayingPhase />);
+
+    const state = (quarter, timeRemaining, called) => ({
+      home_team: { short_name: 'BAL' }, away_team: { short_name: 'CIN' },
+      quarter, time_remaining: timeRemaining, two_minute_warning_called: called,
+      game_over: false,
+    });
+    await act(async () => {
+      useGameStore.getState().updateGameState(state(2, 120, true));
+    });
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(/TWO-MINUTE WARNING/i);
+    expect(notice).toHaveTextContent(/first half/i);
+
+    await act(async () => {
+      useGameStore.getState().updateGameState(state(2, 110, true));
+    });
+    expect(screen.queryByText(/TWO-MINUTE WARNING/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      useGameStore.getState().updateGameState(state(3, 900, false));
+    });
+    expect(screen.queryByText(/TWO-MINUTE WARNING/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      useGameStore.getState().updateGameState(state(4, 120, true));
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/second half/i);
+  });
 });

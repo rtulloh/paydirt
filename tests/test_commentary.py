@@ -62,6 +62,142 @@ class TestTeamRoster:
         assert "DB1" in defenders or "DB2" in defenders or "DB3" in defenders
 
 
+    def test_usage_weights_favor_productive_players(self):
+        """Weighted narration should favor starters over depth players."""
+        import random
+
+        roster = TeamRoster(
+            rb=["Derrick Henry", "Lucas Scott"],
+            usage={"rb": {"Derrick Henry": 0.9, "Lucas Scott": 0.1}},
+        )
+        rng = random.Random(8306)
+        picks = [roster.random_rb(rng) for _ in range(1000)]
+
+        assert picks.count("Derrick Henry") > picks.count("Lucas Scott") * 4
+        assert set(picks) == {"Derrick Henry", "Lucas Scott"}
+
+    def test_usage_weights_exclude_zero_usage_players(self):
+        """A listed player with zero usage must not receive narration credit."""
+        import random
+
+        roster = TeamRoster(
+            rb=["Derrick Henry", "Lucas Scott", "Practice Squad"],
+            usage={"rb": {"Derrick Henry": 1.0, "Lucas Scott": 0.0}},
+        )
+        rng = random.Random(8306)
+        picks = {roster.random_rb(rng) for _ in range(50)}
+
+        assert picks == {"Derrick Henry"}
+
+    def test_weighted_selection_is_deterministic(self):
+        """Seeded weighted selection must replay identically."""
+        import random
+
+        roster = TeamRoster(
+            wr=["Starter Receiver", "Backup Receiver"],
+            usage={"wr": {"Starter Receiver": 3.0, "Backup Receiver": 1.0}},
+        )
+        first = random.Random(99)
+        second = random.Random(99)
+
+        assert [roster.random_wr(first) for _ in range(25)] == [
+            roster.random_wr(second) for _ in range(25)
+        ]
+
+    def test_unannotated_roster_keeps_uniform_seeded_choice(self):
+        """Rosters without usage metadata retain the legacy seeded choice."""
+        import random
+
+        roster = TeamRoster(rb=["Runner A", "Runner B", "Runner C"])
+        expected = random.Random(8306)
+        actual = random.Random(8306)
+
+        assert [roster.random_rb(actual) for _ in range(20)] == [
+            expected.choice(roster.rb) for _ in range(20)
+        ]
+
+    def test_usage_weights_preserve_seeded_global_rng_draw(self):
+        """Weighted scoring names must not change the seeded dice stream."""
+        import random
+
+        plain = TeamRoster(rb=["Runner A", "Runner B"])
+        weighted = TeamRoster(
+            rb=["Runner A", "Runner B"],
+            usage={"rb": {"Runner A": 0.9, "Runner B": 0.1}},
+        )
+        before = random.getstate()
+        try:
+            random.seed(8306)
+            expected = random.Random(8306)
+            assert plain.random_rb() == expected.choice(plain.rb)
+            assert random.getstate() == expected.getstate()
+
+            random.seed(8306)
+            expected = random.Random(8306)
+            expected.choice(plain.rb)
+            picked = weighted.random_rb()
+            assert picked in weighted.rb
+            assert random.getstate() == expected.getstate()
+        finally:
+            random.setstate(before)
+
+    def test_commentary_weighted_narration_does_not_advance_global_random(self, monkeypatch):
+        """Weighted narration stays on its dedicated RNG stream."""
+        import random
+
+        from paydirt import commentary as commentary_module
+
+        offense = TeamRoster(
+            rb=["Starter Runner", "Reserve Runner"],
+            usage={"rb": {"Starter Runner": 9.0, "Reserve Runner": 1.0}},
+        )
+        defense = TeamRoster(dl=["DL"], lb=["LB"], db=["DB"])
+        commentary = Commentary(offense, defense, "OFF", "DEF")
+        before = random.getstate()
+        try:
+            monkeypatch.setattr(commentary_module, "_NARRATION_RANDOM", random.Random(8306))
+            text = commentary.generate(PlayType.LINE_PLUNGE, ResultType.YARDS, 5)
+            assert "Starter Runner" in text or "Reserve Runner" in text
+            assert random.getstate() == before
+        finally:
+            random.setstate(before)
+
+    def test_all_zero_usage_weights_fall_back_to_uniform_choice(self):
+        """Degenerate all-zero weights must not break narration."""
+        import random
+
+        roster = TeamRoster(
+            rb=["Runner A", "Runner B"],
+            usage={"rb": {"Runner A": 0.0, "Runner B": 0.0}},
+        )
+        expected = random.Random(8306)
+        actual = random.Random(8306)
+
+        assert [roster.random_rb(actual) for _ in range(20)] == [
+            expected.choice(roster.rb) for _ in range(20)
+        ]
+
+    def test_random_defender_aggregates_usage_weights(self):
+        """Defender narration should weigh all defensive position groups."""
+        import random
+
+        roster = TeamRoster(
+            dl=["D1", "D2"],
+            lb=["L1", "L2"],
+            db=["B1", "B2"],
+            usage={
+                "dl": {"D1": 0.95, "D2": 0.05},
+                "lb": {"L1": 0.95, "L2": 0.05},
+                "db": {"B1": 0.95, "B2": 0.05},
+            },
+        )
+        rng = random.Random(8306)
+        picks = [roster.random_defender(rng) for _ in range(1000)]
+
+        assert picks.count("D1") > picks.count("D2") * 4
+        assert picks.count("L1") > picks.count("L2") * 4
+        assert picks.count("B1") > picks.count("B2") * 4
+
 class TestRosterLoading:
     """Tests for loading rosters from JSON files."""
     
@@ -152,6 +288,77 @@ class TestRosterLoading:
             assert roster.qb == []
             assert roster.rb == []
             assert roster.wr == ["Jerry Rice"]
+
+    def test_load_roster_usage_metadata(self):
+        """Optional usage metadata loads for weighted narration."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roster_data = {
+                "rb": ["Derrick Henry", "Lucas Scott"],
+                "usage": {
+                    "rb": {"Derrick Henry": 0.9, "Lucas Scott": 0.1},
+                    "wr": {"Invalid": -1},
+                },
+            }
+            roster_path = os.path.join(tmpdir, "roster.json")
+            with open(roster_path, "w") as f:
+                json.dump(roster_data, f)
+
+            roster = load_roster_from_file(tmpdir)
+            assert roster is not None
+            assert roster.usage == {"rb": {"Derrick Henry": 0.9, "Lucas Scott": 0.1}}
+
+    def test_load_roster_sanitizes_invalid_usage(self):
+        """Malformed usage metadata degrades to the uniform fallback."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roster_data = {
+                "rb": ["Runner"],
+                "usage": {"rb": "not-a-map", "wr": {"Receiver": "many"}},
+            }
+            roster_path = os.path.join(tmpdir, "roster.json")
+            with open(roster_path, "w") as f:
+                json.dump(roster_data, f)
+
+            roster = load_roster_from_file(tmpdir)
+            assert roster is not None
+            assert roster.usage == {}
+
+    def test_load_roster_ignores_non_mapping_usage_and_boolean_weights(self):
+        """Usage metadata must reject wrong containers and boolean weights."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roster_data = {
+                "rb": ["Runner"],
+                "usage": [],
+            }
+            roster_path = os.path.join(tmpdir, "roster.json")
+            with open(roster_path, "w") as f:
+                json.dump(roster_data, f)
+
+            roster = load_roster_from_file(tmpdir)
+            assert roster is not None
+            assert roster.usage == {}
+
+            roster_data["usage"] = {"rb": {"Runner": True}}
+            with open(roster_path, "w") as f:
+                json.dump(roster_data, f)
+
+            roster = load_roster_from_file(tmpdir)
+            assert roster is not None
+            assert roster.usage == {}
+
+    def test_load_roster_ignores_unrepresentable_usage_weight(self):
+        """A huge integer weight must not crash roster loading."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            roster_data = {
+                "rb": ["Runner"],
+                "usage": {"rb": {"Runner": 10 ** 400}},
+            }
+            roster_path = os.path.join(tmpdir, "roster.json")
+            with open(roster_path, "w") as f:
+                json.dump(roster_data, f)
+
+            roster = load_roster_from_file(tmpdir)
+            assert roster is not None
+            assert roster.usage == {}
 
 
 class TestGetRoster:

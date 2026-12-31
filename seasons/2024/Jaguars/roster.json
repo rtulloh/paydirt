@@ -84,5 +84,28 @@
   ],
   "p": [
     "Logan Cooke"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Travis Etienne": 0.428571,
+      "Tank Bigsby": 0.48,
+      "D'Ernest Johnson": 0.091429
+    },
+    "wr": {
+      "Gabe Davis": 0.137255,
+      "Brian Thomas Jr.": 0.441176,
+      "Christian Kirk": 0.153595,
+      "Parker Washington": 0.173203,
+      "Devin Duvernay": 0.052288,
+      "Tim Jones": 0.01634,
+      "Austin Trammell": 0.009804,
+      "Josh Reynolds": 0.01634
+    },
+    "te": {
+      "Evan Engram": 0.478571,
+      "Brenton Strange": 0.378571,
+      "Luke Farrell": 0.121429,
+      "Josiah Deguara": 0.021429
+    }
+  }
 }

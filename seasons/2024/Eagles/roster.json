@@ -86,5 +86,29 @@
   ],
   "p": [
     "Braden Mann"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Saquon Barkley": 0.778369,
+      "Kenneth Gainwell": 0.156028,
+      "Will Shipley": 0.060284,
+      "Tyrion Davis-Price": 0.005319
+    },
+    "wr": {
+      "A.J. Brown": 0.38961,
+      "DeVonta Smith": 0.347403,
+      "Johnny Wilson": 0.051948,
+      "Jahan Dotson": 0.123377,
+      "Britain Covey": 0.025974,
+      "Parris Campbell": 0.025974,
+      "John Ross": 0.006494,
+      "Ainias Smith": 0.029221
+    },
+    "te": {
+      "Dallas Goedert": 0.666667,
+      "Grant Calcaterra": 0.287037,
+      "Jack Stoll": 0.027778,
+      "E.J. Jenkins": 0.018519
+    }
+  }
 }

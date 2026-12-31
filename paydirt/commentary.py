@@ -5,6 +5,7 @@ Generates play-by-play descriptions with player names and exciting language.
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 from dataclasses import dataclass, field
@@ -14,6 +15,56 @@ from .play_resolver import PlayType, ResultType
 
 # Narration must not consume the global stream used by game dice and coaching.
 _NARRATION_RANDOM = random.Random()
+
+
+def _choose_name(
+    names: list[str],
+    weights: dict[str, float] | None,
+    rng: random.Random | None,
+) -> str | None:
+    """Choose a player, using usage weights when available.
+
+    Falls back to the legacy uniform choice for rosters without usage metadata.
+    When a weighted call uses the process-wide RNG (``rng is None``), keep the
+    legacy single choice draw so seeded game/dice state stays unchanged, then
+    sample the name from the dedicated narration stream.
+    """
+    if not names:
+        return None
+    if weights:
+        weighted = [max(0.0, weights.get(name, 0.0)) for name in names]
+        if any(weight > 0 for weight in weighted):
+            if rng is None:
+                random.choice(names)
+                return _NARRATION_RANDOM.choices(names, weights=weighted, k=1)[0]
+            return rng.choices(names, weights=weighted, k=1)[0]
+    return (rng or random).choice(names)
+
+
+def _parse_usage(raw_usage: object) -> dict[str, dict[str, float]]:
+    """Return valid positive usage weights keyed by position and player."""
+    if not isinstance(raw_usage, dict):
+        return {}
+    usage: dict[str, dict[str, float]] = {}
+    for position, values in raw_usage.items():
+        if not isinstance(position, str) or not isinstance(values, dict):
+            continue
+        weights: dict[str, float] = {}
+        for player, value in values.items():
+            if not isinstance(player, str) or isinstance(value, bool):
+                continue
+            if not isinstance(value, (int, float)):
+                continue
+            try:
+                weight = float(value)
+            except (OverflowError, ValueError):
+                continue
+            if math.isfinite(weight) and weight > 0:
+                weights[player] = weight
+        if weights:
+            usage[position] = weights
+    return usage
+
 
 @dataclass
 class TeamRoster:
@@ -35,31 +86,38 @@ class TeamRoster:
     p: list[str] = field(default_factory=list)   # Punters
     kr: list[str] = field(default_factory=list)  # Kick returners
 
+    # Optional per-position usage weights keyed by player name.
+    usage: dict[str, dict[str, float]] = field(default_factory=dict)
+
     def random_qb(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.qb) if self.qb else "The quarterback"
+        return _choose_name(self.qb, self.usage.get("qb"), rng) or "The quarterback"
 
     def random_rb(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.rb) if self.rb else "The running back"
+        return _choose_name(self.rb, self.usage.get("rb"), rng) or "The running back"
 
     def random_wr(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.wr) if self.wr else "The receiver"
+        return _choose_name(self.wr, self.usage.get("wr"), rng) or "The receiver"
 
     def random_te(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.te) if self.te else "The tight end"
+        return _choose_name(self.te, self.usage.get("te"), rng) or "The tight end"
 
     def random_dl(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.dl) if self.dl else "The defensive lineman"
+        return _choose_name(self.dl, self.usage.get("dl"), rng) or "The defensive lineman"
 
     def random_lb(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.lb) if self.lb else "The linebacker"
+        return _choose_name(self.lb, self.usage.get("lb"), rng) or "The linebacker"
 
     def random_db(self, rng: random.Random | None = None) -> str:
-        return (rng or random).choice(self.db) if self.db else "The defensive back"
+        return _choose_name(self.db, self.usage.get("db"), rng) or "The defensive back"
 
     def random_defender(self, rng: random.Random | None = None) -> str:
         """Return a random defensive player."""
         all_defenders = self.dl + self.lb + self.db
-        return (rng or random).choice(all_defenders) if all_defenders else "The defender"
+        usage: dict[str, float] = {}
+        for position in ("dl", "lb", "db"):
+            for name, weight in self.usage.get(position, {}).items():
+                usage[name] = usage.get(name, 0.0) + weight
+        return _choose_name(all_defenders, usage, rng) or "The defender"
 
 
 def load_roster_from_file(team_dir: str) -> TeamRoster | None:
@@ -90,6 +148,7 @@ def load_roster_from_file(team_dir: str) -> TeamRoster | None:
                 k=names("k"),
                 p=names("p"),
                 kr=names("kr"),
+                usage=_parse_usage(data.get("usage", {})),
             )
         except (OSError, json.JSONDecodeError):
             pass

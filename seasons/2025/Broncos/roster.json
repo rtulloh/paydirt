@@ -83,5 +83,30 @@
   ],
   "p": [
     "Jeremy Crawshaw"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "J.K. Dobbins": 0.398438,
+      "Tyler Badie": 0.023438,
+      "RJ Harvey": 0.432292,
+      "Adam Prentice": 0.028646,
+      "Jaleel McLaughlin": 0.117188
+    },
+    "wr": {
+      "Troy Franklin": 0.270202,
+      "Courtland Sutton": 0.35101,
+      "Marvin Mims Jr.": 0.164141,
+      "Trent Sherfield": 0.010101,
+      "Pat Bryant": 0.133838,
+      "Michael Bandy": 0.010101,
+      "Lil'Jordan Humphrey": 0.058081,
+      "Elijah Moore": 0.002525
+    },
+    "te": {
+      "Lucas Krull": 0.032258,
+      "Adam Trautman": 0.201613,
+      "Evan Engram": 0.669355,
+      "Nate Adkins": 0.096774
+    }
+  }
 }

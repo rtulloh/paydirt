@@ -83,5 +83,28 @@
   ],
   "p": [
     "Bryan Anger"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Ezekiel Elliott": 0.213873,
+      "Rico Dowdle": 0.679191,
+      "Hunter Luepke": 0.034682,
+      "Deuce Vaughn": 0.049133,
+      "Dalvin Cook": 0.023121
+    },
+    "wr": {
+      "CeeDee Lamb": 0.385965,
+      "KaVontae Turpin": 0.130326,
+      "Brandin Cooks": 0.135338,
+      "Jalen Brooks": 0.075188,
+      "Jalen Tolbert": 0.197995,
+      "Ryan Flournoy": 0.035088,
+      "Jonathan Mingo": 0.0401
+    },
+    "te": {
+      "Jake Ferguson": 0.632353,
+      "Luke Schoonmaker": 0.264706,
+      "Brevyn Spann-Ford": 0.102941
+    }
+  }
 }

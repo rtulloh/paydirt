@@ -81,5 +81,28 @@
   ],
   "p": [
     "Jordan Stout"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Derrick Henry": 0.813747,
+      "Justice Hill": 0.13082,
+      "Rasheen Ali": 0.022173,
+      "Keaton Mitchell": 0.033259
+    },
+    "wr": {
+      "Zay Flowers": 0.457031,
+      "Rashod Bateman": 0.308594,
+      "Nelson Agholor": 0.121094,
+      "Tylan Wallace": 0.058594,
+      "Diontae Johnson": 0.019531,
+      "Devontez Walker": 0.011719,
+      "Anthony Miller": 0.019531,
+      "Steven Sims": 0.003906
+    },
+    "te": {
+      "Isaiah Likely": 0.427673,
+      "Mark Andrews": 0.503145,
+      "Charlie Kolar": 0.069182
+    }
+  }
 }

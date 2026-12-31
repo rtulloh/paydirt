@@ -77,5 +77,27 @@
   ],
   "p": [
     "Tory Taylor"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "D'Andre Swift": 0.56044,
+      "Kyle Monangai": 0.421978,
+      "Roschon Johnson": 0.004396,
+      "Brittain Brown": 0.010989,
+      "Travis Homer": 0.002198
+    },
+    "wr": {
+      "DJ Moore": 0.276243,
+      "Rome Odunze": 0.28453,
+      "Olamide Zaccheaus": 0.19337,
+      "Luther Burden III": 0.20442,
+      "Devin Duvernay": 0.013812,
+      "Jahdae Walker": 0.027624
+    },
+    "te": {
+      "Colston Loveland": 0.633721,
+      "Cole Kmet": 0.313953,
+      "Durham Smythe": 0.052326
+    }
+  }
 }

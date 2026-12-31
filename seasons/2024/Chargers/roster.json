@@ -87,5 +87,29 @@
   ],
   "p": [
     "J.K. Scott"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Gus Edwards": 0.278772,
+      "J.K. Dobbins": 0.521739,
+      "Hassan Haskins": 0.089514,
+      "Kimani Vidal": 0.109974
+    },
+    "wr": {
+      "Quentin Johnston": 0.274286,
+      "Ladd McConkey": 0.362857,
+      "Derius Davis": 0.051429,
+      "Josh Palmer": 0.191429,
+      "Simi Fehoko": 0.045714,
+      "Jalen Reagor": 0.034286,
+      "DJ Chark": 0.04
+    },
+    "te": {
+      "Will Dissly": 0.605263,
+      "Hayden Hurst": 0.114035,
+      "Eric Tomlinson": 0.035088,
+      "Stone Smartt": 0.166667,
+      "Tucker Fisk": 0.078947
+    }
+  }
 }

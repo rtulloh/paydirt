@@ -81,5 +81,28 @@
   ],
   "p": [
     "Sam Martin"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "James Cook": 0.585586,
+      "Ty Johnson": 0.137387,
+      "Ray Davis": 0.27027,
+      "Reggie Gilliam": 0.006757
+    },
+    "wr": {
+      "Mack Hollins": 0.166189,
+      "Curtis Samuel": 0.154728,
+      "Khalil Shakir": 0.34384,
+      "Keon Coleman": 0.191977,
+      "Marquez Valdes-Scantling": 0.025788,
+      "Amari Cooper": 0.114613,
+      "Tyrell Shavers": 0.002865
+    },
+    "te": {
+      "Dawson Knox": 0.293233,
+      "Dalton Kincaid": 0.631579,
+      "Quintin Morris": 0.06015,
+      "Zach Davidson": 0.015038
+    }
+  }
 }

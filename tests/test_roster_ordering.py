@@ -175,3 +175,55 @@ def test_commentary_uses_first_listed_quarterback() -> None:
     """The engine reads qb[0], so ordering is the contract, not selection."""
     roster = TeamRoster(qb=["Patrick Mahomes", "Chris Oladokun"])
     assert roster.qb[0] == "Patrick Mahomes"
+
+
+def test_build_rosters_emits_normalized_usage_weights(tmp_path: Path) -> None:
+    """PBP counters become optional per-position weights keyed by roster names."""
+    season_dir = _season(
+        tmp_path,
+        {
+            "qb": ["Backup QB"],
+            "rb": ["Reserve Runner"],
+            "wr": ["Reserve Receiver"],
+        },
+    )
+    rows = []
+    for _ in range(3):
+        rows.append({
+            "posteam": CODE, "passer_player_id": "",
+            "rusher_player_id": "rb-1", "receiver_player_id": "wr-1",
+        })
+    rows.append({
+        "posteam": CODE, "passer_player_id": "",
+        "rusher_player_id": "rb-2", "receiver_player_id": "wr-1",
+    })
+    for passer in ("qb-1", "qb-1", "qb-2"):
+        rows.append({
+            "posteam": CODE, "passer_player_id": passer,
+            "rusher_player_id": "", "receiver_player_id": "",
+        })
+    pbp = _write_csv_gz(tmp_path / "pbp.csv.gz", rows)
+    source = _write_csv_gz(
+        tmp_path / "roster.csv.gz",
+        _roster_source(
+            _player("qb-1", "Starter QB", "QB"),
+            _player("qb-2", "Backup QB", "QB"),
+            _player("rb-1", "Starter Runner", "RB"),
+            _player("rb-2", "Backup Runner", "RB"),
+            _player("rb-3", "Unused Runner", "RB"),
+            _player("wr-1", "Starter Receiver", "WR"),
+            _player("wr-2", "Unused Receiver", "WR"),
+        ),
+    )
+
+    rebuilt = build_rosters(pbp, season_dir, source)[TEAM]
+
+    assert rebuilt["qb"] == ["Starter QB", "Backup QB"]
+    assert rebuilt["rb"] == ["Starter Runner", "Backup Runner", "Unused Runner"]
+    assert rebuilt["wr"] == ["Starter Receiver", "Unused Receiver"]
+    assert rebuilt["usage"]["rb"] == {"Starter Runner": 0.75, "Backup Runner": 0.25}
+    assert rebuilt["usage"]["wr"] == {"Starter Receiver": 1.0}
+    assert "Unused Runner" not in rebuilt["usage"]["rb"]
+    assert "Unused Receiver" not in rebuilt["usage"]["wr"]
+    assert "qb" not in rebuilt["usage"]
+    assert "te" not in rebuilt["usage"]

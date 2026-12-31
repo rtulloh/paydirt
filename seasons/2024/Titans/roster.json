@@ -78,5 +78,30 @@
   ],
   "p": [
     "Ryan Stonehouse"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Tony Pollard": 0.709239,
+      "Tyjae Spears": 0.228261,
+      "Julius Chestnut": 0.059783,
+      "Joshua Kelley": 0.002717
+    },
+    "wr": {
+      "Tyler Boyd": 0.204947,
+      "Calvin Ridley": 0.424028,
+      "Treylon Burks": 0.028269,
+      "DeAndre Hopkins": 0.074205,
+      "Nick Westbrook-Ikhine": 0.212014,
+      "Jha'Quan Jackson": 0.010601,
+      "Bryce Oliver": 0.031802,
+      "Mason Kinsey": 0.007067,
+      "Tay Martin": 0.007067
+    },
+    "te": {
+      "Nick Vannett": 0.152672,
+      "Chig Okonkwo": 0.541985,
+      "Josh Whyle": 0.290076,
+      "David Martin-Robinson": 0.015267
+    }
+  }
 }

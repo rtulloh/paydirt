@@ -82,5 +82,27 @@
   ],
   "p": [
     "Corliss Waitman"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Kenneth Gainwell": 0.32345,
+      "Jaylen Warren": 0.601078,
+      "Kaleb Johnson": 0.075472
+    },
+    "wr": {
+      "DK Metcalf": 0.414343,
+      "Ben Skowronek": 0.023904,
+      "Calvin Austin III": 0.243028,
+      "Roman Wilson": 0.083665,
+      "Scott Miller": 0.055777,
+      "Adam Thielen": 0.075697,
+      "Marquez Valdes-Scantling": 0.103586
+    },
+    "te": {
+      "Pat Freiermuth": 0.349693,
+      "Jonnu Smith": 0.355828,
+      "Darnell Washington": 0.269939,
+      "Connor Heyward": 0.02454
+    }
+  }
 }

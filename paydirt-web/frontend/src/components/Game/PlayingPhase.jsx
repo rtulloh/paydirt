@@ -99,6 +99,8 @@ const PlayingPhase = () => {
     kickoffOnsideEligible,
     kickoffOnsideReason,
     halftimePending,
+    untimedDownPending,
+    twoMinuteWarningHalf,
     overtimePending,
     otCoinTossPending,
     otDecisionType,
@@ -1409,6 +1411,34 @@ const PlayingPhase = () => {
               Turn off coach
             </button>
           )}
+        </div>
+      )}
+
+      {untimedDownPending && (
+        <div
+          role="status"
+          className="mx-4 mt-3 rounded-lg border-2 border-amber-300 bg-amber-900/80 px-4 py-3 text-center text-amber-50 shadow-lg"
+        >
+          <div className="font-bold uppercase tracking-wider">
+            UNTIMED DOWN — Accepted foul at 0:00
+          </div>
+          <div className="text-sm text-amber-100">
+            The quarter cannot end on an accepted defensive or offsetting foul. One untimed play remains.
+          </div>
+        </div>
+      )}
+
+      {twoMinuteWarningHalf && (
+        <div
+          role="status"
+          className="mx-4 mt-3 rounded-lg border-2 border-sky-300 bg-sky-900/80 px-4 py-3 text-center text-sky-50 shadow-lg"
+        >
+          <div className="font-bold uppercase tracking-wider">
+            TWO-MINUTE WARNING
+          </div>
+          <div className="text-sm text-sky-100">
+            Official timeout — 2:00 remaining in the {twoMinuteWarningHalf} half
+          </div>
         </div>
       )}
 

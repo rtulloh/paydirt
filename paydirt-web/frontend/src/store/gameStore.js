@@ -48,6 +48,9 @@ const initialGameState = {
   kickoffOnsideEligible: false,
   kickoffOnsideReason: null,
   halftimePending: false,
+  untimedDownPending: false,
+  twoMinuteWarningCalled: false,
+  twoMinuteWarningHalf: null,
   playLog: [],
   authoritativeHistory: false,
   currentSeason: '1983',
@@ -74,7 +77,7 @@ export const useGameStore = create((set, get) => ({
   setGameId: (id) => set({ gameId: id }),
   restoreSession: (response, metadata = {}) => {
     set({ ...initialGameState, gameId: response.game_id });
-    get().updateGameState(response.game_state);
+    get().updateGameState(response.game_state, { suppressTwoMinuteWarning: true });
     const state = response.game_state;
     const pending = response.pending_result || null;
     const hasPendingChoice = pending?.pending_penalty_decision || pending?.pending_end_zone_interception_return_decision;
@@ -115,7 +118,7 @@ export const useGameStore = create((set, get) => ({
   setModifier: (modifier) => set({ selectedModifier: modifier }),
   clearModifiers: () => set({ selectedModifier: null }),
   
-  updateGameState: (state) => {
+  updateGameState: (state, options = {}) => {
     // A response that carries engine history owns the log for this update only.
     // The browser's action handlers still append their display entry after the
     // response, so a later response without history must not suppress it.
@@ -165,6 +168,14 @@ export const useGameStore = create((set, get) => ({
     const possessionChanged = currentPossession && currentPossession !== possession
     const homeStats = state.home_stats !== undefined ? state.home_stats : get().homeStats
     const awayStats = state.away_stats !== undefined ? state.away_stats : get().awayStats
+    // Engine-owned two-minute warning is sticky for the half. Surface only the
+    // false-to-true edge, and clear the notice on the next state update.
+    const previousWarningCalled = get().twoMinuteWarningCalled === true
+    const warningCalled = state.two_minute_warning_called === true
+    const warningQuarter = state.quarter ?? get().quarter
+    const twoMinuteWarningHalf = (
+      warningCalled && !previousWarningCalled && !options.suppressTwoMinuteWarning
+    ) ? (warningQuarter === 2 ? 'first' : warningQuarter === 4 ? 'second' : null) : null
     
     set({
       homeTeam: state.home_team,
@@ -191,6 +202,10 @@ export const useGameStore = create((set, get) => ({
       kickoffOnsideReason,
       // Engine-owned halftime signal (first half over, second-half kickoff owed).
       halftimePending: state.halftime_pending || false,
+      // Engine-owned untimed-down signal for an accepted foul at 0:00.
+      untimedDownPending: state.untimed_down_pending === true,
+      twoMinuteWarningCalled: warningCalled,
+      twoMinuteWarningHalf,
       pendingPat: pendingPat,
       pendingTryQuarter,
       canGoForTwo: state.can_go_for_two === true,
@@ -251,6 +266,8 @@ export const useGameStore = create((set, get) => ({
       yardsToGo: gameData.yards_to_go,
       homeTimeouts: 3,
       awayTimeouts: 3,
+      twoMinuteWarningCalled: gameData.two_minute_warning_called === true,
+      twoMinuteWarningHalf: null,
       humanPlaysOffense: humanPlaysOffense,
       humanIsOnOffense: humanControlsOffense,
       humanIsHome: human_is_home,
@@ -388,6 +405,9 @@ export const useGameStore = create((set, get) => ({
               playLog: replayData.play_history || [],
               isKickoff: backendData.game_state.is_kickoff,
               halftimePending: backendData.game_state.halftime_pending || false,
+              untimedDownPending: backendData.game_state.untimed_down_pending === true,
+              twoMinuteWarningCalled: backendData.game_state.two_minute_warning_called === true,
+              twoMinuteWarningHalf: null,
               pendingPat: backendData.game_state.pending_pat || false,
               pendingTryQuarter: backendData.game_state.pending_try_quarter ?? null,
               canGoForTwo: backendData.game_state.can_go_for_two === true,
@@ -532,6 +552,9 @@ export const useGameStore = create((set, get) => ({
               playLogVersion: (get().playLogVersion || 0) + 1,
               isKickoff: data.game_state.is_kickoff || false,
               halftimePending: data.game_state.halftime_pending || false,
+              untimedDownPending: data.game_state.untimed_down_pending === true,
+              twoMinuteWarningCalled: data.game_state.two_minute_warning_called === true,
+              twoMinuteWarningHalf: null,
               pendingPat: data.game_state.pending_pat || false,
               pendingTryQuarter: data.game_state.pending_try_quarter ?? null,
               currentSeason: data.game_state.season || replayData.season || '1983',

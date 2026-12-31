@@ -79,5 +79,29 @@
   ],
   "p": [
     "AJ Cole"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Ashton Jeanty": 0.866883,
+      "Zamir White": 0.038961,
+      "Dylan Laube": 0.022727,
+      "Raheem Mostert": 0.071429
+    },
+    "wr": {
+      "Dont'e Thornton Jr.": 0.123457,
+      "Tre Tucker": 0.378601,
+      "Jakobi Meyers": 0.201646,
+      "Alex Bachman": 0.012346,
+      "Jack Bech": 0.119342,
+      "Tyler Lockett": 0.144033,
+      "Shedrick Jackson": 0.020576
+    },
+    "te": {
+      "Brock Bowers": 0.55414,
+      "Michael Mayer": 0.318471,
+      "Ian Thomas": 0.082803,
+      "Albert Okwuegbunam": 0.038217,
+      "Carter Runyon": 0.006369
+    }
+  }
 }

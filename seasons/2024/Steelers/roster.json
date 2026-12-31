@@ -87,5 +87,29 @@
   ],
   "p": [
     "Corliss Waitman"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Najee Harris": 0.619816,
+      "Cordarrelle Patterson": 0.073733,
+      "Jaylen Warren": 0.281106,
+      "Aaron Shampklin": 0.013825,
+      "Jonathan Ward": 0.011521
+    },
+    "wr": {
+      "Van Jefferson": 0.175,
+      "George Pickens": 0.45,
+      "Calvin Austin III": 0.25,
+      "Scott Miller": 0.0375,
+      "Brandon Johnson": 0.004167,
+      "Mike Williams": 0.0625,
+      "Ben Skowronek": 0.020833
+    },
+    "te": {
+      "Pat Freiermuth": 0.635659,
+      "MyCole Pruitt": 0.077519,
+      "Darnell Washington": 0.217054,
+      "Connor Heyward": 0.069767
+    }
+  }
 }

@@ -79,5 +79,30 @@
   ],
   "p": [
     "Michael Dickson"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Kenneth Walker III": 0.548944,
+      "Zach Charbonnet": 0.364683,
+      "George Holani": 0.051823,
+      "Jacardia Wright": 0.009597,
+      "Myles Gaskin": 0.005758,
+      "Velus Jones Jr.": 0.019194
+    },
+    "wr": {
+      "Jaxon Smith-Njigba": 0.535411,
+      "Cooper Kupp": 0.266289,
+      "Tory Horton": 0.062323,
+      "Dareke Young": 0.008499,
+      "Jake Bobo": 0.014164,
+      "Cody White": 0.011331,
+      "Rashid Shaheed": 0.101983
+    },
+    "te": {
+      "AJ Barner": 0.681818,
+      "Elijah Arroyo": 0.236364,
+      "Eric Saubert": 0.072727,
+      "Nick Kallerup": 0.009091
+    }
+  }
 }

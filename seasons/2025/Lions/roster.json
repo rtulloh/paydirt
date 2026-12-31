@@ -82,5 +82,29 @@
   ],
   "p": [
     "Jack Fox"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Jahmyr Gibbs": 0.595588,
+      "David Montgomery": 0.389706,
+      "Craig Reynolds": 0.007353,
+      "Jacob Saylors": 0.004902,
+      "Sione Vaki": 0.002451
+    },
+    "wr": {
+      "Amon-Ra St. Brown": 0.513433,
+      "Jameson Williams": 0.304478,
+      "Kalif Raymond": 0.089552,
+      "Isaac TeSlaa": 0.080597,
+      "Tom Kennedy": 0.01194
+    },
+    "te": {
+      "Sam LaPorta": 0.532609,
+      "Brock Wright": 0.23913,
+      "Ross Dwelley": 0.054348,
+      "Anthony Firkser": 0.108696,
+      "Shane Zylstra": 0.054348,
+      "Giovanni Ricci": 0.01087
+    }
+  }
 }

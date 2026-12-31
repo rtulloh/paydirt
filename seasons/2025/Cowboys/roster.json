@@ -76,5 +76,28 @@
   ],
   "p": [
     "Bryan Anger"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Javonte Williams": 0.657963,
+      "Miles Sanders": 0.052219,
+      "Hunter Luepke": 0.041775,
+      "Jaydon Blue": 0.099217,
+      "Malik Davis": 0.13577,
+      "Phil Mafah": 0.013055
+    },
+    "wr": {
+      "KaVontae Turpin": 0.097686,
+      "George Pickens": 0.354756,
+      "CeeDee Lamb": 0.300771,
+      "Jalen Tolbert": 0.089974,
+      "Ryan Flournoy": 0.143959,
+      "Jonathan Mingo": 0.012853
+    },
+    "te": {
+      "Jake Ferguson": 0.741007,
+      "Brevyn Spann-Ford": 0.093525,
+      "Luke Schoonmaker": 0.165468
+    }
+  }
 }

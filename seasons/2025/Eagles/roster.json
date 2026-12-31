@@ -80,5 +80,27 @@
   ],
   "p": [
     "Braden Mann"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Saquon Barkley": 0.777215,
+      "Will Shipley": 0.035443,
+      "AJ Dillon": 0.03038,
+      "Tank Bigsby": 0.156962
+    },
+    "wr": {
+      "DeVonta Smith": 0.400641,
+      "Jahan Dotson": 0.11859,
+      "A.J. Brown": 0.410256,
+      "John Metchie III": 0.012821,
+      "Xavier Gipson": 0.00641,
+      "Darius Cooper": 0.038462,
+      "Britain Covey": 0.012821
+    },
+    "te": {
+      "Dallas Goedert": 0.801802,
+      "Kylen Granson": 0.081081,
+      "Grant Calcaterra": 0.117117
+    }
+  }
 }

@@ -86,5 +86,34 @@
   ],
   "p": [
     "Matt Haack"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "James Conner": 0.109215,
+      "Trey Benson": 0.098976,
+      "Emari Demercado": 0.150171,
+      "Michael Carter": 0.313993,
+      "Bam Knight": 0.283276,
+      "D'Ernest Johnson": 0.003413,
+      "Corey Kiner": 0.040956
+    },
+    "wr": {
+      "Michael Wilson": 0.458484,
+      "Marvin Harrison Jr.": 0.267148,
+      "Greg Dortch": 0.119134,
+      "Zay Jones": 0.064982,
+      "Xavier Weaver": 0.046931,
+      "Andre Baccellia": 0.01444,
+      "Jalen Brooks": 0.021661,
+      "Trent Sherfield": 0.00361,
+      "Steven Sims": 0.00361
+    },
+    "te": {
+      "Trey McBride": 0.776256,
+      "Elijah Higgins": 0.16895,
+      "Tip Reiman": 0.022831,
+      "Josiah Deguara": 0.022831,
+      "Pharaoh Brown": 0.009132
+    }
+  }
 }

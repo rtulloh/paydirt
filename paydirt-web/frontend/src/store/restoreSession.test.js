@@ -75,3 +75,14 @@ it('restores final box-score stats from a saved game',()=>{
  useGameStore.getState().restoreSession({game_id:'box',game_state:{game_over:true,home_team:{},away_team:{},home_stats,away_stats:{total_yards:280}}});
  expect(useGameStore.getState()).toMatchObject({homeStats:home_stats,awayStats:{total_yards:280}});
 });
+
+
+it('exposes the engine untimed-down flag and clears it after the extra play',()=>{
+ useGameStore.getState().reset();
+ useGameStore.getState().restoreSession({game_id:'untimed',game_state:{time_remaining:0,untimed_down_pending:true}});
+ expect(useGameStore.getState().untimedDownPending).toBe(true);
+ useGameStore.getState().updateGameState({time_remaining:0,untimed_down_pending:true});
+ expect(useGameStore.getState().untimedDownPending).toBe(true);
+ useGameStore.getState().updateGameState({quarter:3,time_remaining:900,untimed_down_pending:false});
+ expect(useGameStore.getState().untimedDownPending).toBe(false);
+});

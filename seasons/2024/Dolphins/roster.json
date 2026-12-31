@@ -90,5 +90,31 @@
   ],
   "p": [
     "Jake Bailey"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Raheem Mostert": 0.222513,
+      "De'Von Achane": 0.531414,
+      "Alec Ingold": 0.026178,
+      "Jeff Wilson": 0.041885,
+      "Jaylen Wright": 0.17801
+    },
+    "wr": {
+      "Tyreek Hill": 0.460064,
+      "Braxton Berrios": 0.01278,
+      "Jaylen Waddle": 0.271565,
+      "Grant DuBose": 0.01278,
+      "Robbie Chosen": 0.01278,
+      "Tanner Conner": 0.01278,
+      "Dee Eskridge": 0.009585,
+      "Erik Ezukanma": 0.00639,
+      "Malik Washington": 0.115016,
+      "Odell Beckham Jr.": 0.057508,
+      "River Cracraft": 0.028754
+    },
+    "te": {
+      "Jonnu Smith": 0.867188,
+      "Durham Smythe": 0.132812
+    }
+  }
 }

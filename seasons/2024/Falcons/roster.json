@@ -83,5 +83,25 @@
   ],
   "p": [
     "Bradley Pinion"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Bijan Robinson": 0.66886,
+      "Tyler Allgeier": 0.302632,
+      "Jase McClellan": 0.028509
+    },
+    "wr": {
+      "Darnell Mooney": 0.288043,
+      "Drake London": 0.432065,
+      "Ray-Ray McCloud": 0.236413,
+      "KhaDarel Hodge": 0.032609,
+      "Casey Washington": 0.005435,
+      "Chris Blair": 0.005435
+    },
+    "te": {
+      "Charlie Woerner": 0.137931,
+      "Kyle Pitts": 0.850575,
+      "Ross Dwelley": 0.011494
+    }
+  }
 }

@@ -87,5 +87,33 @@
   ],
   "p": [
     "Corey Bojorquez"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Jerome Ford": 0.337662,
+      "Pierre Strong": 0.084416,
+      "D'Onta Foreman": 0.230519,
+      "Nick Chubb": 0.331169,
+      "Jacob Kibodi": 0.016234
+    },
+    "wr": {
+      "Amari Cooper": 0.137306,
+      "Jerry Jeudy": 0.38342,
+      "Elijah Moore": 0.264249,
+      "Cedric Tillman": 0.132124,
+      "David Bell": 0.007772,
+      "James Proche": 0.007772,
+      "Jaelon Darden": 0.002591,
+      "Kadarius Toney": 0.002591,
+      "Jamari Thrash": 0.018135,
+      "Mike Woods": 0.044041
+    },
+    "te": {
+      "David Njoku": 0.589286,
+      "Jordan Akins": 0.345238,
+      "Blake Whiteheart": 0.053571,
+      "Geoff Swaim": 0.005952,
+      "Brenden Bates": 0.005952
+    }
+  }
 }

@@ -83,5 +83,30 @@
   ],
   "p": [
     "J.K. Scott"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Omarion Hampton": 0.338753,
+      "Najee Harris": 0.04065,
+      "Hassan Haskins": 0.04607,
+      "Kimani Vidal": 0.449864,
+      "Jaret Patterson": 0.111111,
+      "Trayveon Williams": 0.00813,
+      "Amar Johnson": 0.00542
+    },
+    "wr": {
+      "Quentin Johnston": 0.230179,
+      "Ladd McConkey": 0.28133,
+      "Keenan Allen": 0.332481,
+      "KeAndre Lambert-Smith": 0.030691,
+      "Derius Davis": 0.007673,
+      "Tre Harris": 0.117647
+    },
+    "te": {
+      "Tyler Conklin": 0.095238,
+      "Will Dissly": 0.152381,
+      "Oronde Gadsden II": 0.685714,
+      "Tucker Fisk": 0.066667
+    }
+  }
 }

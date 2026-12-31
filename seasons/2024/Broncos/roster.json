@@ -77,5 +77,28 @@
   ],
   "p": [
     "Riley Dixon"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Javonte Williams": 0.512281,
+      "Jaleel McLaughlin": 0.403509,
+      "Michael Burton": 0.024561,
+      "Tyler Badie": 0.045614,
+      "Blake Watson": 0.014035
+    },
+    "wr": {
+      "Devaughn Vele": 0.150794,
+      "Lil'Jordan Humphrey": 0.119048,
+      "Courtland Sutton": 0.380952,
+      "Josh Reynolds": 0.050265,
+      "Marvin Mims Jr.": 0.150794,
+      "Troy Franklin": 0.148148
+    },
+    "te": {
+      "Greg Dulcich": 0.162162,
+      "Adam Trautman": 0.310811,
+      "Nate Adkins": 0.202703,
+      "Lucas Krull": 0.324324
+    }
+  }
 }

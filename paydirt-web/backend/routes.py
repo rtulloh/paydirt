@@ -453,6 +453,10 @@ class GameStateResponse(BaseModel):
     rules_season: Optional[str] = None
     # Engine-owned: the first half has ended and the second-half kickoff is still owed.
     halftime_pending: bool = False
+    # Engine-owned: a period is extended by an accepted defensive/offsetting foul.
+    untimed_down_pending: bool = False
+    # Engine-owned: the official two-minute warning fired in the current half.
+    two_minute_warning_called: bool = False
     home_end_zone_interception_return: bool = False
     away_end_zone_interception_return: bool = False
     home_end_zone_interception_policy: str = "touchback"
@@ -1306,6 +1310,8 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         ),
         ot_rules=_overtime_rules_payload(game["engine"]) if game["engine"].state.is_overtime else None,
         halftime_pending=game["engine"].halftime_pending(),
+        untimed_down_pending=engine.has_untimed_down(),
+        two_minute_warning_called=engine.state.two_minute_warning_called is True,
         ot_period=game["engine"].state.ot_period,
         home_stats=home_stats,
         away_stats=away_stats,

@@ -211,6 +211,41 @@ def test_scramble_description_preserves_core_receiver_selection_rng(play: PlayTy
         random.setstate(initial)
 
 
+
+@pytest.mark.parametrize("play", [PlayType.SHORT_PASS, PlayType.SCREEN, PlayType.LINE_PLUNGE])
+def test_usage_weighted_td_narration_preserves_seeded_engine_stream(
+    play: PlayType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from paydirt.commentary import TeamRoster
+
+    game = make_sample_game()
+    chart = game.state.home_chart
+    plain = TeamRoster(
+        qb=["QB"], rb=["Runner A", "Runner B"],
+        wr=["Receiver A", "Receiver B"], te=["Tight End"],
+    )
+    weighted = TeamRoster(
+        qb=["QB"], rb=["Runner A", "Runner B"],
+        wr=["Receiver A", "Receiver B"], te=["Tight End"],
+        usage={
+            "rb": {"Runner A": 0.9, "Runner B": 0.1},
+            "wr": {"Receiver A": 0.9, "Receiver B": 0.1},
+        },
+    )
+    initial = random.getstate()
+    try:
+        random.seed(8306)
+        monkeypatch.setattr("paydirt.game_engine.get_roster", lambda *args, **kwargs: plain)
+        game._generate_td_description(chart, play, 12)
+        plain_state = random.getstate()
+
+        random.seed(8306)
+        monkeypatch.setattr("paydirt.game_engine.get_roster", lambda *args, **kwargs: weighted)
+        game._generate_td_description(chart, play, 12)
+        assert random.getstate() == plain_state
+    finally:
+        random.setstate(initial)
+
 @pytest.mark.parametrize("quarter", [1, 2, 3, 4, 5])
 def test_untimed_touchdown_try_uses_its_scoring_period(quarter: int) -> None:
     game = make_sample_game()

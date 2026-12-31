@@ -84,5 +84,27 @@
   ],
   "p": [
     "Daniel Whelan"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Josh Jacobs": 0.684435,
+      "Emanuel Wilson": 0.226013,
+      "MarShawn Lloyd": 0.012793,
+      "Chris Brooks": 0.076759
+    },
+    "wr": {
+      "Christian Watson": 0.164634,
+      "Romeo Doubs": 0.228659,
+      "Dontayvion Wicks": 0.25,
+      "Jayden Reed": 0.243902,
+      "Bo Melton": 0.060976,
+      "Malik Heath": 0.051829
+    },
+    "te": {
+      "Tucker Kraft": 0.826087,
+      "Luke Musgrave": 0.108696,
+      "Ben Sims": 0.054348,
+      "John FitzPatrick": 0.01087
+    }
+  }
 }

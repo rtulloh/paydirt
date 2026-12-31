@@ -84,5 +84,29 @@
   ],
   "p": [
     "Rigoberto Sanchez"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Jonathan Taylor": 0.86631,
+      "DJ Giddens": 0.069519,
+      "Ulysses Bentley IV": 0.002674,
+      "Tyler Goodson": 0.024064,
+      "Ameer Abdullah": 0.037433
+    },
+    "wr": {
+      "Michael Pittman": 0.361905,
+      "Alec Pierce": 0.266667,
+      "Josh Downs": 0.279365,
+      "Adonai Mitchell": 0.050794,
+      "Ashton Dulin": 0.031746,
+      "Anthony Gould": 0.006349,
+      "Coleman Owen": 0.003175
+    },
+    "te": {
+      "Tyler Warren": 0.808511,
+      "Mo Alie-Cox": 0.141844,
+      "Andrew Ogletree": 0.042553,
+      "Will Mallory": 0.007092
+    }
+  }
 }

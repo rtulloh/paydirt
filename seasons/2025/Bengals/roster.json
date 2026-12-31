@@ -82,5 +82,28 @@
   ],
   "p": [
     "Ryan Rehkow"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Chase Brown": 0.695522,
+      "Samaje Perine": 0.250746,
+      "Tahj Brooks": 0.047761,
+      "Kendall Milton": 0.00597
+    },
+    "wr": {
+      "Tee Higgins": 0.269022,
+      "Ja'Marr Chase": 0.502717,
+      "Andrei Iosivas": 0.157609,
+      "Mitchell Tinsley": 0.065217,
+      "Charlie Jones": 0.002717,
+      "Ke'Shawn Williams": 0.002717
+    },
+    "te": {
+      "Noah Fant": 0.315385,
+      "Mike Gesicki": 0.330769,
+      "Drew Sample": 0.153846,
+      "Cam Grandy": 0.015385,
+      "Tanner Hudson": 0.184615
+    }
+  }
 }
