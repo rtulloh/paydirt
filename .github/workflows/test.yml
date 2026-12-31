@@ -205,9 +205,23 @@ jobs:
           --season-dir seasons/${{ matrix.directory }}
           --expected-teams ${{ matrix.teams }}
           --output .ai-audits/public-chart-quality-${{ matrix.season }}.json
+      - name: Qualify committed field-goal columns
+        if: matrix.directory != '2025'
+        run: >-
+          python scripts/audit_generated_charts.py
+          --season-dir seasons/${{ matrix.directory }}
+          --fg-qualify
+          --fg-calibration seasons/${{ matrix.directory }}/field_goal_calibration.json
+          --output .ai-audits/fg-qualification-${{ matrix.season }}.json
       - name: Preserve public chart validation evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: public-chart-quality-${{ matrix.season }}
           path: .ai-audits/public-chart-quality-${{ matrix.season }}.json
+      - name: Preserve field-goal qualification evidence
+        if: always() && matrix.directory != '2025'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fg-qualification-${{ matrix.season }}
+          path: .ai-audits/fg-qualification-${{ matrix.season }}.json

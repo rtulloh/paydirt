@@ -17,6 +17,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .chart_loader import SpecialTeamsChart
+from .fg_source_shape import (
+    FIELD_GOAL_MAX_VALUE_SHARE,
+    SingleStepExemption,
+    field_goal_survival_curve,
+    is_single_step_source,
+    single_step_chart_threshold,
+    validate_single_step_exemption,
+)
 from .play_resolver import chart_roll_weights, field_goal_make_probability
 
 STATUS_PASS = "pass"
@@ -29,11 +37,12 @@ class FgQualificationThresholds:
     """Documented defaults for the field-goal qualification gate.
 
     The gate separates hard correctness defects from reviewed quality
-    advisories.  Structure alone cannot establish a defect: the released 1983
-    and 2024 columns have a median longest flat run of 16-22 LOS distances and
-    a median dominant-cell share above 45%, so shape rules failed 27 of 28
-    reference charts when they *were* the gate.  A flat run is therefore only a
-    defect when it contradicts the team's own attempt data.
+    advisories.  No numeric field-goal cell may carry more than 40% of the
+    chart's 216-combination dice mass unless a reviewed, hash-bound exemption
+    matches a genuinely single-step source curve and every numeric cell in the
+    column equals that source's longest-made chart threshold.  Flat runs are
+    still compared with the team's own attempt data, so a faithful plateau
+    passes when its source supports it.
 
     Args:
         min_plateau_length: Consecutive supported LOS distances with identical
@@ -54,16 +63,17 @@ class FgQualificationThresholds:
             a column choose the sample it is judged on.
         baseline_tolerance: Allowed absolute residual against a supplied
             reviewed target curve before the distance fails qualification.
-        min_report_share: Dominant-cell share at which a purely structural
-            concentration is reported as an advisory.
         proto_sentinel_max_value: Values at or below this are reported as
             short-sentinel advisories when they dominate the numeric mass.
         proto_sentinel_share: Share of numeric dice mass that makes a
             short-sentinel advisory worth reporting.
-        max_value_share_rate_margin: Extra share above the source make rate
-            that still counts as consistent when reporting the maximum cell.
-        max_value_share_ceiling: Absolute ceiling for the maximum-cell
-            consistency comparison.
+        realized_shelf_expected_drop: Expected source survival drop across a
+            flat run's span at which the run is a hard defect.  A non-saturated
+            plateau cannot stay flat across a span whose own source shape
+            decays by at least this much.
+        realized_shelf_max_probability: Realized probability below which a
+            plateau is judged as a shelf.  At or above this level the run is
+            treated as saturation rather than shelving.
     """
 
     min_plateau_length: int = 4
@@ -71,11 +81,10 @@ class FgQualificationThresholds:
     source_residual_report: float = 0.15
     confidence_level: float = 0.95
     baseline_tolerance: float = 0.10
-    min_report_share: float = 0.40
     proto_sentinel_max_value: int = 6
     proto_sentinel_share: float = 0.20
-    max_value_share_rate_margin: float = 0.10
-    max_value_share_ceiling: float = 0.75
+    realized_shelf_expected_drop: float = 0.12
+    realized_shelf_max_probability: float = 0.90
 
     def __post_init__(self) -> None:
         if self.min_plateau_length < 2:
@@ -85,10 +94,9 @@ class FgQualificationThresholds:
         for name in (
             "source_residual_report",
             "baseline_tolerance",
-            "min_report_share",
             "proto_sentinel_share",
-            "max_value_share_rate_margin",
-            "max_value_share_ceiling",
+            "realized_shelf_expected_drop",
+            "realized_shelf_max_probability",
         ):
             value = getattr(self, name)
             if not 0.0 <= value <= 1.0:
@@ -179,7 +187,7 @@ class FieldGoalChartQualification:
     advisories: tuple[QualificationDefect, ...] = ()
     source_make_rate: float | None = None
     observed_floor: int | None = None
-    effective_max_value_share: float = 0.40
+    max_value_share_cap: float = FIELD_GOAL_MAX_VALUE_SHARE
     max_value_exemption: dict[str, Any] = field(default_factory=dict)
     suppressed_plateaus: tuple[ProbabilityPlateau, ...] = ()
     suppressed_proto_sentinel: dict[str, Any] = field(default_factory=dict)
@@ -196,11 +204,10 @@ class FieldGoalChartQualification:
                 "source_residual_report": self.thresholds.source_residual_report,
                 "confidence_level": self.thresholds.confidence_level,
                 "baseline_tolerance": self.thresholds.baseline_tolerance,
-                "min_report_share": self.thresholds.min_report_share,
                 "proto_sentinel_max_value": self.thresholds.proto_sentinel_max_value,
                 "proto_sentinel_share": self.thresholds.proto_sentinel_share,
-                "max_value_share_rate_margin": self.thresholds.max_value_share_rate_margin,
-                "max_value_share_ceiling": self.thresholds.max_value_share_ceiling,
+                "realized_shelf_expected_drop": self.thresholds.realized_shelf_expected_drop,
+                "realized_shelf_max_probability": self.thresholds.realized_shelf_max_probability,
             },
             "distinct_numeric_values": list(self.distinct_numeric_values),
             "numeric_mass": self.numeric_mass,
@@ -218,7 +225,7 @@ class FieldGoalChartQualification:
             "baseline_status": self.baseline_status,
             "source_make_rate": self.source_make_rate,
             "observed_floor": self.observed_floor,
-            "effective_max_value_share": self.effective_max_value_share,
+            "max_value_share_cap": self.max_value_share_cap,
             "max_value_exemption": dict(self.max_value_exemption),
             "suppressed_plateaus": [plateau.to_dict() for plateau in self.suppressed_plateaus],
             "suppressed_proto_sentinel": dict(self.suppressed_proto_sentinel),
@@ -250,10 +257,10 @@ class FieldGoalChartQualification:
         if self.max_single_value is not None:
             lines.append(
                 f"max_single_value={self.max_single_value} "
-                f"mass={self.max_single_value_mass} "
+                f"mass={self.max_single_value_mass}/{self.total_chart_mass} "
                 f"share={self.max_single_value_share:.1%} of total "
                 f"({self.max_single_value_share_of_numeric_mass:.1%} of numeric) "
-                f"cap={self.effective_max_value_share:.1%}"
+                f"cap={self.max_value_share_cap:.1%}"
             )
         if self.source_make_rate is not None:
             lines.append(f"source_make_rate={self.source_make_rate:.1%}")
@@ -267,7 +274,10 @@ class FieldGoalChartQualification:
                 "max_value_exemption="
                 f"{self.max_value_exemption.get('code', 'exempt')} "
                 f"cell={self.max_value_exemption.get('value')} "
-                f"share={self.max_value_exemption.get('share', 0.0):.1%}"
+                f"share={self.max_value_exemption.get('share', 0.0):.1%} "
+                f"source_shape={self.max_value_exemption.get('source_shape')} "
+                f"sha256={self.max_value_exemption.get('source_shape_sha256')} "
+                f"review={self.max_value_exemption.get('review_reference')}"
             )
         if self.realized_probabilities:
             probabilities = tuple(self.realized_probabilities.values())
@@ -277,6 +287,11 @@ class FieldGoalChartQualification:
                 f"realized_LOS={first}-{last} "
                 f"min={min(probabilities):.3f} max={max(probabilities):.3f}"
             )
+            by_los = " ".join(
+                f"LOS {los}={self.realized_probabilities[los]:.3f}"
+                for los in sorted(self.realized_probabilities)
+            )
+            lines.append(f"realized_p_make_by_los: {by_los}")
         if self.plateaus:
             for plateau in self.plateaus:
                 lines.append(
@@ -351,6 +366,8 @@ class FieldGoalChartQualification:
         advisories = ", ".join(advisory.code for advisory in self.advisories) or "none"
         return (
             f"{self.status}: distinct={len(self.distinct_numeric_values)} "
+            f"max_value={self.max_single_value} "
+            f"mass={self.max_single_value_mass}/{self.total_chart_mass} "
             f"max_share={self.max_single_value_share:.1%} "
             f"LOS={min(self.realized_probabilities)}-{max(self.realized_probabilities)} "
             f"defects={defects} advisories={advisories}"
@@ -478,6 +495,17 @@ def _field_goal_cells(special_teams_chart: SpecialTeamsChart) -> Mapping[int, st
     return field_goal if isinstance(field_goal, Mapping) else {}
 
 
+def _numeric_chart_values(cells: Mapping[int, str]) -> tuple[int, ...]:
+    """Return every numeric cell value in a field-goal column."""
+    values: list[int] = []
+    for cell in cells.values():
+        try:
+            values.append(int(str(cell).strip()))
+        except (TypeError, ValueError):
+            continue
+    return tuple(values)
+
+
 def _span_rate(
     source_buckets: Sequence[Any] | None, first: int, last: int
 ) -> tuple[float | None, int]:
@@ -575,14 +603,17 @@ def qualify_field_goal_chart(
     source_make_rate: float | None = None,
     observed_floor: int | None = None,
     source_buckets: Sequence[Any] | None = None,
+    single_step_exemption: SingleStepExemption | None = None,
+    season: str | None = None,
+    team: str | None = None,
 ) -> FieldGoalChartQualification:
     """Qualify one generated field-goal column against correctness properties.
 
-    The gate answers one question: is this column *wrong*?  It deliberately does
-    not grade style. Released 1983 and 2024 columns have a median longest flat
-    run of 16-22 LOS distances and a median dominant-cell share above 45%, so
-    the previous shape rules failed 27 of 28 reference charts and could not
-    distinguish a good chart from a broken one.
+    The gate answers one question: is this column *wrong*?  It rejects a
+    numeric cell carrying more than 40% of the chart's dice mass unless the
+    supplied reviewed exemption matches a single-step source curve, while
+    retaining source-span plateau checks.  It reports the maximum single-value
+    share and realized P(make) by LOS for review.
 
     Args:
         special_teams_chart: Chart whose ``field_goal`` mapping is inspected.
@@ -590,13 +621,18 @@ def qualify_field_goal_chart(
             Distances in the chart's supported range that are absent from the
             baseline are reported as unqualified, never as passes.
         thresholds: Optional documented threshold overrides.
-        source_make_rate: Observed field-goal make rate for this team.  Used for
-            the maximum-cell consistency comparison.
+        source_make_rate: Observed field-goal make rate for this team, reported
+            for review.  It never exempts a concentrated column.
         observed_floor: Shortest LOS distance with a recorded attempt.
         source_buckets: Optional ``FieldGoalDistanceStats`` attempts.  When
             supplied, a long flat run is compared with the team's own observed
             rate over the same span, so a faithful plateau passes and a
             contradicting one fails.
+        single_step_exemption: Optional reviewed exemption for a genuinely
+            single-step source shape.  It is accepted only when its season,
+            team, shape, and SHA-256 digest match the supplied source buckets.
+        season: Season label for exemption validation.
+        team: Team directory name for exemption validation.
 
     Returns:
         A structured qualification result.  ``status`` is ``pass``, ``fail`` or
@@ -609,6 +645,13 @@ def qualify_field_goal_chart(
         raise ValueError("source_make_rate must be between 0 and 1")
     if observed_floor is not None and observed_floor < 0:
         raise ValueError("observed_floor cannot be negative")
+    if single_step_exemption is not None:
+        if not isinstance(single_step_exemption, SingleStepExemption):
+            raise ValueError("single_step_exemption must be a SingleStepExemption")
+        if season is None or team is None:
+            raise ValueError(
+                "season and team are required when applying a single-step exemption"
+            )
     if observed_floor is None and source_buckets:
         recorded = [
             int(getattr(bucket, "distance", 0) or 0) - 17
@@ -642,7 +685,7 @@ def qualify_field_goal_chart(
             baseline_status="not_provided" if normalized_baseline is None else "unqualified",
             source_make_rate=source_make_rate,
             observed_floor=observed_floor,
-            effective_max_value_share=thresholds.min_report_share,
+            max_value_share_cap=FIELD_GOAL_MAX_VALUE_SHARE,
             target_vs_realized=(),
         )
 
@@ -653,6 +696,53 @@ def qualify_field_goal_chart(
 
     defects: list[QualificationDefect] = []
     advisories: list[QualificationDefect] = []
+    cells = _field_goal_cells(special_teams_chart)
+
+    valid_exemption: SingleStepExemption | None = None
+    if single_step_exemption is not None:
+        reason = validate_single_step_exemption(
+            single_step_exemption,
+            source_buckets,
+            season=season,
+            team=team,
+        )
+        if reason is None:
+            threshold = single_step_chart_threshold(source_buckets)
+            chart_values = _numeric_chart_values(cells)
+            if threshold is None or threshold < 1:
+                reason = "invalid_single_step_threshold"
+            elif any(value != threshold for value in chart_values):
+                reason = "chart_not_flat_single_step"
+            else:
+                valid_exemption = single_step_exemption
+        if reason is not None:
+            chart_values = _numeric_chart_values(cells)
+            threshold = (
+                single_step_chart_threshold(source_buckets)
+                if source_buckets
+                else None
+            )
+            details: dict[str, Any] = {
+                "reason": reason,
+                "season": single_step_exemption.season,
+                "team": single_step_exemption.team,
+                "source_shape": single_step_exemption.source_shape,
+                "source_shape_sha256": single_step_exemption.source_shape_sha256,
+                "review_reference": single_step_exemption.review_reference,
+            }
+            if reason == "chart_not_flat_single_step":
+                details["expected_numeric_value"] = threshold
+                details["chart_numeric_values"] = sorted(set(chart_values))
+            defects.append(
+                QualificationDefect(
+                    code="invalid_single_step_exemption",
+                    message=(
+                        "reviewed single-step exemption does not match this source "
+                        f"or column: {reason}"
+                    ),
+                    details=details,
+                )
+            )
 
     # --- Hard defects: integrity of the column itself -----------------------
     zero_mass = mass_by_value.get(0, 0)
@@ -669,7 +759,6 @@ def qualify_field_goal_chart(
             )
         )
 
-    cells = _field_goal_cells(special_teams_chart)
     blank_rolls = sorted(
         roll for roll, cell in cells.items() if not str(cell or "").strip()
     )
@@ -782,6 +871,10 @@ def qualify_field_goal_chart(
             )
         plateaus = tuple(retained)
 
+    source_survival = None
+    if source_buckets and not is_single_step_source(source_buckets):
+        source_survival = field_goal_survival_curve(source_buckets)
+
     for plateau in plateaus:
         check: dict[str, Any] = {
             "start_los": plateau.start_los,
@@ -850,40 +943,78 @@ def qualify_field_goal_chart(
                                  "source_interval": [lower, upper]},
                     )
                 )
+        if (
+            source_survival is not None
+            and plateau.probability < thresholds.realized_shelf_max_probability
+        ):
+            expected_start = source_survival.probability(plateau.start_los)
+            expected_end = source_survival.probability(plateau.end_los)
+            expected_slide = expected_start - expected_end
+            check["source_shape_expected_start"] = expected_start
+            check["source_shape_expected_end"] = expected_end
+            check["source_shape_expected_slide"] = expected_slide
+            if expected_slide >= thresholds.realized_shelf_expected_drop:
+                defects.append(
+                    QualificationDefect(
+                        code="realized_shelf_against_source_curve",
+                        message=(
+                            f"realized probability is flat at {plateau.probability:.3f} "
+                            f"across LOS {plateau.start_los}-{plateau.end_los}, but the "
+                            f"team's source curve expects a {expected_slide:.3f} drop "
+                            f"({expected_start:.3f} -> {expected_end:.3f}) over that span"
+                        ),
+                        details={
+                            **plateau.to_dict(),
+                            "expected_start": expected_start,
+                            "expected_end": expected_end,
+                            "expected_slide": expected_slide,
+                            "threshold": thresholds.realized_shelf_expected_drop,
+                        },
+                    )
+                )
         span_checks.append(check)
 
-    # --- Advisories: reviewed quality signals that never fail a column ------
-    if max_share >= thresholds.min_report_share:
-        advisories.append(
-            QualificationDefect(
-                code="dominant_numeric_value",
-                message=(
-                    f"numeric cell {max_value} holds {max_share:.1%} of chart dice mass "
-                    f"({max_mass}/{total_chart_mass})"
-                ),
-                details={"value": max_value, "mass": max_mass, "share": max_share},
-            )
-        )
-
+    # --- Hard defect: one numeric cell may not carry the whole column -------
     max_value_exemption: dict[str, Any] = {}
-    if source_make_rate is not None:
-        cap = min(
-            thresholds.max_value_share_ceiling,
-            max(thresholds.min_report_share, source_make_rate + thresholds.max_value_share_rate_margin),
-        )
-        if max_value == numeric_values[-1] and max_share < cap:
+    if max_share > FIELD_GOAL_MAX_VALUE_SHARE + 1e-12:
+        if valid_exemption is not None:
+            threshold = single_step_chart_threshold(source_buckets)
             max_value_exemption = {
-                "code": "observed_max_rate_consistent",
+                "code": "reviewed_single_step_source",
                 "value": max_value,
                 "mass": max_mass,
                 "share": max_share,
-                "source_make_rate": source_make_rate,
-                "effective_cap": cap,
+                "cap": FIELD_GOAL_MAX_VALUE_SHARE,
+                "chart_mass": total_chart_mass,
+                "chart_numeric_value": threshold,
+                "source_shape": valid_exemption.source_shape,
+                "source_shape_sha256": valid_exemption.source_shape_sha256,
+                "review_reference": valid_exemption.review_reference,
                 "reason": (
-                    "The source's longest made kick caps this cell, so its mass is "
-                    "top-end survival rather than repeated-value collapse."
+                    "The reviewed source curve is single-step and every numeric "
+                    "cell matches its longest-made chart threshold, so the flat "
+                    "column is the faithful representation and exceeds the normal "
+                    "value cap."
                 ),
             }
+        else:
+            defects.append(
+                QualificationDefect(
+                    code="dominant_numeric_value",
+                    message=(
+                        f"numeric cell {max_value} holds {max_share:.1%} of chart dice mass "
+                        f"({max_mass}/{total_chart_mass}), above the "
+                        f"{FIELD_GOAL_MAX_VALUE_SHARE:.0%} single-value cap"
+                    ),
+                    details={
+                        "value": max_value,
+                        "mass": max_mass,
+                        "share": max_share,
+                        "chart_mass": total_chart_mass,
+                        "cap": FIELD_GOAL_MAX_VALUE_SHARE,
+                    },
+                )
+            )
 
     suppressed_proto_sentinel: dict[str, Any] = {}
     small_values = [
@@ -994,17 +1125,7 @@ def qualify_field_goal_chart(
         advisories=tuple(advisories),
         source_make_rate=source_make_rate,
         observed_floor=observed_floor,
-        effective_max_value_share=(
-            min(
-                thresholds.max_value_share_ceiling,
-                max(
-                    thresholds.min_report_share,
-                    (source_make_rate or 0.0) + thresholds.max_value_share_rate_margin,
-                ),
-            )
-            if source_make_rate is not None
-            else thresholds.min_report_share
-        ),
+        max_value_share_cap=FIELD_GOAL_MAX_VALUE_SHARE,
         max_value_exemption=max_value_exemption,
         suppressed_plateaus=tuple(suppressed_plateaus),
         suppressed_proto_sentinel=suppressed_proto_sentinel,

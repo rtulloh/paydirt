@@ -106,6 +106,7 @@ def modern_bundle(tmp_path: Path) -> tuple:
         "nflverse_fumble_ledger.py",
         "chart_generator.py",
         "fumble_source.py",
+        "fg_source_shape.py",
     ):
         actual = project / name if name.startswith("generate_") else project / "paydirt" / name
         if not actual.exists():
@@ -167,6 +168,7 @@ def test_typed_modern_recipe_passes_with_complete_scoped_bindings(
         "wrong_ranges",
         "missing_code",
         "tampered_code",
+        "tampered_fg_source_shape",
         "unknown_code",
         "missing_mode",
         "wrong_mode",
@@ -230,6 +232,9 @@ def test_typed_modern_inputs_fail_before_execution_even_if_outer_hashes_rebound(
             path.write_text("# Unrelated rebound code")
         else:
             path.rename(path.with_name("unknown.py"))
+    elif damage == "tampered_fg_source_shape":
+        path = bundle / "inputs/projection_code/fg_source_shape.py"
+        path.write_text("# Unrelated field-goal shape code")
     elif damage in {"missing_mode", "wrong_mode", "missing_exposure_flag"}:
         flag = (
             "--shared-return-exposures"

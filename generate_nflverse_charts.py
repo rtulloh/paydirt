@@ -559,7 +559,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "shared_exposures": [args.shared_return_exposures] if args.shared_return_exposures else [],
             "shared_measurement": measurement_evidence,
             "projection_code": [Path(__file__), *(Path(__file__).parent / "paydirt" / name for name in (
-                "nflverse_play_by_play.py", "nflverse_fumble_ledger.py", "chart_generator.py", "fumble_source.py"))]
+                "nflverse_play_by_play.py", "nflverse_fumble_ledger.py", "chart_generator.py",
+                "fumble_source.py", "fg_source_shape.py"))]
                 if args.fumble_projection_mode else [],
         }),
         "season": generated_season,

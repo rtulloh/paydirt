@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "exemptions": [
+    {
+      "season": "2024",
+      "team": "Bears",
+      "source_shape": "single-step",
+      "source_shape_sha256": "b07166a3c0530201707b3fd638f5a47b8d667c6f671f1313e197f42f4d5c8fb4",
+      "review_reference": "https://github.com/rtulloh/paydirt/issues/260"
+    },
+    {
+      "season": "2024",
+      "team": "Steelers",
+      "source_shape": "single-step",
+      "source_shape_sha256": "28f3484a98fcd66c9b7ba77d808688a2f4448aef2e55cdb6691e6d16b15ec33f",
+      "review_reference": "https://github.com/rtulloh/paydirt/issues/260"
+    }
+  ]
+}

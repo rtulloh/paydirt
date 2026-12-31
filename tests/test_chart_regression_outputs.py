@@ -29,14 +29,15 @@ def install_output_fixtures(
     """Only substitute the already-tested source/component evaluators."""
     contents = {}
     for name, entry in freeze["cohorts"].items():
-        if name == "1983-generated":
-            # The public charts and local AI audit now share the numeric directory.
-            for index in range(28):
-                team = root / entry["season_dir"] / f"Synthetic{index:02d}"
-                team.mkdir(parents=True, exist_ok=True)
-                (team / "team.yaml").write_text("Synthetic team\n")
-                (team / "offense.csv").write_text("Synthetic chart\n")
-            entry["chart_fingerprint"] = gate.chart_fingerprint(root / entry["season_dir"])
+        count = 28 if name == "1983-generated" else 32
+        # The public charts and local AI audit now share the numeric directory.
+        for index in range(count):
+            team = root / entry["season_dir"] / f"Synthetic{index:02d}"
+            team.mkdir(parents=True, exist_ok=True)
+            (team / "team.yaml").write_text("Synthetic team\n")
+            (team / "offense.csv").write_text("Synthetic chart\n")
+            (team / "special.csv").write_text("Synthetic chart\n")
+        entry["chart_fingerprint"] = gate.chart_fingerprint(root / entry["season_dir"])
         canonical = root / "seasons" / ("1983" if name == "1983-generated" else name)
         if not canonical.exists():
             import shutil
@@ -104,6 +105,46 @@ def install_output_fixtures(
                     "metadata": {"policy": "chart-focused", "seed": 20261108},
                 },
                 "scope": "Synthetic controls",
+            }
+        )
+    for index in range(28):
+        team = root / "seasons/1977" / f"Synthetic{index:02d}"
+        team.mkdir(parents=True, exist_ok=True)
+        (team / "team.yaml").write_text("Synthetic team\n")
+        (team / "offense.csv").write_text("Synthetic chart\n")
+        (team / "special.csv").write_text("Synthetic chart\n")
+    exemptions = root / "config/chart-validation/fg-single-step-exemptions.json"
+    exemptions.parent.mkdir(parents=True, exist_ok=True)
+    exemptions.write_text(json.dumps({"schema_version": 1, "exemptions": []}))
+    for year in (1977, 1983, 2024):
+        season_dir = root / "seasons" / str(year)
+        calibration = season_dir / "field_goal_calibration.json"
+        calibration.write_text(json.dumps({"season": year, "teams": {}}))
+        team_names = sorted(
+            path.parent.name for path in season_dir.glob("*/special.csv")
+        )
+        contents[f"fg_{year}_json"] = json.dumps(
+            {
+                "passed": True,
+                "scope": "Synthetic field-goal qualification",
+                "baseline": None,
+                "source_stats": None,
+                "field_goal_calibration": str(calibration.resolve()),
+                "field_goal_calibration_sha256": hashlib.sha256(
+                    calibration.read_bytes()
+                ).hexdigest(),
+                "fg_single_step_exemptions": str(exemptions.resolve()),
+                "fg_single_step_exemptions_sha256": hashlib.sha256(
+                    exemptions.read_bytes()
+                ).hexdigest(),
+                "teams": {
+                    name: {
+                        "passed": True,
+                        "status": "pass",
+                        "defects": [],
+                    }
+                    for name in team_names
+                },
             }
         )
 
@@ -250,6 +291,10 @@ def test_missing_ai_inputs_do_not_suppress_independent_chart_output_checks(
         "invalid-artifact-container",
         "invalid-engine-metadata",
         "integer-pass-flag",
+        "fg-wrong-teams",
+        "fg-wrong-calibration",
+        "fg-wrong-exemptions",
+        "fg-private-source",
     ],
 )
 def test_failed_incomplete_or_stale_outputs_cannot_pass(
@@ -366,6 +411,20 @@ def test_failed_incomplete_or_stale_outputs_cannot_pass(
             report["components"]["allocation"]["passed"] = 1
         else:
             report["errors"] = ["Synthetic failure hidden by PASS"]
+    elif mutation.startswith("fg-"):
+        label = "fg_1983_json"
+        reference = data["artifacts"][label]
+        path = Path(reference["path"])
+        report = json.loads(path.read_text())
+        rewrite = True
+        if mutation == "fg-wrong-teams":
+            report["teams"].pop("Synthetic00")
+        elif mutation == "fg-wrong-calibration":
+            report["field_goal_calibration_sha256"] = "0" * 64
+        elif mutation == "fg-wrong-exemptions":
+            report["fg_single_step_exemptions_sha256"] = "0" * 64
+        else:
+            report["source_stats"] = str(root / "private-stats")
     elif mutation == "wrong-promoted":
         (root / "seasons/2024/offense.csv").write_text("Changed\n")
     elif mutation == "changed-code":

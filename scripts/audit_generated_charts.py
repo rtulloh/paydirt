@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -16,6 +18,9 @@ from paydirt.chart_engine_audit import (
     validate_engine_report,
 )
 from paydirt.fg_chart_qualification import qualify_field_goal_chart
+from paydirt.fg_source_shape import load_single_step_exemptions
+
+_DEFAULT_FG_EXEMPTIONS = ROOT / "config/chart-validation/fg-single-step-exemptions.json"
 
 
 def _cohort_output_collides(args: argparse.Namespace, prepared: Path | None = None) -> bool:
@@ -250,6 +255,7 @@ def _field_goal_qualification_result(
     baseline_path: Path | None,
     source_stats_dir: Path | None = None,
     calibration_path: Path | None = None,
+    exemptions_path: Path | None = None,
 ) -> dict:
     """Qualify every generated field-goal column in a season directory."""
     import json
@@ -263,29 +269,104 @@ def _field_goal_qualification_result(
         if not isinstance(baseline, dict):
             raise ValueError("Field-goal baseline must be a JSON object of LOS distance to probability")
 
+    exemptions = (
+        load_single_step_exemptions(exemptions_path)
+        if exemptions_path is not None
+        else {}
+    )
+    season_match = re.match(r"^(\d{4})", season_dir.name)
+    season_label = season_match.group(1) if season_match else season_dir.name
+
+    chart_dirs = sorted(
+        path
+        for path in season_dir.iterdir()
+        if path.is_dir() and (path / "special.csv").is_file()
+    )
+    if not chart_dirs:
+        raise ValueError(f"No team charts with special.csv found under {season_dir}")
+    chart_team_names = {path.name for path in chart_dirs}
+
+    def _usable_distance_buckets(entry: dict) -> list[dict]:
+        special = entry.get("special_teams", entry)
+        if not isinstance(special, dict):
+            return []
+        return [
+            bucket
+            for bucket in special.get("field_goal_by_distance", ()) or ()
+            if isinstance(bucket, dict) and int(bucket.get("attempts", 0) or 0) > 0
+        ]
+
     stats_by_name: dict[str, dict] = {}
     if calibration_path is not None:
         calibration = json.loads(calibration_path.read_text())
         if not isinstance(calibration.get("teams"), dict):
             raise ValueError("Field-goal calibration file must contain a teams object")
-        for team_name, entry in calibration["teams"].items():
+        calibration_teams = calibration["teams"]
+        missing = sorted(chart_team_names - set(calibration_teams))
+        if missing:
+            raise ValueError(
+                "Field-goal calibration file is missing teams: " + ", ".join(missing)
+            )
+        extra = sorted(set(calibration_teams) - chart_team_names)
+        if extra:
+            raise ValueError(
+                "Field-goal calibration file has teams without charts: " + ", ".join(extra)
+            )
+        empty = sorted(
+            name
+            for name in chart_team_names
+            if not isinstance(calibration_teams[name], dict) or not calibration_teams[name]
+        )
+        if empty:
+            raise ValueError(
+                "Field-goal calibration entries are empty: " + ", ".join(empty)
+            )
+        missing_buckets = sorted(
+            name
+            for name in chart_team_names
+            if not _usable_distance_buckets(calibration_teams[name])
+        )
+        if missing_buckets:
+            raise ValueError(
+                "Field-goal calibration entries have no usable distance buckets: "
+                + ", ".join(missing_buckets)
+            )
+        for team_name, entry in calibration_teams.items():
             stats_by_name[team_name] = entry
             if isinstance(entry, dict):
                 for key in (entry.get("team_name"), entry.get("team")):
                     if isinstance(key, str):
                         stats_by_name[key] = entry
     if source_stats_dir is not None:
+        covered_teams: set[str] = set()
+        missing_buckets: list[str] = []
         for stats_path in sorted(source_stats_dir.glob("*.json")):
             stats = json.loads(stats_path.read_text())
-            for key in (stats.get("team_name"), stats_path.stem):
-                if isinstance(key, str):
-                    stats_by_name[key] = stats
+            if not isinstance(stats, dict) or not stats:
+                raise ValueError(f"Field-goal source stats are empty: {stats_path.name}")
+            keys = [
+                key
+                for key in (stats.get("team_name"), stats_path.stem)
+                if isinstance(key, str)
+            ]
+            covered_teams.update(keys)
+            if not _usable_distance_buckets(stats):
+                missing_buckets.append(stats_path.name)
+            for key in keys:
+                stats_by_name[key] = stats
+        missing = sorted(chart_team_names - covered_teams)
+        if missing:
+            raise ValueError(
+                "Field-goal source stats are missing teams: " + ", ".join(missing)
+            )
+        if missing_buckets:
+            raise ValueError(
+                "Field-goal source stats have no usable distance buckets: "
+                + ", ".join(missing_buckets)
+            )
 
     teams = {}
-    chart_dirs = sorted(path for path in season_dir.iterdir() if path.is_dir())
     for team_dir in chart_dirs:
-        if not (team_dir / "special.csv").is_file():
-            continue
         chart = load_team_chart(str(team_dir))
         source_stats = stats_by_name.get(team_dir.name, {})
         source_special = source_stats.get("special_teams", source_stats)
@@ -311,6 +392,9 @@ def _field_goal_qualification_result(
             source_make_rate=source_make_rate,
             observed_floor=observed_floor,
             source_buckets=source_buckets,
+            single_step_exemption=exemptions.get((season_label, team_dir.name)),
+            season=season_label,
+            team=team_dir.name,
         )
         teams[team_dir.name] = qualification.to_dict()
         teams[team_dir.name]["report"] = qualification.render_text()
@@ -320,12 +404,26 @@ def _field_goal_qualification_result(
     passed = all(entry["passed"] for entry in teams.values())
     return {
         "passed": passed,
-        "scope": "Field-goal column shape and optional reviewed baseline curve; "
+        "scope": "Field-goal column shape, 40% single-value cap with reviewed "
+                 "single-step exemptions, and optional reviewed baseline curve; "
                  "does not certify source reproduction or gameplay.",
         "baseline": None if baseline_path is None else str(baseline_path.resolve()),
         "source_stats": None if source_stats_dir is None else str(source_stats_dir.resolve()),
         "field_goal_calibration": (
             None if calibration_path is None else str(calibration_path.resolve())
+        ),
+        "field_goal_calibration_sha256": (
+            None
+            if calibration_path is None
+            else hashlib.sha256(calibration_path.read_bytes()).hexdigest()
+        ),
+        "fg_single_step_exemptions": (
+            None if exemptions_path is None else str(exemptions_path.resolve())
+        ),
+        "fg_single_step_exemptions_sha256": (
+            None
+            if exemptions_path is None
+            else hashlib.sha256(exemptions_path.read_bytes()).hexdigest()
         ),
         "teams": teams,
     }
@@ -370,6 +468,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Normalized source stats directory supplying field-goal make rates and observed floors")
     parser.add_argument("--fg-calibration", type=Path,
                         help="Generated field_goal_calibration.json supplying PBP-enriched field-goal inputs")
+    parser.add_argument("--fg-single-step-exemptions", type=Path,
+                        default=_DEFAULT_FG_EXEMPTIONS,
+                        help="Reviewed hash-bound single-step field-goal source exemptions")
     args = parser.parse_args(argv)
     output_allowed = True
     try:
@@ -388,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("Field-goal qualification cannot be combined with cohort or release options")
             result = _field_goal_qualification_result(
                 args.season_dir, args.fg_baseline, args.fg_source_stats,
-                args.fg_calibration,
+                args.fg_calibration, args.fg_single_step_exemptions,
             )
             args.output.parent.mkdir(parents=True, exist_ok=True)
             with args.output.open("x") as stream:
@@ -396,6 +497,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{'PASS' if result['passed'] else 'FAIL'}: {args.output}", flush=True)
             for name, entry in sorted(result["teams"].items()):
                 print(f"  {name}: {entry['summary']}", flush=True)
+                if not entry["passed"]:
+                    for defect in entry.get("defects", ()):
+                        print(
+                            f"    - {defect['code']}: {defect['message']}",
+                            flush=True,
+                        )
             return 0 if result["passed"] else 1
         if args.reference_corpus is not None or args.reference_weighted or args.reference_contexts or args.reference_paired is not None:
             output_allowed = False

@@ -279,6 +279,12 @@ def required_regression_commands(*, released_charts: bool = False) -> dict[str, 
                 "--contract", f"config/chart-validation/{season}.json", "--output", f".ai-audits/chart-quality-{season}.json",
                 "--repetitions", "64", "--workers", "4",
             ])
+    for season in ("1977", "1983", "2024"):
+        commands[f"fg_{season}"] = (".", [
+            python, "scripts/audit_generated_charts.py", "--season-dir", f"seasons/{season}",
+            "--fg-qualify", "--fg-calibration", f"seasons/{season}/field_goal_calibration.json",
+            "--output", f".ai-audits/fg-qualification-{season}.json",
+        ])
     return commands
 
 
@@ -436,7 +442,7 @@ def audit_regression_outputs(root: Path, freeze: Mapping[str, Any], evidence: Ma
         if evidence["freeze_sha256"] != readiness_freeze_fingerprint(freeze):
             errors.append("Regression outputs belong to a different frozen candidate")
         if not isinstance(evidence["artifacts"], dict) or set(evidence["artifacts"]) != set(expected):
-            errors.append("Regression requires all five produced outputs exactly once")
+            errors.append("Regression requires all produced outputs exactly once")
         if not isinstance(evidence["source_receipts"], dict) or set(evidence["source_receipts"]) != {"1983", "2024"}:
             errors.append("Regression outputs require both actual source-preparation receipts")
         source_entries = evidence["source_receipts"] if isinstance(evidence["source_receipts"], dict) else {}
@@ -466,6 +472,71 @@ def audit_regression_outputs(root: Path, freeze: Mapping[str, Any], evidence: Ma
                         local_csv_rows = [{key: json.dumps(group[key], sort_keys=True) if isinstance(group[key], dict)
                                            else str(group[key]) for key in SITUATION_CSV_FIELDS}
                                           for group in report["summary"]["situations"]]
+                elif label.startswith("fg_"):
+                    stored = _strict_json_object(data)
+                    teams = stored.get("teams")
+                    if stored.get("passed") is not True:
+                        reasons.append("Field-goal qualification output is not a pass")
+                    match = re.fullmatch(r"fg_(\d{4})_json", label)
+                    if match is None:
+                        raise ValueError("Field-goal qualification artifact lacks a season")
+                    year = match.group(1)
+                    season_dir = (root / "seasons" / year).resolve()
+                    expected_teams = sorted(
+                        path.parent.name for path in season_dir.glob("*/team.yaml")
+                    )
+                    if not expected_teams:
+                        raise ValueError(f"Missing committed season charts for {year}")
+                    if not isinstance(teams, dict) or not teams:
+                        reasons.append("Field-goal qualification output lacks per-team results")
+                    elif sorted(teams) != expected_teams:
+                        reasons.append(
+                            "Field-goal qualification team set differs from committed "
+                            f"{year} charts"
+                        )
+                    else:
+                        for team, entry in teams.items():
+                            if (not isinstance(entry, dict) or entry.get("passed") is not True
+                                    or entry.get("status") != "pass" or entry.get("defects")):
+                                reasons.append(f"Field-goal qualification for {team} did not pass cleanly")
+                    if stored.get("baseline") is not None or stored.get("source_stats") is not None:
+                        reasons.append(
+                            "Field-goal readiness output substitutes private source evidence"
+                        )
+                    for field, relative in (
+                        (
+                            "field_goal_calibration",
+                            f"seasons/{year}/field_goal_calibration.json",
+                        ),
+                        (
+                            "fg_single_step_exemptions",
+                            "config/chart-validation/fg-single-step-exemptions.json",
+                        ),
+                    ):
+                        input_path = (root / relative).resolve()
+                        if stored.get(field) != str(input_path):
+                            reasons.append(f"Field-goal qualification substitutes {field}")
+                            continue
+                        recorded_digest = stored.get(field + "_sha256")
+                        if (not isinstance(recorded_digest, str)
+                                or not re.fullmatch(r"[0-9a-f]{64}", recorded_digest)):
+                            reasons.append(
+                                f"Field-goal qualification lacks {field}_sha256 binding"
+                            )
+                            continue
+                        try:
+                            input_bytes = input_path.read_bytes()
+                        except OSError as error:
+                            reasons.append(
+                                f"Field-goal qualification input {relative} unavailable: {error}"
+                            )
+                            continue
+                        actual = hashlib.sha256(input_bytes).hexdigest()
+                        if actual != recorded_digest:
+                            reasons.append(
+                                f"Field-goal qualification {field} differs from committed bytes"
+                            )
+                        bound[input_path] = actual
                 else:
                     year = "1983" if label == "chart_1983_json" else "2024"
                     name = "1983-generated" if year == "1983" else "2024"

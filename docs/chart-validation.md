@@ -593,11 +593,13 @@ python3 scripts/audit_generated_charts.py --season-dir path/to/season \
 ```
 
 Hard defects cover a numeric `0`, a blank cell, a non-monotone realized curve,
-a supplied baseline outside tolerance, and a column that drops block results the
-source actually recorded. A repeated value and a dominant cell are advisories
-only: the released 1983 and 2024 columns have a median longest flat run of
-16-22 LOS and a median dominant-cell share above 45%, so shape alone cannot
-condemn a column.
+a supplied baseline outside tolerance, a column that drops block results the
+source actually recorded, and a numeric cell carrying more than 40% of the
+chart's 216-combination dice mass. The gate reports `max_single_value`, its
+mass/share, and realized P(make) by LOS for every team, and prints the
+offending value and mass in failure output. Repeated values and flat runs
+remain reviewed against the team's own source attempts, never against shape
+alone.
 
 Mishap coverage separates evidence from intent. Blocked kicks that appear in
 the team's source buckets are real outcomes, so `source_blocks_omitted` is a
@@ -612,6 +614,58 @@ bucket and leave `field_goal.blocked` absent, while PFR populates the aggregate.
 `_field_goal_blocked_count` reads either and rejects a disagreeing pair, so the
 observed blocks reach the column and the `field_goal_block` modeled default is
 then correctly skipped.
+
+For non-single-step sources, `_calibrate_field_goal_distances` blends direct
+interpolation with a source-rate-calibrated logistic survival curve, slopes
+long flat target stretches, and caps threshold mass at 40% by lowering tail rows
+(or writing `NG` once a value reaches the shortest observed distance).
+Duplicate-run fanning is accepted only when the source-weighted realized rate
+changes by at most one percentage point. Single-step sources keep their flat
+ladder so the reviewed exemption remains faithful.
+
+### Single-value mass cap and single-step exemptions
+
+A chart may not place more than 40% of its dice mass on one numeric Field Goal
+cell. The cap uses the complete 216-combination chart mass, including penalty,
+block, fumble, and `NG` rows, because the engine rolls the whole column.
+
+A genuinely single-step source has no intermediate shape to preserve: every
+usable attempt at or below the longest made kick succeeds and every longer
+usable attempt misses. Such a source can only be represented faithfully by a
+flat column, so it may use a reviewed exemption in
+`config/chart-validation/fg-single-step-exemptions.json`. The exempted 2024
+Bears and Steelers are the only current entries. Each entry binds season, team,
+`single-step`, a SHA-256 of the canonical source buckets (including blocked-only
+buckets), and a GitHub issue/PR review reference. The audit prints the offending
+value, mass, share, cap, source shape, digest and review reference when an
+exemption applies. The exemption also requires the column itself to be flat at
+that source's longest-made chart threshold: every numeric cell must equal
+`longest_made - 17`. A stale digest, wrong season/team, missing buckets, a
+non-single-step source, or a non-flat/wrong-threshold column fails closed with
+`invalid_single_step_exemption` (reason `chart_not_flat_single_step` for a
+chart mismatch).
+
+`scripts/audit_generated_charts.py --fg-qualify` loads this reviewed file by
+default; pass `--fg-single-step-exemptions` to supply a different reviewed file
+for diagnostics. An explicitly supplied `--fg-calibration` file must cover
+exactly the chart-team set (no missing, extra, or empty entries), and
+`--fg-source-stats` must cover every chart team independently of any
+calibration file; neither falls back to empty source evidence. Every supplied
+team entry must carry at least one usable (positive-attempt)
+`field_goal_by_distance` bucket; a source entry without buckets fails closed
+instead of passing cap-only checks. Do not edit a CSV to silence the cap: the
+generator applies the cap and the gate rechecks the result.
+
+The `chart-quality` CI and release jobs and the full regression checklist run
+`--fg-qualify` for 1977, 1983, and 2024 against the committed
+`seasons/<year>/field_goal_calibration.json` field-goal source shapes. The 2024
+calibration file carries only the field-goal distance evidence needed by this
+gate; the 2025 chart set has no committed calibration and remains covered by
+the general public chart check. Readiness output validation binds each
+`fg_<season>` artifact to that season's committed team set, the calibration
+file's exact path and SHA-256, the reviewed exemption file's path and SHA-256,
+and rejects artifacts that substitute private baseline or source-stats
+evidence.
 
 ### No-good cells
 
@@ -657,14 +711,13 @@ chip-shot regions: they are reported as suppressed plateaus rather than judged.
 Bucket distances are statistical kick yardage, so the offered floor is
 `min(bucket.distance) - 17`.
 
-Current results: all three published reference corpora pass -- `seasons/1977`
-28/28, `seasons/1983` 28/28 and the released 2024 charts 32/32. The regenerated
-v11 corpora pass 1977 28/28, 1983 28/28 and 2024 32/32. The first 2024
-calibration pass passes 31/32; its one defect is the Cowboys, whose two flat
-runs realize 1.000 and 0.995 against 11/12 and 6/9 source attempts. The Texans
-collapse that motivated DATA-052 is retained as a fixture but is now an advisory
-rather than a defect: its spans hold only 3-10 attempts, so an exact interval
-cannot distinguish it from the corrected column.
+Current results: after the DATA-053/DATA-054 regeneration, `seasons/1977`
+28/28, `seasons/1983` 28/28 and `seasons/2024` 32/32 pass `--fg-qualify`.
+The only cap exemptions are the reviewed 2024 Bears and Steelers single-step
+columns; every other numeric column is at or below the 40% cap. The 1983
+Buccaneers cliff no longer holds a long 20.8% shelf: realized probability
+declines across LOS 1-32, its maximum flat run is 7, and its largest cell is
+38/216 (17.6%). The 1983 Cardinals pass with no cap or plateau defect.
 
 ## Local reference-corpus preflight
 

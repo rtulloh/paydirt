@@ -24,6 +24,15 @@ from statistics import NormalDist
 from typing import Any
 
 from .chart_layout import disperse_primary_layout, rebalance_primary_allocation
+from .fg_source_shape import (
+    FIELD_GOAL_CHART_OFFSET,
+    FIELD_GOAL_MAX_VALUE_SHARE,
+    FIELD_GOAL_MIN_SURVIVAL_STEEPNESS,
+    field_goal_survival_curve,
+    fit_field_goal_logistic,
+    is_single_step_source,
+    monotonic_field_goal_rates,
+)
 from .pass_chart_policy import MODELED_INTERCEPTION_DEPTHS
 from .play_resolver import chart_roll_weights, defense_subrow_weights
 
@@ -1814,43 +1823,7 @@ def _monotonic_field_goal_rates(
         order.  ``statistical_distance`` includes the 17-yard goal-line offset;
         callers convert it to the chart's maximum-distance cell.
     """
-    grouped: dict[int, list[int]] = {}
-    for bucket in buckets:
-        attempts = bucket.attempts - bucket.blocked
-        if attempts < 0:
-            raise ValueError("Field-goal attempts cannot be less than blocked kicks")
-        totals = grouped.setdefault(bucket.distance, [0, 0])
-        totals[0] += attempts
-        totals[1] += bucket.made
-    if not grouped:
-        return []
-
-    # Pool only the adjacent rates that violate monotonicity, as in a
-    # weighted pool-adjacent-violators pass.  This preserves genuine
-    # team-to-team accuracy differences and sparse-distance plateaus; it does
-    # not force a single global rate or invent a survival relationship.
-    blocks: list[tuple[list[int], int, int]] = []
-    for distance in sorted(grouped):
-        attempts, made = grouped[distance]
-        if attempts <= 0:
-            continue
-        blocks.append(([distance], attempts, made))
-        while len(blocks) >= 2:
-            left_distances, left_attempts, left_made = blocks[-2]
-            right_distances, right_attempts, right_made = blocks[-1]
-            if left_made / left_attempts >= right_made / right_attempts:
-                break
-            blocks[-2:] = [(
-                left_distances + right_distances,
-                left_attempts + right_attempts,
-                left_made + right_made,
-            )]
-
-    curve: list[tuple[int, float]] = []
-    for distances, attempts, made in blocks:
-        rate = max(0.0, min(1.0, made / attempts))
-        curve.extend((distance, rate) for distance in distances)
-    return curve
+    return monotonic_field_goal_rates(buckets)
 
 
 def _fit_field_goal_survival(
@@ -1873,37 +1846,15 @@ def _fit_field_goal_survival(
         bucket has a usable attempt.  Raises ``ValueError`` when blocked kicks
         exceed attempts.
     """
-    points: list[tuple[int, int, int]] = []
-    for bucket in buckets:
-        attempts = bucket.attempts - bucket.blocked
-        if attempts < 0:
-            raise ValueError("Field-goal attempts cannot be less than blocked kicks")
-        if attempts > 0:
-            points.append((bucket.distance, attempts, bucket.made))
-    if not points:
+    fit = fit_field_goal_logistic(buckets)
+    if fit is None:
         return None
-
-    import math
-
-    best: tuple[float, float, float] | None = None
-    # Coarse deterministic grid; step sizes are finer than any chart cell so
-    # the fit is stable without a numerical optimizer and stays reproducible.
-    for steepness_milli in range(20, 251, 4):
-        steepness = steepness_milli / 1000
-        for midpoint_half in range(40, 162, 2):
-            midpoint = midpoint_half / 2
-            error = 0.0
-            for distance, attempts, made in points:
-                predicted = 1.0 / (1.0 + math.exp(steepness * (distance - midpoint)))
-                error += attempts * (made / attempts - predicted) ** 2
-            if best is None or error < best[0]:
-                best = (error, steepness, midpoint)
-    if best is None:
-        return None
-    return best[1], best[2]
+    return max(fit[0], FIELD_GOAL_MIN_SURVIVAL_STEEPNESS), fit[1]
 
 
 _FIELD_GOAL_FLAT_DECAY = 0.004
+_FIELD_GOAL_MAX_VALUE_MASS = math.floor(_TOTAL_WEIGHT * FIELD_GOAL_MAX_VALUE_SHARE)
+_FIELD_GOAL_SURVIVAL_BLEND = 0.25
 
 
 def _slope_flat_field_goal_stretches(targets: list[float]) -> list[float]:
@@ -1989,6 +1940,123 @@ def _spread_equal_thresholds(
     return result
 
 
+def _interpolate_field_goal_targets(
+    curve: Sequence[tuple[int, float]],
+    minimum_chart_distance: int,
+    maximum_chart_distance: int,
+    success_multiplier: float,
+) -> list[float]:
+    """Interpolate the monotone source curve over chart distances."""
+    targets: list[float] = []
+    for distance in range(minimum_chart_distance, maximum_chart_distance + 1):
+        statistical_distance = distance + _FIELD_GOAL_CHART_OFFSET
+        target = curve[-1][1]
+        for index, (left_distance, left_rate) in enumerate(curve):
+            if statistical_distance < left_distance:
+                target = left_rate
+                break
+            if index + 1 < len(curve):
+                right_distance, right_rate = curve[index + 1]
+                if statistical_distance < right_distance:
+                    span = right_distance - left_distance
+                    progress = (
+                        (statistical_distance - left_distance) / span
+                        if span > 0 else 0.0
+                    )
+                    target = left_rate + (right_rate - left_rate) * progress
+                    break
+        targets.append(max(0.0, min(1.0, target * success_multiplier)))
+    last_distance, last_rate = curve[-1]
+    if last_distance - _FIELD_GOAL_CHART_OFFSET == maximum_chart_distance:
+        targets[-1] = max(0.0, min(1.0, last_rate * success_multiplier))
+    return targets
+
+
+def _blend_field_goal_survival_targets(
+    buckets: Sequence[FieldGoalDistanceStats],
+    curve: Sequence[tuple[int, float]],
+    minimum_chart_distance: int,
+    maximum_chart_distance: int,
+    success_multiplier: float,
+) -> list[float]:
+    """Blend sparse interpolation with a source-rate-calibrated survival curve.
+
+    Sparse source buckets often leave multi-distance plateaus where the direct
+    step curve has no evidence for intermediate rates.  The logistic shape is
+    fitted to the source distances, clamped to zero beyond the observed made
+    support, shifted until its weighted mean matches the source's actual make
+    rate, and then averaged with the direct curve.  Fully made pooled spans
+    keep their saturation so a real 100% stretch is not decayed into invented
+    misses.
+
+    A source whose direct interpolation is already strictly monotone has no
+    plateau to break, so the observed curve is used unchanged.  Blending there
+    would pull genuine observed accuracy toward a fitted logistic shape.
+    """
+    direct = _interpolate_field_goal_targets(
+        curve,
+        minimum_chart_distance,
+        maximum_chart_distance,
+        success_multiplier,
+    )
+    if not any(
+        abs(direct[index] - direct[index + 1]) <= 1e-12
+        for index in range(len(direct) - 1)
+    ):
+        return direct
+    survival = field_goal_survival_curve(buckets)
+    if survival is None:
+        return direct
+    logistic = [
+        max(0.0, min(1.0, survival.probability(distance) * success_multiplier))
+        for distance in range(minimum_chart_distance, maximum_chart_distance + 1)
+    ]
+    weight = _FIELD_GOAL_SURVIVAL_BLEND
+    return [
+        weight * direct_target + (1.0 - weight) * logistic_target
+        for direct_target, logistic_target in zip(direct, logistic)
+    ]
+
+
+def _cap_field_goal_threshold_mass(
+    supported_rolls: Sequence[int],
+    thresholds: Sequence[int],
+    *,
+    cap_weight: int,
+    minimum: int,
+) -> tuple[list[int], list[int], list[int]]:
+    """Lower tail rows until no numeric threshold exceeds the mass cap.
+
+    The threshold ladder is ordered from heaviest to lightest row and is kept
+    monotone: lowering the last occurrence of an over-cap value cannot rise
+    above the following row.  Once a value has reached the shortest observed
+    chart distance, surplus rows become ``NG`` rather than inventing a shorter
+    conversion the source never attempted.
+    """
+    rolls = list(supported_rolls)
+    values = list(thresholds)
+    unsupported: list[int] = []
+    if cap_weight < 1:
+        raise ValueError("Field-goal value mass cap must be positive")
+    while values:
+        mass: Counter[int] = Counter()
+        for roll, value in zip(rolls, values):
+            mass[value] += _ROLL_WEIGHTS[roll]
+        over_cap = [value for value, weight in mass.items() if weight > cap_weight]
+        if not over_cap:
+            break
+        value = max(over_cap, key=lambda candidate: (mass[candidate], candidate))
+        index = max(
+            offset for offset, current in enumerate(values) if current == value
+        )
+        if value > minimum:
+            values[index] = value - 1
+        else:
+            unsupported.append(rolls.pop(index))
+            values.pop(index)
+    return rolls, values, unsupported
+
+
 def _calibrate_field_goal_distances(
     column: dict[int, str],
     buckets: Sequence[FieldGoalDistanceStats],
@@ -2063,13 +2131,19 @@ def _calibrate_field_goal_distances(
     if maximum_chart_distance <= 0:
         raise ValueError("Field-goal distance data has no chartable make distance")
 
-    # Build targets from the observed curve rather than the logistic fit.  The
-    # source is a set of sparse points, not a complete survival function, so
-    # interpolate between observed distances and extend the final observed
-    # rate to the support boundary.  A source with one bucket has no shape
-    # evidence below that point; retain its level across the supported span
-    # rather than placing the whole chart on the single distance.
-    if len(curve) == 1:
+    single_step = is_single_step_source(buckets)
+
+    # Build targets from the observed curve rather than a generic league curve.
+    # A single-step source is faithfully flat.  Otherwise interpolate between
+    # observed distances and blend sparse stretches with a source-rate-
+    # calibrated survival shape so a two-cliff source cannot shelf.  A source
+    # with one bucket has no shape evidence below that point; retain its level
+    # across the supported span rather than placing the whole chart on the
+    # single distance.
+    if single_step:
+        level = max(0.0, min(1.0, success_multiplier))
+        targets = [level] * (maximum_chart_distance - minimum_chart_distance + 1)
+    elif len(curve) == 1:
         # One observed distance identifies a level and a support ceiling, not
         # a slope.  Hold that level at the observed distance and apply the
         # documented reference decline to the boundary so the chart does not
@@ -2091,39 +2165,20 @@ def _calibrate_field_goal_distances(
                 decline = 0.0
             targets.append(max(0.0, observed_rate * (1.0 - decline)))
     else:
-        targets: list[float] = []
-        for distance in range(minimum_chart_distance, maximum_chart_distance + 1):
-            statistical_distance = distance + _FIELD_GOAL_CHART_OFFSET
-            target = curve[-1][1]
-            for index, (left_distance, left_rate) in enumerate(curve):
-                if statistical_distance < left_distance:
-                    target = left_rate
-                    break
-                if index + 1 < len(curve):
-                    right_distance, right_rate = curve[index + 1]
-                    if statistical_distance < right_distance:
-                        span = right_distance - left_distance
-                        progress = (
-                            (statistical_distance - left_distance) / span
-                            if span > 0 else 0.0
-                        )
-                        target = left_rate + (right_rate - left_rate) * progress
-                        break
-            targets.append(max(0.0, min(1.0, target * success_multiplier)))
-        # The last source point is an endpoint, not a limit approached only
-        # from below.  Pin the support boundary to the observed rate so a
-        # missed/extra attempt cannot make the longest made kick unreachable.
-        last_distance, last_rate = curve[-1]
-        if last_distance - _FIELD_GOAL_CHART_OFFSET == maximum_chart_distance:
-            targets[-1] = max(
-                0.0, min(1.0, last_rate * success_multiplier)
-            )
+        targets = _blend_field_goal_survival_targets(
+            buckets,
+            curve,
+            minimum_chart_distance,
+            maximum_chart_distance,
+            success_multiplier,
+        )
 
     # Flat source stretches otherwise put many rows on one threshold.  A tiny
     # per-yard decline breaks ties without materially changing the observed
     # level.  Only runs longer than two are sloped, so isolated exact rates are
     # preserved.
-    targets = _slope_flat_field_goal_stretches(targets)
+    if not single_step:
+        targets = _slope_flat_field_goal_stretches(targets)
 
     # Heaviest rows first.  The engine compares each cell against the kick's
     # distance, so a heavy row must carry a larger threshold to clear routine
@@ -2138,39 +2193,62 @@ def _calibrate_field_goal_distances(
     # receives the largest threshold and subsequent rows step down.  Field-goal
     # columns never use zero cells: the shortest legal positive distance is the
     # conditional short-miss tail.
-    thresholds: list[int] = []
-    unsupported: list[int] = []
-    cumulative = 0
-    for roll in ordered_rolls:
-        row_mass = _ROLL_WEIGHTS[roll]
-        required = (cumulative + row_mass / 2) / numeric_mass
-        cumulative += row_mass
-        selected = 0
-        for offset, chart_distance in enumerate(
-            range(minimum_chart_distance, maximum_chart_distance + 1)
-        ):
-            if targets[offset] >= required:
-                selected = chart_distance
-            else:
-                break
-        if selected == 0:
-            # A numeric cell of value v converts kicks of chart distance <= v,
-            # so a value below the shortest supported make converts nothing the
-            # team ever attempted.  That is a miss, and a miss is written NG.
-            # The old fallback wrote a literal 1 on every such row, which
-            # asserted an 18-yard conversion the source never observed and
-            # stacked up to fifteen identical cells into a wall.
-            unsupported.append(roll)
-            continue
-        thresholds.append(selected)
-    for index in range(1, len(thresholds)):
-        thresholds[index] = min(thresholds[index], thresholds[index - 1])
+    def assign(
+        candidate_targets: Sequence[float],
+    ) -> tuple[list[int], list[int], list[int]]:
+        """Assign a monotone threshold ladder from one target curve."""
+        assigned_rolls: list[int] = []
+        assigned_thresholds: list[int] = []
+        unassigned: list[int] = []
+        cumulative = 0
+        for roll in ordered_rolls:
+            row_mass = _ROLL_WEIGHTS[roll]
+            required = (cumulative + row_mass / 2) / numeric_mass
+            cumulative += row_mass
+            selected = 0
+            for offset, chart_distance in enumerate(
+                range(minimum_chart_distance, maximum_chart_distance + 1)
+            ):
+                if candidate_targets[offset] >= required:
+                    selected = chart_distance
+                else:
+                    break
+            if selected == 0:
+                # A numeric cell of value v converts kicks of chart distance
+                # <= v, so a value below the shortest supported make converts
+                # nothing the team ever attempted.  That is a miss, and a miss
+                # is written NG.
+                unassigned.append(roll)
+                continue
+            assigned_rolls.append(roll)
+            assigned_thresholds.append(selected)
+        for index in range(1, len(assigned_thresholds)):
+            assigned_thresholds[index] = min(
+                assigned_thresholds[index], assigned_thresholds[index - 1]
+            )
+        return assigned_rolls, assigned_thresholds, unassigned
 
-    def realized_rate(candidate: list[int]) -> float:
-        """Return the source-weighted make rate for one threshold ladder."""
+    def realized_rate(
+        candidate_rolls: Sequence[int], candidate_thresholds: Sequence[int]
+    ) -> float:
+        """Return the source-weighted make rate for one threshold ladder.
+
+        The denominator is the non-penalty attempt mass, so symbolic misses
+        (blocks and snap fumbles) stay in the rate exactly as the engine counts
+        them.  Dividing by numeric mass alone would let a rescale compensate for
+        removed mishaps and silently inflate the make probability.
+        """
         usable_total = sum(bucket.attempts - bucket.blocked for bucket in buckets)
         if usable_total <= 0:
             return 0.0
+        attempt_mass = sum(
+            _ROLL_WEIGHTS[roll]
+            for roll, cell in column.items()
+            if not cell.strip().upper().startswith(("OFF ", "DEF ", "PI "))
+        )
+        if attempt_mass <= 0:
+            return 0.0
+        ladder = list(zip(candidate_rolls, candidate_thresholds))
         made = 0.0
         for bucket in buckets:
             usable = bucket.attempts - bucket.blocked
@@ -2179,38 +2257,84 @@ def _calibrate_field_goal_distances(
             chart_distance = bucket.distance - _FIELD_GOAL_CHART_OFFSET
             cleared = sum(
                 _ROLL_WEIGHTS[roll]
-                for roll, threshold in zip(
-                    [r for r in ordered_rolls if r not in unsupported], candidate
-                )
+                for roll, threshold in ladder
                 if threshold >= chart_distance
             )
-            made += usable * cleared / numeric_mass
+            made += usable * cleared / attempt_mass
         return made / usable_total
 
-    # Fan duplicate runs for shape, but only when the exact source-weighted
-    # realized rate stays at the fitted level.  This is the realized-rate
-    # guard: a cosmetic spread may not silently trade away accuracy.
-    spread = _spread_equal_thresholds(
-        thresholds, minimum=1,
-    )
-    base_rate = realized_rate(thresholds)
-    spread_rate = realized_rate(spread)
-    # Spreading must not move the fitted level by more than one percentage
-    # point; otherwise keep the unsed spread (the 2.0e-3 alternative was too
-    # strict and rejected beneficial one-yard fans).
-    if abs(spread_rate - base_rate) <= 0.010:
-        thresholds = spread
+    supported_rolls, thresholds, unsupported = assign(targets)
+    unsupported_set = set(unsupported)
+    if not single_step:
+        # Enforce the 40% single-value cap, then fan duplicate runs for shape,
+        # but only when the exact source-weighted realized rate stays at the
+        # fitted level.  This is the realized-rate guard: a cosmetic spread may
+        # not silently trade away accuracy.  Lowering tail rows to satisfy the
+        # cap also reduces aggregate make mass, so recover the pre-cap level by
+        # scaling the target curve and re-assigning before fanning.
+        cap_minimum = max(1, minimum_chart_distance)
+        pre_cap_rate = realized_rate(supported_rolls, thresholds)
+        capped_rolls, capped_thresholds, capped = _cap_field_goal_threshold_mass(
+            supported_rolls,
+            thresholds,
+            cap_weight=_FIELD_GOAL_MAX_VALUE_MASS,
+            minimum=cap_minimum,
+        )
+        best_rolls, best_thresholds = capped_rolls, capped_thresholds
+        best_unsupported = set(unsupported) | set(capped)
+        best_error = abs(realized_rate(capped_rolls, capped_thresholds) - pre_cap_rate)
+        if best_error > 1e-9:
+            for step in range(1, 41):
+                scale = 1.0 + step * 0.01
+                scaled_targets = [min(1.0, target * scale) for target in targets]
+                scaled_rolls, scaled_thresholds, scaled_missing = assign(scaled_targets)
+                (
+                    scaled_rolls,
+                    scaled_thresholds,
+                    scaled_capped,
+                ) = _cap_field_goal_threshold_mass(
+                    scaled_rolls,
+                    scaled_thresholds,
+                    cap_weight=_FIELD_GOAL_MAX_VALUE_MASS,
+                    minimum=cap_minimum,
+                )
+                scaled_rate = realized_rate(scaled_rolls, scaled_thresholds)
+                error = abs(scaled_rate - pre_cap_rate)
+                if error < best_error:
+                    best_error = error
+                    best_rolls, best_thresholds = scaled_rolls, scaled_thresholds
+                    best_unsupported = set(scaled_missing) | set(scaled_capped)
+                if scaled_rate >= pre_cap_rate:
+                    break
+        supported_rolls = best_rolls
+        thresholds = best_thresholds
+        unsupported_set = best_unsupported
+        base_rate = realized_rate(supported_rolls, thresholds)
+        spread = _spread_equal_thresholds(thresholds, minimum=cap_minimum)
+        spread_rolls, spread, spread_capped = _cap_field_goal_threshold_mass(
+            supported_rolls,
+            spread,
+            cap_weight=_FIELD_GOAL_MAX_VALUE_MASS,
+            minimum=cap_minimum,
+        )
+        spread_rate = realized_rate(spread_rolls, spread)
+        # Spreading must not move the fitted level by more than one percentage
+        # point; otherwise keep the unspread ladder (the 2.0e-3 alternative was too
+        # strict and rejected beneficial one-yard fans).
+        if abs(spread_rate - base_rate) <= 0.010:
+            supported_rolls, thresholds = spread_rolls, spread
+            unsupported_set.update(spread_capped)
     if thresholds and min(thresholds) < 1:
         raise ValueError("Field-goal sentinel collides with a real chart distance")
 
-    supported_rolls = [roll for roll in ordered_rolls if roll not in unsupported]
     for roll, threshold in zip(supported_rolls, thresholds):
         column[roll] = str(threshold)
-    for roll in unsupported:
-        column[roll] = "NG"
+    for roll in ordered_rolls:
+        if roll in unsupported_set:
+            column[roll] = "NG"
 
 
-_FIELD_GOAL_CHART_OFFSET = 17
+_FIELD_GOAL_CHART_OFFSET = FIELD_GOAL_CHART_OFFSET
 
 
 def _validate_field_goal_support(

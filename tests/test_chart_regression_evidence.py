@@ -122,6 +122,48 @@ def commands() -> dict[str, tuple[str, list[str]]]:
                 "4",
             ],
         ),
+        "fg_1977": (
+            ".",
+            [
+                python,
+                "scripts/audit_generated_charts.py",
+                "--season-dir",
+                "seasons/1977",
+                "--fg-qualify",
+                "--fg-calibration",
+                "seasons/1977/field_goal_calibration.json",
+                "--output",
+                ".ai-audits/fg-qualification-1977.json",
+            ],
+        ),
+        "fg_1983": (
+            ".",
+            [
+                python,
+                "scripts/audit_generated_charts.py",
+                "--season-dir",
+                "seasons/1983",
+                "--fg-qualify",
+                "--fg-calibration",
+                "seasons/1983/field_goal_calibration.json",
+                "--output",
+                ".ai-audits/fg-qualification-1983.json",
+            ],
+        ),
+        "fg_2024": (
+            ".",
+            [
+                python,
+                "scripts/audit_generated_charts.py",
+                "--season-dir",
+                "seasons/2024",
+                "--fg-qualify",
+                "--fg-calibration",
+                "seasons/2024/field_goal_calibration.json",
+                "--output",
+                ".ai-audits/fg-qualification-2024.json",
+            ],
+        ),
     }
 
 

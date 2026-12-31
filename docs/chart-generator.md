@@ -549,7 +549,13 @@ Exact reproduction still needs charting judgment. Historical descriptions often 
 direction and receiver but omit pass depth, route, coverage, or designed play. When
 `field_goal_by_distance` is supplied, each distance is interpreted as the statistical kick
 distance and the generator builds a nonincreasing success curve; aggregate field-goal totals
-remain a fallback. Supplied offensive fumbles and fumbles lost determine the chart's weighted
+remain a fallback. For a decaying source it blends direct interpolation with a
+source-rate-calibrated logistic survival shape, slopes long flat stretches, and enforces the
+40% single-value dice-mass cap by lowering tail rows or writing `NG` at the observed floor;
+duplicate-run fanning is kept only when the source-weighted realized rate stays within one
+percentage point. A genuinely single-step source stays flat within its longest made kick,
+matching the reviewed exemption used by the qualification gate. Supplied offensive fumbles and
+fumbles lost determine the chart's weighted
 recovery interval. Penalty, breakaway, and formation conventions can still differ between chart
 designers.
 

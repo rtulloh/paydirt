@@ -81,17 +81,17 @@ def test_collector_runs_every_command_and_preserves_real_status_logs_and_artifac
     assert module.main(["--freeze", str(freeze_path), "--output", str(output)]) == (
         0 if mode == "normal" else 1
     )
-    assert len(calls) == 12
+    expected = commands()
+    assert len(calls) == 15
     evidence = json.loads((output / "evidence.json").read_text())
     result = json.loads((output / "result.json").read_text())
     assert result["passed"] is (mode == "normal") and result["release_certified"] is False
-    assert len(evidence["commands"]) == 12
+    assert len(evidence["commands"]) == 15
     if mode == "normal":
-        assert len(result["produced_artifacts"]) == 5
+        assert len(result["produced_artifacts"]) == 8
         assert result["outputs"]["passed"] is True
         outputs = json.loads((output / "outputs.json").read_text())
         assert outputs["artifacts"] == result["produced_artifacts"]
-    expected = commands()
     assert [call[0] for call in calls] == [argv for _cwd, argv in expected.values()]
     for name, reference in evidence["commands"].items():
         log = json.loads((root / reference["path"]).read_text())

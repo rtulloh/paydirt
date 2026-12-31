@@ -233,11 +233,19 @@ def test_quality_workflows_validate_public_charts_without_private_hosting(workfl
     assert "stage_chart_sources.py" not in text and "prepare_chart_sources.py" not in text
     assert "curl " not in text and "vars[" not in text
     assert "scripts/audit_public_charts.py" in text
-    assert "audit_generated_charts.py" not in text
     assert not job.get("continue-on-error", False)
     run = next(step for step in job["steps"] if "audit_public_charts.py" in step.get("run", ""))
     assert "if" not in run and not run.get("continue-on-error", False)
     assert "--expected-teams ${{ matrix.teams }}" in run["run"]
+    # Field-goal qualification may run in chart-quality only against committed
+    # calibration/exemption inputs; private source roots or contracts stay out.
+    fg_run = next(
+        step for step in job["steps"] if "--fg-qualify" in step.get("run", "")
+    )
+    assert fg_run.get("if") == "matrix.directory != '2025'"
+    assert "--fg-calibration seasons/${{ matrix.directory }}/field_goal_calibration.json" in fg_run["run"]
+    for forbidden in ("--contract", "--fg-source-stats", "--fg-baseline", "--reference"):
+        assert forbidden not in fg_run["run"]
     assert job["strategy"]["matrix"]["include"] == [
         {"directory": "1977", "season": 1977, "teams": 28},
         {"directory": "1983", "season": 1983, "teams": 28},

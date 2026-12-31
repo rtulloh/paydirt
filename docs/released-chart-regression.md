@@ -38,6 +38,14 @@ The owner approved this narrow route on November 10, 2026; see the
 Historical audit cohort IDs and contract source-path bindings retain their original
 `1983-generated` identity; they are not player-visible season directory names.
 
+The DATA-052/DATA-053/DATA-054 regenerations changed the committed 1977, 1983
+and 2024 charts and field-goal columns after v1.14.7, so the current directories
+intentionally no longer match the immutable v1.10.3 baseline bytes. Refreshing
+that pinned baseline is a separate reviewed release task; until it lands, the
+two local `released_chart_regression_audit` full-regression steps report the
+known drift while the public-chart audit and `--fg-qualify` gates qualify the
+current committed charts.
+
 The public structure and actual chart decoders must pass. Chart, provenance,
 contract and metadata bytes must match the trusted release, with the reviewed
 DATA-047 labels as the only accepted correction. Engine and backend modules are

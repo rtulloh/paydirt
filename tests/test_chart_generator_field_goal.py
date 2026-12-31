@@ -11,10 +11,13 @@ from paydirt.chart_generator import (
     _aggregate_field_goal_column,
     _calibrate_field_goal_distances,
     _field_goal_column,
+    _fit_field_goal_survival,
     _nearest_roll_mass,
     _spread_off_heavy_rows,
     supported_generated_cell,
 )
+from paydirt.fg_chart_qualification import qualify_field_goal_chart
+from paydirt.fg_source_shape import field_goal_survival_curve
 from paydirt.play_resolver import field_goal_make_probability
 
 
@@ -412,3 +415,129 @@ def test_zero_makes_with_attempts_falls_back_instead_of_raising() -> None:
 
     assert numeric
     assert max(numeric) <= 45 - 17
+
+
+def _decaying_cliff_buckets() -> tuple[FieldGoalDistanceStats, ...]:
+    """A synthetic decaying source with a 30s cliff and sparse 40s makes."""
+    rows = (
+        (21, 3, 3, 0), (23, 1, 1, 0), (24, 1, 0, 0), (27, 1, 1, 0),
+        (28, 1, 1, 0), (29, 1, 1, 0), (30, 2, 1, 0), (32, 1, 0, 0),
+        (34, 1, 0, 0), (36, 1, 0, 0), (40, 1, 0, 0), (41, 1, 1, 0),
+        (42, 1, 0, 0), (44, 1, 0, 0), (48, 3, 0, 0), (49, 1, 1, 0),
+        (50, 1, 1, 0), (51, 2, 0, 0), (58, 1, 0, 0),
+    )
+    return tuple(FieldGoalDistanceStats(*row) for row in rows)
+
+
+def _numeric_mass_by_value(column: dict[int, str]):
+    from collections import Counter
+
+    mass: Counter[int] = Counter()
+    for roll, cell in column.items():
+        if cell.isdigit():
+            mass[int(cell)] += _ROLL_WEIGHTS[roll]
+    return mass
+
+
+def _source_weighted_rate(
+    column: dict[int, str], buckets: tuple[FieldGoalDistanceStats, ...]
+) -> float:
+    usable_total = 0
+    made_total = 0.0
+    for bucket in buckets:
+        usable = bucket.attempts - bucket.blocked
+        if usable <= 0:
+            continue
+        usable_total += usable
+        made_total += usable * _make_probability(column, bucket.distance - 17)
+    return made_total / usable_total
+
+
+def test_non_single_step_source_caps_single_value_mass() -> None:
+    """A decaying source must never place more than 40% of dice mass on one cell."""
+    cap = int(_TOTAL_WEIGHT * 0.40)
+
+    sparse = _field_goal_column(_sparse_buckets(), seed=8306)
+    decayed = _field_goal_column(_decaying_cliff_buckets(), seed=8306)
+
+    assert max(_numeric_mass_by_value(sparse).values()) <= cap
+    assert max(_numeric_mass_by_value(decayed).values()) <= cap
+
+
+def test_cap_calibration_preserves_source_weighted_make_rate() -> None:
+    """Enforcing the 40% cell cap must not silently lower aggregate accuracy."""
+    buckets = _sparse_buckets()
+    column = _field_goal_column(buckets, seed=8306)
+    source_rate = sum(bucket.made for bucket in buckets) / sum(
+        bucket.attempts - bucket.blocked for bucket in buckets
+    )
+
+    realized_rate = _source_weighted_rate(column, buckets)
+
+    assert realized_rate == pytest.approx(source_rate, abs=0.01)
+
+
+def test_logistic_survival_fit_enforces_minimum_steepness() -> None:
+    """A gently decaying source still gets a minimum decay shape."""
+    buckets = tuple(
+        FieldGoalDistanceStats(distance=distance, attempts=10, made=made)
+        for distance, made in ((21, 8), (31, 7), (41, 6), (51, 5))
+    )
+
+    fit = _fit_field_goal_survival(buckets)
+
+    assert fit is not None
+    assert fit[0] >= 0.08
+
+
+def test_survival_curve_treats_misses_beyond_support_as_zero() -> None:
+    """Misses past the longest made kick calibrate as zero, not a tail."""
+    buckets = tuple(
+        FieldGoalDistanceStats(distance=distance, attempts=attempts, made=made)
+        for distance, attempts, made in (
+            (22, 8, 7), (32, 8, 5), (42, 8, 3), (50, 4, 1), (65, 120, 0),
+        )
+    )
+
+    survival = field_goal_survival_curve(buckets)
+
+    assert survival is not None
+    # Without the support clamp the 120 misses beyond the longest make pull
+    # the within-support probability down to ~0.862; clamping them to zero
+    # holds it near 0.892.
+    assert survival.probability(5) > 0.88
+    assert survival.probability(34) == 0.0
+
+
+def test_single_step_source_preserves_its_flat_column() -> None:
+    """A genuine single-step source is the documented exemption shape."""
+    buckets = (
+        FieldGoalDistanceStats(21, 3, 3),
+        FieldGoalDistanceStats(40, 2, 2),
+        FieldGoalDistanceStats(57, 2, 2),
+        FieldGoalDistanceStats(58, 1, 0),
+    )
+
+    column = _field_goal_column(buckets, seed=8306)
+    numeric = _numeric_values(column)
+
+    assert numeric
+    assert set(numeric) == {57 - 17}
+    assert max(_numeric_mass_by_value(column).values()) > int(_TOTAL_WEIGHT * 0.40)
+
+
+def test_mass_cap_preserves_symbols_and_recalibration_idempotence() -> None:
+    column = {roll: "1" for roll in range(10, 40)}
+    column[20] = "BK -7"
+    column[33] = "F - 7"
+    column[35] = "OFF 5"
+
+    _calibrate_field_goal_distances(column, _sparse_buckets(), seed=8306)
+    first = dict(column)
+    _calibrate_field_goal_distances(column, _sparse_buckets(), seed=8306)
+
+    assert column == first
+    assert column[20] == "BK -7"
+    assert column[33] == "F - 7"
+    assert column[35] == "OFF 5"
+    assert max(_numeric_mass_by_value(column).values()) <= int(_TOTAL_WEIGHT * 0.40)

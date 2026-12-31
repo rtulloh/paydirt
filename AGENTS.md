@@ -44,6 +44,9 @@ python3 tests/run_ai_audit.py --season 2026 --weeks 16 --seed 8306 --compare-bal
 python3 tests/run_ai_audit.py --season 1983 --weeks 16 --seed 8306 --compare-balanced --output .ai-audits/local-season.json --csv .ai-audits/local-season.csv
 python3 -m paydirt.released_chart_regression_audit --season 1983 --output .ai-audits/chart-quality-1983.json
 python3 -m paydirt.released_chart_regression_audit --season 2024 --output .ai-audits/chart-quality-2024.json
+python3 scripts/audit_generated_charts.py --season-dir seasons/1977 --fg-qualify --fg-calibration seasons/1977/field_goal_calibration.json --output .ai-audits/fg-qualification-1977.json
+python3 scripts/audit_generated_charts.py --season-dir seasons/1983 --fg-qualify --fg-calibration seasons/1983/field_goal_calibration.json --output .ai-audits/fg-qualification-1983.json
+python3 scripts/audit_generated_charts.py --season-dir seasons/2024 --fg-qualify --fg-calibration seasons/2024/field_goal_calibration.json --output .ai-audits/fg-qualification-2024.json
 ```
 
 The core unit command runs without package-wide coverage. During a bug fix or

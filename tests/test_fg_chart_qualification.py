@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from paydirt.chart_generator import FieldGoalDistanceStats
+from paydirt.chart_generator import FieldGoalDistanceStats, _field_goal_column
 from paydirt.chart_loader import SpecialTeamsChart
 from paydirt.fg_chart_qualification import (
     FgQualificationThresholds,
     qualify_field_goal_chart,
+)
+from paydirt.fg_source_shape import (
+    FIELD_GOAL_MAX_VALUE_SHARE,
+    SingleStepExemption,
+    field_goal_source_shape_hash,
+    load_single_step_exemptions,
 )
 from paydirt.play_resolver import field_goal_make_probability
 
@@ -44,14 +50,11 @@ def healthy_chart() -> SpecialTeamsChart:
     return SpecialTeamsChart(field_goal=field_goal)
 
 
-def test_issue_258_sentinel_chart_is_advised_not_failed_on_shape_alone() -> None:
-    """Shape alone cannot condemn a column; the source span has to disagree.
+def test_issue_258_sentinel_chart_fails_dominant_cap_and_source_plateau() -> None:
+    """The DATA-053 cap rejects a 47.2% sentinel shelf without source evidence.
 
-    Replaces the earlier expectation that this shape must fail on structure.
-    The shipped 1983 and 2024 columns have a median longest flat run of 16-22
-    LOS and a median dominant-cell share above 45%, so structural rules failed
-    27 of 28 reference charts.  This column is only wrong if the team did not
-    actually make kicks at the rate it shows.
+    A long plateau remains judged against source attempts as well, so the
+    fixture still proves the independent plateau defect is retained.
     """
     chart = issue_258_chart()
     shape_only = qualify_field_goal_chart(chart)
@@ -59,10 +62,11 @@ def test_issue_258_sentinel_chart_is_advised_not_failed_on_shape_alone() -> None
     assert shape_only.distinct_numeric_values == (1, 6, 35)
     assert shape_only.numeric_mass == 187
     assert shape_only.max_single_value_share == pytest.approx(102 / 216)
-    advisory_codes = {advisory.code for advisory in shape_only.advisories}
-    assert {"dominant_numeric_value", "proto_sentinel_dominance"} <= advisory_codes
-    assert shape_only.defects == ()
-    assert shape_only.status == "pass"
+    assert "dominant_numeric_value" in {defect.code for defect in shape_only.defects}
+    assert "proto_sentinel_dominance" in {
+        advisory.code for advisory in shape_only.advisories
+    }
+    assert shape_only.status == "fail"
 
     contradicting = tuple(
         FieldGoalDistanceStats(distance=distance, attempts=4, made=1)
@@ -189,13 +193,8 @@ def test_thresholds_are_explicit_and_configurable() -> None:
         FgQualificationThresholds(source_residual_report=1.5)
 
 
-def test_source_rate_exempts_observed_maximum_cell() -> None:
-    """Concentration is an advisory, and the top cell is exempt when the source agrees.
-
-    Replaces an expectation that a concentrated column failed outright.  The
-    shipped reference Bears chart is 100% one cell and reproduces its source to
-    0.2%, so concentration cannot be a defect on its own.
-    """
+def test_source_rate_does_not_exempt_dominant_maximum_cell() -> None:
+    """A source make rate is evidence, not an exemption for a shelving column."""
     field_goal = healthy_chart().field_goal
     for roll in range(32, 40):
         field_goal[roll] = "42"
@@ -204,11 +203,12 @@ def test_source_rate_exempts_observed_maximum_cell() -> None:
     strict = qualify_field_goal_chart(chart)
     relaxed = qualify_field_goal_chart(chart, source_make_rate=0.80)
 
-    assert "dominant_numeric_value" in {a.code for a in strict.advisories}
-    assert strict.defects == ()
-    assert relaxed.max_value_exemption["code"] == "observed_max_rate_consistent"
-    assert relaxed.max_value_exemption["value"] == 42
-    assert relaxed.effective_max_value_share == pytest.approx(0.75)
+    for result in (strict, relaxed):
+        defect = next(d for d in result.defects if d.code == "dominant_numeric_value")
+        assert defect.details["value"] == 42
+        assert defect.details["mass"] > int(216 * 0.40)
+        assert result.max_value_exemption == {}
+        assert result.status == "fail"
 
 
 def test_low_rate_does_not_exempt_a_dominant_maximum() -> None:
@@ -217,7 +217,7 @@ def test_low_rate_does_not_exempt_a_dominant_maximum() -> None:
 
     result = qualify_field_goal_chart(chart, source_make_rate=0.40)
 
-    assert "dominant_numeric_value" in {a.code for a in result.advisories}
+    assert "dominant_numeric_value" in {d.code for d in result.defects}
     assert result.max_value_exemption == {}
 
 
@@ -479,14 +479,8 @@ def _buckets(rows):
     )
 
 
-def test_reference_style_flat_chart_passes_without_source() -> None:
-    """A flat, highly concentrated column is not a defect on shape alone.
-
-    The real 1983 and 2024 charts have a median longest flat run of 16-22 LOS
-    and a median dominant-cell share above 45%; the old structural rules
-    failed 27 of 28 reference charts.  Shape alone therefore cannot establish
-    a defect, and this column must pass.
-    """
+def test_reference_style_flat_chart_fails_single_value_cap_without_exemption() -> None:
+    """A flat column above 40% is a defect unless its source is single-step."""
     field_goal = {roll: "35" for roll in range(10, 40)}
     field_goal[10] = "OFF 5"
     field_goal[19] = "F - 7"
@@ -495,19 +489,27 @@ def test_reference_style_flat_chart_passes_without_source() -> None:
 
     result = qualify_field_goal_chart(chart)
 
-    assert result.status == "pass"
-    assert result.defects == ()
-    assert result.advisories
+    assert result.status == "fail"
+    defect = next(d for d in result.defects if d.code == "dominant_numeric_value")
+    assert defect.details["value"] == 35
+    assert "35" in defect.message
 
 
 def test_plateau_matching_its_source_span_passes() -> None:
-    """A long flat run is correct when the team's own attempts are flat there."""
+    """A flat run is accepted when its source is single-step and reviewed."""
     field_goal = {roll: "30" for roll in range(10, 40)}
     chart = SpecialTeamsChart(field_goal=field_goal)
-    # 8 attempts between chart 13 and 30, all made.
-    buckets = _buckets([(30, 4, 4), (40, 4, 4)])
+    # 8 attempts between chart 13 and 30, all made; longest make is chart 30.
+    buckets = _buckets([(30, 4, 4), (47, 4, 4)])
+    exemption = _single_step_exemption(buckets)
 
-    result = qualify_field_goal_chart(chart, source_buckets=buckets)
+    result = qualify_field_goal_chart(
+        chart,
+        source_buckets=buckets,
+        single_step_exemption=exemption,
+        season="2024",
+        team="Steelers",
+    )
 
     assert result.status == "pass"
     assert result.defects == ()
@@ -593,13 +595,20 @@ def test_thin_source_span_does_not_fail_outside_its_own_uncertainty() -> None:
     boundary is a property of the chart, so a fixed residual lets the column
     choose the sample it is judged on.  A 4/4 span has a 95% lower bound near
     0.40: a chart at 0.795 is not evidence of anything.
+
+    The sparse span rule stays silent here, while the independent source-shape
+    shelf rule still sees a 0.136 expected drop across LOS 34-37.
     """
     chart = SpecialTeamsChart(field_goal=_broncos_2024_cells())
     buckets = _buckets(_broncos_2024_buckets())
 
     result = qualify_field_goal_chart(chart, source_buckets=buckets)
 
-    assert result.status == "pass"
+    assert result.status == "fail"
+    assert {d.code for d in result.defects} == {
+        "dominant_numeric_value",
+        "realized_shelf_against_source_curve",
+    }
     assert "plateau_deviates_from_source" not in {d.code for d in result.defects}
     span = next(
         c
@@ -651,8 +660,8 @@ def test_plateau_deviating_from_its_source_span_fails() -> None:
     assert "plateau_deviates_from_source" in codes
 
 
-def test_texans_v1_collapse_is_reported_but_not_condemned() -> None:
-    """The motivating DATA-052 case, kept as a fixture.
+def test_texans_v1_collapse_fails_cap_without_plateau_false_positive() -> None:
+    """The motivating DATA-052 shape now fails the DATA-053 cap, not thin spans.
 
     The 2024 Texans source made 26/29 from LOS 10-35 and 4/7 from 37-41.  The
     first calibration pass collapsed onto three values and realized 93.3% over
@@ -661,9 +670,9 @@ def test_texans_v1_collapse_is_reported_but_not_condemned() -> None:
     The retired fixed 0.15 residual failed that column.  Those spans hold 10, 7,
     3 and 6 attempts, and an exact 95% interval at those sizes reaches 0.44-0.98,
     0.59-1.00, 0.09-0.99 and 0.22-0.96 -- every charted rate sits inside.  The
-    shape is suspicious but the book is too thin to prove it wrong, so it is
-    reported as a review advisory rather than a defect.  This test pins that
-    honest outcome; it is a deliberate loss of the old false positive.
+    shape is suspicious but the book is too thin to prove a plateau defect, so
+    the span stays an advisory.  The single-value cap rejects v1 while the
+    source-shape shelf rule also rejects v11's 26-LOS plateau at 89.7%.
     """
     buckets = _buckets(
         [
@@ -692,15 +701,19 @@ def test_texans_v1_collapse_is_reported_but_not_condemned() -> None:
     current = qualify_field_goal_chart(SpecialTeamsChart(field_goal=v11), source_buckets=buckets)
     broken = qualify_field_goal_chart(SpecialTeamsChart(field_goal=v1), source_buckets=buckets)
 
-    assert current.status == "pass"
+    assert current.status == "fail"
+    assert {d.code for d in current.defects} == {
+        "dominant_numeric_value",
+        "realized_shelf_against_source_curve",
+    }
     assert current.observed_floor == 6
     assert "span_residual_unproven" not in {a.code for a in current.advisories}
 
-    # The collapse is still visible, just not provable from 3-10 attempts.
-    assert broken.status == "pass"
+    # The collapse is still visible, just not provable as a plateau from 3-10 attempts.
+    assert broken.status == "fail"
+    assert {d.code for d in broken.defects} == {"dominant_numeric_value"}
     assert broken.observed_floor == 6
     assert "span_residual_unproven" in {a.code for a in broken.advisories}
-    assert broken.defects == ()
 
 
 def test_threshold_columns_cannot_realize_a_rising_curve() -> None:
@@ -870,3 +883,677 @@ def test_mishap_coverage_absent_when_both_families_present() -> None:
     )
 
     assert "no_mishap_result" not in {advisory.code for advisory in result.advisories}
+
+
+def _single_step_chart() -> SpecialTeamsChart:
+    return SpecialTeamsChart(
+        field_goal={roll: "40" for roll in range(10, 40)}
+    )
+
+
+def _single_step_buckets():
+    return _buckets(
+        [
+            (21, 3, 3, 0),
+            (40, 2, 2, 0),
+            (57, 2, 2, 0),
+            (58, 1, 0, 0),
+        ]
+    )
+
+
+def _single_step_exemption(buckets=None) -> SingleStepExemption:
+    if buckets is None:
+        buckets = _single_step_buckets()
+    return SingleStepExemption.from_mapping(
+        {
+            "season": "2024",
+            "team": "Steelers",
+            "source_shape": "single-step",
+            "source_shape_sha256": field_goal_source_shape_hash(buckets),
+            "review_reference": "https://github.com/rtulloh/paydirt/issues/260",
+        }
+    )
+
+
+def _non_flat_high_mass_chart() -> SpecialTeamsChart:
+    """A 24-value chart with 88/216 mass on 40, matching the review fixture."""
+    heavy_rolls = (35, 34, 33, 32, 31, 26, 22)
+    remaining = [roll for roll in range(10, 40) if roll not in heavy_rolls]
+    cells = {roll: "40" for roll in heavy_rolls}
+    for value, roll in enumerate(remaining, start=11):
+        cells[roll] = str(value)
+    return SpecialTeamsChart(field_goal=cells)
+
+
+def test_dominant_numeric_value_above_cap_fails_with_offending_value_and_mass() -> None:
+    chart = issue_258_chart()
+
+    result = qualify_field_goal_chart(chart, source_make_rate=0.80)
+
+    assert result.status == "fail"
+    defect = next(d for d in result.defects if d.code == "dominant_numeric_value")
+    assert defect.details["value"] == 35
+    assert defect.details["mass"] == 102
+    assert defect.details["share"] == pytest.approx(102 / 216)
+    assert defect.details["cap"] == pytest.approx(FIELD_GOAL_MAX_VALUE_SHARE)
+    assert "35" in defect.message
+    assert "102/216" in defect.message
+    assert "47.2%" in defect.message
+    assert "dominant_numeric_value" in result.render_text()
+    assert "max_single_value=35" in result.render_text()
+    assert "mass=102/216" in result.render_text()
+    assert "realized_p_make_by_los:" in result.render_text()
+    assert "LOS 18=0.523" in result.render_text()
+    assert "max_value=35" in result.render_compact()
+    assert "mass=102/216" in result.render_compact()
+
+
+def test_reviewed_single_step_exemption_passes_and_stale_hash_fails_closed() -> None:
+    chart = _single_step_chart()
+    buckets = _single_step_buckets()
+    exemption = _single_step_exemption(buckets)
+
+    accepted = qualify_field_goal_chart(
+        chart,
+        source_buckets=buckets,
+        single_step_exemption=exemption,
+        season="2024",
+        team="Steelers",
+    )
+
+    assert accepted.status == "pass"
+    assert accepted.max_value_exemption["code"] == "reviewed_single_step_source"
+    assert accepted.max_value_exemption["source_shape"] == "single-step"
+    assert accepted.max_value_exemption["source_shape_sha256"] == exemption.source_shape_sha256
+    assert accepted.max_value_exemption["review_reference"] == exemption.review_reference
+    assert "single-step" in accepted.render_text()
+
+    changed_buckets = buckets + _buckets([(60, 1, 0, 1)])
+    stale = qualify_field_goal_chart(
+        chart,
+        source_buckets=changed_buckets,
+        single_step_exemption=exemption,
+        season="2024",
+        team="Steelers",
+    )
+
+    assert stale.status == "fail"
+    invalid = next(d for d in stale.defects if d.code == "invalid_single_step_exemption")
+    assert invalid.details["reason"] == "stale_source_shape_hash"
+    assert "dominant_numeric_value" in {d.code for d in stale.defects}
+
+
+def test_exemption_cannot_override_a_decaying_source_shape() -> None:
+    buckets = _buckets([(21, 3, 3, 0), (40, 2, 1, 0), (57, 2, 0, 0)])
+    exemption = _single_step_exemption(buckets)
+
+    result = qualify_field_goal_chart(
+        _single_step_chart(),
+        source_buckets=buckets,
+        single_step_exemption=exemption,
+        season="2024",
+        team="Steelers",
+    )
+
+    invalid = next(d for d in result.defects if d.code == "invalid_single_step_exemption")
+    assert invalid.details["reason"] == "not_single_step_source"
+    assert "dominant_numeric_value" in {d.code for d in result.defects}
+
+
+def test_exemption_cannot_override_a_non_flat_chart() -> None:
+    buckets = _single_step_buckets()
+    exemption = _single_step_exemption(buckets)
+
+    result = qualify_field_goal_chart(
+        _non_flat_high_mass_chart(),
+        source_buckets=buckets,
+        single_step_exemption=exemption,
+        season="2024",
+        team="Steelers",
+    )
+
+    assert result.status == "fail"
+    assert result.max_value_exemption == {}
+    invalid = next(d for d in result.defects if d.code == "invalid_single_step_exemption")
+    assert invalid.details["reason"] == "chart_not_flat_single_step"
+    assert invalid.details["expected_numeric_value"] == 40
+    assert 40 in invalid.details["chart_numeric_values"]
+    assert "dominant_numeric_value" in {d.code for d in result.defects}
+
+
+def test_exemption_requires_flat_chart_to_match_source_step_threshold() -> None:
+    buckets = _single_step_buckets()
+    exemption = _single_step_exemption(buckets)
+    wrong_threshold = SpecialTeamsChart(
+        field_goal={roll: "38" for roll in range(10, 40)}
+    )
+
+    result = qualify_field_goal_chart(
+        wrong_threshold,
+        source_buckets=buckets,
+        single_step_exemption=exemption,
+        season="2024",
+        team="Steelers",
+    )
+
+    invalid = next(d for d in result.defects if d.code == "invalid_single_step_exemption")
+    assert invalid.details["reason"] == "chart_not_flat_single_step"
+    assert invalid.details["expected_numeric_value"] == 40
+    assert invalid.details["chart_numeric_values"] == [38]
+
+
+def test_flat_single_step_chart_with_mishap_rows_still_passes() -> None:
+    cells = {roll: "40" for roll in range(10, 40)}
+    cells[10] = "BLOCK"
+    cells[11] = "F - 7"
+    cells[12] = "OFF 5"
+    buckets = _single_step_buckets()
+
+    result = qualify_field_goal_chart(
+        SpecialTeamsChart(field_goal=cells),
+        source_buckets=buckets,
+        single_step_exemption=_single_step_exemption(buckets),
+        season="2024",
+        team="Steelers",
+    )
+
+    assert result.status == "pass"
+    assert result.max_value_exemption["code"] == "reviewed_single_step_source"
+
+
+def test_audit_cli_reports_realized_los_and_honors_reviewed_exemption(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from types import SimpleNamespace
+
+    import paydirt.chart_loader as loader
+    import scripts.audit_generated_charts as cli
+
+    team_dir = tmp_path / "2024/Steelers"
+    team_dir.mkdir(parents=True)
+    (team_dir / "special.csv").write_text("Synthetic marker; loader is patched\n")
+    monkeypatch.setattr(
+        loader,
+        "load_team_chart",
+        lambda _path: SimpleNamespace(special_teams=_single_step_chart()),
+    )
+    stats_dir = tmp_path / "stats"
+    stats_dir.mkdir()
+    buckets = [
+        {"distance": 21, "attempts": 3, "made": 3, "blocked": 0},
+        {"distance": 40, "attempts": 2, "made": 2, "blocked": 0},
+        {"distance": 57, "attempts": 2, "made": 2, "blocked": 0},
+        {"distance": 58, "attempts": 1, "made": 0, "blocked": 0},
+    ]
+    (stats_dir / "Steelers.json").write_text(json.dumps({
+        "team_name": "Steelers",
+        "special_teams": {
+            "field_goal": {"attempts": 8, "made": 7},
+            "field_goal_by_distance": buckets,
+        },
+    }))
+
+    empty = tmp_path / "empty.json"
+    empty.write_text(json.dumps({"schema_version": 1, "exemptions": []}))
+    failed_output = tmp_path / "failed.json"
+    assert cli.main([
+        "--season-dir", str(tmp_path / "2024"),
+        "--fg-qualify",
+        "--fg-source-stats", str(stats_dir),
+        "--fg-single-step-exemptions", str(empty),
+        "--output", str(failed_output),
+    ]) == 1
+    failed = json.loads(failed_output.read_text())
+    failed_team = failed["teams"]["Steelers"]
+    assert failed_team["status"] == "fail"
+    assert failed_team["max_single_value"] == 40
+    assert failed_team["max_single_value_mass"] == 216
+    assert failed_team["realized_probabilities"]["1"] == pytest.approx(1.0)
+    assert "realized_p_make_by_los:" in failed_team["report"]
+    assert "max_value=40" in failed_team["summary"]
+
+    reviewed = tmp_path / "reviewed.json"
+    reviewed.write_text(json.dumps({
+        "schema_version": 1,
+        "exemptions": [
+            {
+                "season": "2024",
+                "team": "Steelers",
+                "source_shape": "single-step",
+                "source_shape_sha256": field_goal_source_shape_hash(
+                    _buckets([
+                        (21, 3, 3, 0),
+                        (40, 2, 2, 0),
+                        (57, 2, 2, 0),
+                        (58, 1, 0, 0),
+                    ])
+                ),
+                "review_reference": "https://github.com/rtulloh/paydirt/issues/260",
+            }
+        ],
+    }))
+    passed_output = tmp_path / "passed.json"
+    assert cli.main([
+        "--season-dir", str(tmp_path / "2024"),
+        "--fg-qualify",
+        "--fg-source-stats", str(stats_dir),
+        "--fg-single-step-exemptions", str(reviewed),
+        "--output", str(passed_output),
+    ]) == 0
+    passed = json.loads(passed_output.read_text())
+    assert passed["passed"] is True
+    assert passed["teams"]["Steelers"]["max_value_exemption"]["source_shape"] == "single-step"
+
+
+def test_audit_cli_fails_closed_on_stale_exemption_hash(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from types import SimpleNamespace
+
+    import paydirt.chart_loader as loader
+    import scripts.audit_generated_charts as cli
+
+    team_dir = tmp_path / "2024/Steelers"
+    team_dir.mkdir(parents=True)
+    (team_dir / "special.csv").write_text("Synthetic marker; loader is patched\n")
+    monkeypatch.setattr(
+        loader,
+        "load_team_chart",
+        lambda _path: SimpleNamespace(special_teams=_single_step_chart()),
+    )
+    stats_dir = tmp_path / "stats"
+    stats_dir.mkdir()
+    original_buckets = _single_step_buckets()
+    (stats_dir / "Steelers.json").write_text(json.dumps({
+        "team_name": "Steelers",
+        "special_teams": {
+            "field_goal": {"attempts": 9, "made": 7},
+            "field_goal_by_distance": [
+                {"distance": 21, "attempts": 3, "made": 3, "blocked": 0},
+                {"distance": 40, "attempts": 2, "made": 2, "blocked": 0},
+                {"distance": 57, "attempts": 2, "made": 2, "blocked": 0},
+                {"distance": 58, "attempts": 1, "made": 0, "blocked": 0},
+                {"distance": 60, "attempts": 1, "made": 0, "blocked": 1},
+            ],
+        },
+    }))
+    reviewed = tmp_path / "stale.json"
+    reviewed.write_text(json.dumps({
+        "schema_version": 1,
+        "exemptions": [
+            {
+                "season": "2024",
+                "team": "Steelers",
+                "source_shape": "single-step",
+                "source_shape_sha256": field_goal_source_shape_hash(original_buckets),
+                "review_reference": "https://github.com/rtulloh/paydirt/issues/260",
+            }
+        ],
+    }))
+    output = tmp_path / "stale-output.json"
+    assert cli.main([
+        "--season-dir", str(tmp_path / "2024"),
+        "--fg-qualify",
+        "--fg-source-stats", str(stats_dir),
+        "--fg-single-step-exemptions", str(reviewed),
+        "--output", str(output),
+    ]) == 1
+    result = json.loads(output.read_text())
+    defects = result["teams"]["Steelers"]["defects"]
+    invalid = next(d for d in defects if d["code"] == "invalid_single_step_exemption")
+    assert invalid["details"]["reason"] == "stale_source_shape_hash"
+
+
+def test_cardinals_and_buccaneers_shaped_columns_pass_qualification() -> None:
+    """DATA-054: the two reported 1983 cliff shapes now pass the gate."""
+    cardinals = _buckets([
+        (19, 1, 0, 0), (22, 1, 1, 0), (23, 1, 1, 0), (24, 1, 0, 0),
+        (25, 1, 1, 0), (27, 1, 0, 0), (28, 1, 1, 0), (30, 1, 0, 0),
+        (33, 1, 1, 0), (34, 2, 1, 0), (35, 1, 0, 0), (38, 2, 0, 0),
+        (39, 1, 1, 0), (40, 1, 0, 0), (42, 2, 1, 0), (43, 2, 2, 0),
+        (45, 1, 0, 0), (47, 2, 2, 0), (48, 2, 1, 0), (52, 2, 2, 0),
+        (54, 1, 0, 0),
+    ])
+    buccaneers = _buckets([
+        (20, 2, 2, 0), (22, 1, 1, 0), (23, 1, 0, 0), (26, 1, 1, 0),
+        (27, 1, 1, 0), (28, 1, 1, 0), (29, 2, 1, 0), (31, 1, 0, 0),
+        (33, 1, 0, 0), (35, 1, 0, 0), (39, 1, 0, 0), (40, 1, 1, 0),
+        (41, 1, 0, 0), (43, 1, 0, 0), (47, 3, 0, 0), (48, 1, 1, 0),
+        (49, 1, 1, 0), (50, 2, 0, 0), (57, 1, 0, 0),
+    ])
+
+    for buckets in (cardinals, buccaneers):
+        column = _field_goal_column(buckets, seed=8306)
+        result = qualify_field_goal_chart(
+            SpecialTeamsChart(field_goal=column),
+            source_buckets=buckets,
+        )
+        probabilities = [
+            result.realized_probabilities[los]
+            for los in sorted(result.realized_probabilities)
+        ]
+
+        assert result.status == "pass"
+        assert "dominant_numeric_value" not in {d.code for d in result.defects}
+        assert "plateau_deviates_from_source" not in {d.code for d in result.defects}
+        assert "realized_shelf_against_source_curve" not in {
+            d.code for d in result.defects
+        }
+        assert result.max_single_value_share <= FIELD_GOAL_MAX_VALUE_SHARE
+        assert probabilities == sorted(probabilities, reverse=True)
+        assert max((plateau.length for plateau in result.plateaus), default=0) <= 5
+
+
+def _decaying_walk_source() -> tuple[FieldGoalDistanceStats, ...]:
+    """A source that drops from 60% to 40% to 20% across the supported range."""
+    return _buckets(
+        [(20, 10, 6), (25, 10, 6), (30, 10, 4), (35, 10, 4), (40, 10, 2), (45, 10, 2)]
+    )
+
+
+def _shelving_below_cap_chart() -> SpecialTeamsChart:
+    """Three wide flat plateaus; no single value exceeds the 40% cap."""
+    field_goal = {roll: "NG" for roll in range(10, 40)}
+    for roll in (24, 34, 35):
+        field_goal[roll] = "10"
+    for roll in (21, 25, 30, 33):
+        field_goal[roll] = "20"
+    for roll in (22, 23, 26, 31, 32):
+        field_goal[roll] = "30"
+    return SpecialTeamsChart(field_goal=field_goal)
+
+
+def test_unsupported_shelf_below_cap_fails_against_source_curve() -> None:
+    """A flat shelf below the 40% cap still fails when the source decays."""
+    result = qualify_field_goal_chart(
+        _shelving_below_cap_chart(),
+        source_buckets=_decaying_walk_source(),
+    )
+    codes = {defect.code for defect in result.defects}
+
+    assert "dominant_numeric_value" not in codes
+    assert "plateau_deviates_from_source" not in codes
+    shelves = [
+        defect
+        for defect in result.defects
+        if defect.code == "realized_shelf_against_source_curve"
+    ]
+    assert [shelf.details["start_los"] for shelf in shelves] == [3, 11, 21]
+    assert shelves[2].details["end_los"] == 30
+    flagged = shelves[1]
+    assert flagged.details["end_los"] == 20
+    assert flagged.details["probability"] == pytest.approx(86 / 216)
+    assert flagged.details["expected_slide"] >= 0.12
+    assert flagged.details["expected_slide"] == pytest.approx(0.17, abs=0.01)
+    assert "LOS 11-20" in flagged.message
+
+
+def test_decay_generated_from_source_has_no_source_curve_shelf_defect() -> None:
+    """The generated column for a decaying source decays with it."""
+    buckets = _decaying_walk_source()
+    column = _field_goal_column(buckets, seed=8306)
+
+    result = qualify_field_goal_chart(
+        SpecialTeamsChart(field_goal=column), source_buckets=buckets
+    )
+
+    assert result.status == "pass"
+    assert "realized_shelf_against_source_curve" not in {
+        defect.code for defect in result.defects
+    }
+
+
+def test_saturated_plateau_is_not_treated_as_a_realized_shelf() -> None:
+    """A near-100% plateau is saturation, not a shelving defect."""
+    field_goal = {roll: str(20 + (roll - 10) % 20) for roll in range(10, 40)}
+    field_goal[19] = "NG"
+    field_goal[23] = "NG"
+
+    result = qualify_field_goal_chart(
+        SpecialTeamsChart(field_goal=field_goal),
+        source_buckets=_decaying_walk_source(),
+    )
+
+    assert "realized_shelf_against_source_curve" not in {
+        defect.code for defect in result.defects
+    }
+
+
+def test_public_2026_field_goal_columns_pass_without_source_shape_evidence() -> None:
+    """Public 2026 sample teams stay valid controls for the gate."""
+    from pathlib import Path
+
+    from paydirt.chart_loader import load_team_chart
+
+    root = Path(__file__).resolve().parents[1] / "seasons/2026"
+    for team in ("Ironclads", "Thunderhawks"):
+        chart = load_team_chart(str(root / team))
+        result = qualify_field_goal_chart(chart.special_teams)
+
+        assert result.status == "pass"
+        assert result.defects == ()
+        assert result.max_single_value_share <= FIELD_GOAL_MAX_VALUE_SHARE
+
+
+def test_reviewed_single_step_exemption_config_pins_bears_and_steelers() -> None:
+    """The reviewed config is limited to the two genuine 2024 single-step teams."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    exemptions = load_single_step_exemptions(
+        root / "config/chart-validation/fg-single-step-exemptions.json"
+    )
+
+    assert set(exemptions) == {("2024", "Bears"), ("2024", "Steelers")}
+    assert {
+        key: exemption.source_shape_sha256 for key, exemption in exemptions.items()
+    } == {
+        ("2024", "Bears"): "b07166a3c0530201707b3fd638f5a47b8d667c6f671f1313e197f42f4d5c8fb4",
+        ("2024", "Steelers"): "28f3484a98fcd66c9b7ba77d808688a2f4448aef2e55cdb6691e6d16b15ec33f",
+    }
+    for exemption in exemptions.values():
+        assert exemption.season == "2024"
+        assert exemption.source_shape == "single-step"
+        assert exemption.review_reference.endswith("/260")
+
+
+def test_exemption_without_source_buckets_fails_closed_instead_of_raising() -> None:
+    """An exemption must report a defect when no source buckets were supplied."""
+    buckets = _single_step_buckets()
+    result = qualify_field_goal_chart(
+        _single_step_chart(),
+        source_buckets=None,
+        single_step_exemption=_single_step_exemption(buckets),
+        season="2024",
+        team="Steelers",
+    )
+
+    invalid = next(d for d in result.defects if d.code == "invalid_single_step_exemption")
+    assert invalid.details["reason"] == "missing_source_buckets"
+    assert result.status == "fail"
+
+
+@pytest.mark.parametrize(
+    ("option", "payload_name", "payload"),
+    [
+        (
+            "--fg-calibration",
+            "calibration.json",
+            {"teams": {"Cardinals": {"field_goal": {"attempts": 10, "made": 5}}}},
+        ),
+        (
+            "--fg-source-stats",
+            "stats/Cardinals.json",
+            {
+                "team_name": "Cardinals",
+                "special_teams": {"field_goal": {"attempts": 10, "made": 5}},
+            },
+        ),
+    ],
+)
+def test_audit_cli_requires_exact_supplied_source_coverage(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, option: str, payload_name: str, payload: dict
+) -> None:
+    """An explicit calibration or stats source must cover every chart team."""
+    import json
+    from types import SimpleNamespace
+
+    import paydirt.chart_loader as loader
+    import scripts.audit_generated_charts as cli
+
+    for team in ("Cardinals", "Eagles"):
+        team_dir = tmp_path / "1983" / team
+        team_dir.mkdir(parents=True)
+        (team_dir / "special.csv").write_text("Synthetic marker; loader is patched\n")
+    monkeypatch.setattr(
+        loader,
+        "load_team_chart",
+        lambda _path: SimpleNamespace(special_teams=healthy_chart()),
+    )
+    source = tmp_path / payload_name
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(json.dumps(payload))
+    output = tmp_path / "out.json"
+
+    assert cli.main([
+        "--season-dir", str(tmp_path / "1983"),
+        "--fg-qualify",
+        option, str(source),
+        "--output", str(output),
+    ]) == 1
+    result = json.loads(output.read_text())
+    assert result["passed"] is False
+    assert "Eagles" in result["errors"][0]
+
+
+def test_audit_cli_calibration_without_distance_buckets_fails(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A calibration entry with no usable distance buckets cannot pass."""
+    import json
+    from types import SimpleNamespace
+
+    import paydirt.chart_loader as loader
+    import scripts.audit_generated_charts as cli
+
+    for team in ("Cardinals", "Eagles"):
+        team_dir = tmp_path / "1983" / team
+        team_dir.mkdir(parents=True)
+        (team_dir / "special.csv").write_text("Synthetic marker; loader is patched\n")
+    monkeypatch.setattr(
+        loader,
+        "load_team_chart",
+        lambda _path: SimpleNamespace(special_teams=healthy_chart()),
+    )
+    source = tmp_path / "calibration.json"
+    source.write_text(json.dumps({
+        "teams": {
+            team: {"field_goal": {"attempts": 10, "made": 5}}
+            for team in ("Cardinals", "Eagles")
+        },
+    }))
+    output = tmp_path / "out.json"
+
+    assert cli.main([
+        "--season-dir", str(tmp_path / "1983"),
+        "--fg-qualify",
+        "--fg-calibration", str(source),
+        "--output", str(output),
+    ]) == 1
+    result = json.loads(output.read_text())
+    assert result["passed"] is False
+    assert "distance buckets" in result["errors"][0]
+    assert "Cardinals" in result["errors"][0]
+
+
+def test_audit_cli_source_stats_without_distance_buckets_fails(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stats entry with no usable distance buckets cannot pass."""
+    import json
+    from types import SimpleNamespace
+
+    import paydirt.chart_loader as loader
+    import scripts.audit_generated_charts as cli
+
+    for team in ("Cardinals", "Eagles"):
+        team_dir = tmp_path / "1983" / team
+        team_dir.mkdir(parents=True)
+        (team_dir / "special.csv").write_text("Synthetic marker; loader is patched\n")
+    monkeypatch.setattr(
+        loader,
+        "load_team_chart",
+        lambda _path: SimpleNamespace(special_teams=healthy_chart()),
+    )
+    stats_dir = tmp_path / "stats"
+    stats_dir.mkdir()
+    for team in ("Cardinals", "Eagles"):
+        (stats_dir / f"{team}.json").write_text(json.dumps({
+            "team_name": team,
+            "special_teams": {"field_goal": {"attempts": 10, "made": 5}},
+        }))
+    output = tmp_path / "out.json"
+
+    assert cli.main([
+        "--season-dir", str(tmp_path / "1983"),
+        "--fg-qualify",
+        "--fg-source-stats", str(stats_dir),
+        "--output", str(output),
+    ]) == 1
+    result = json.loads(output.read_text())
+    assert result["passed"] is False
+    assert "distance buckets" in result["errors"][0]
+    assert "Cardinals" in result["errors"][0]
+
+
+def test_audit_cli_source_stats_coverage_checked_independently_of_calibration(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A partial stats directory cannot be masked by a complete calibration file."""
+    import json
+    from types import SimpleNamespace
+
+    import paydirt.chart_loader as loader
+    import scripts.audit_generated_charts as cli
+
+    for team in ("Cardinals", "Eagles"):
+        team_dir = tmp_path / "1983" / team
+        team_dir.mkdir(parents=True)
+        (team_dir / "special.csv").write_text("Synthetic marker; loader is patched\n")
+    monkeypatch.setattr(
+        loader,
+        "load_team_chart",
+        lambda _path: SimpleNamespace(special_teams=healthy_chart()),
+    )
+    buckets = [{"distance": 23, "attempts": 2, "made": 2, "blocked": 0}]
+    calibration = tmp_path / "calibration.json"
+    calibration.write_text(json.dumps({
+        "teams": {
+            team: {"field_goal": {"attempts": 2, "made": 2}, "field_goal_by_distance": buckets}
+            for team in ("Cardinals", "Eagles")
+        },
+    }))
+    stats_dir = tmp_path / "stats"
+    stats_dir.mkdir()
+    (stats_dir / "Cardinals.json").write_text(json.dumps({
+        "team_name": "Cardinals",
+        "special_teams": {
+            "field_goal": {"attempts": 2, "made": 2},
+            "field_goal_by_distance": buckets,
+        },
+    }))
+    output = tmp_path / "out.json"
+
+    assert cli.main([
+        "--season-dir", str(tmp_path / "1983"),
+        "--fg-qualify",
+        "--fg-calibration", str(calibration),
+        "--fg-source-stats", str(stats_dir),
+        "--output", str(output),
+    ]) == 1
+    result = json.loads(output.read_text())
+    assert result["passed"] is False
+    assert "Eagles" in result["errors"][0]

@@ -1176,7 +1176,12 @@ def test_long_run_reconstruction_preserves_fumbles_and_oob() -> None:
 
 
 def test_blocked_field_goals_survive_distance_calibration(tmp_path) -> None:
-    """Blocks have their own result while total makes retain the source rate."""
+    """Blocks stay separate; a one-distance source is governed by the 40% cap.
+
+    A one-distance source has only one numeric threshold, so the DATA-053 40%
+    single-value cap intentionally governs its realized share instead of the
+    pre-cap 70% source rate.
+    """
     data = _synthetic_stats().to_dict()
     data['special_teams']['field_goal'] = {'attempts': 100, 'made': 70, 'blocked': 10}
     data['special_teams']['field_goal_by_distance'] = [
@@ -1191,7 +1196,7 @@ def test_blocked_field_goals_survive_distance_calibration(tmp_path) -> None:
         if chart[r].isdigit() and int(chart[r]) >= 40 - 17
     )
     assert blocks / attempts == pytest.approx(.10, abs=.015)
-    assert makes / attempts == pytest.approx(.70, abs=.03)
+    assert makes / attempts == pytest.approx(.40, abs=.03)
 
 
 def test_blocked_field_goals_preserve_multi_distance_accuracy(tmp_path) -> None:
@@ -1319,9 +1324,12 @@ def test_block_allocation_is_unchanged_below_the_heavy_row_cap(tmp_path) -> None
 def test_missing_field_goal_mishaps_do_not_reduce_calibrated_make_rate(tmp_path) -> None:
     """Missing-source mishaps must not lower the rate set by the source curve."""
     data = _synthetic_stats().to_dict()
+    # 40/50 and 25/50 keep the source below the cap-saturation regime where a
+    # single-value cap forces the shortest target to 100%, leaving no numeric
+    # headroom for modeled mishaps to occupy without lowering the make share.
     data['special_teams']['field_goal_by_distance'] = [
-        {'distance': 30, 'attempts': 50, 'made': 45, 'blocked': 0},
-        {'distance': 50, 'attempts': 50, 'made': 30, 'blocked': 0},
+        {'distance': 30, 'attempts': 50, 'made': 40, 'blocked': 0},
+        {'distance': 50, 'attempts': 50, 'made': 25, 'blocked': 0},
     ]
     stats = TeamSeasonStats.from_dict(data)
     weights = chart_roll_weights()
@@ -1352,7 +1360,12 @@ def test_missing_field_goal_mishaps_do_not_reduce_calibrated_make_rate(tmp_path)
 
 
 def test_high_accuracy_field_goal_chart_keeps_rate_after_missing_mishaps(tmp_path) -> None:
-    """Late mishap insertion must not carve up an already-accurate numeric ladder."""
+    """Late mishap insertion must not carve up an already-accurate numeric ladder.
+
+    A one-distance 95% source has only one numeric threshold, so the DATA-053
+    40% single-value cap governs its realized share; the model must not lower
+    that capped share further when it inserts missing-source mishaps.
+    """
     data = _synthetic_stats().to_dict()
     data['special_teams']['field_goal_by_distance'] = [
         {'distance': 40, 'attempts': 100, 'made': 95, 'blocked': 0},
@@ -1382,7 +1395,9 @@ def test_high_accuracy_field_goal_chart_keeps_rate_after_missing_mishaps(tmp_pat
     # One chart row carries at least 1/216 of the dice mass, so this tolerance
     # is the finest granularity the ladder can express.
     assert realized_rate(mishaps) == pytest.approx(realized_rate(control), abs=.006)
-    assert realized_rate(mishaps) == pytest.approx(.95, abs=.03)
+    # Attempt mass excludes the two OFF rows, so a 40%-of-chart cap reads as
+    # roughly 41.5% here.
+    assert realized_rate(mishaps) == pytest.approx(.40, abs=.03)
 
 
 def test_empirical_pass_scaling_cannot_exceed_the_field(tmp_path) -> None:

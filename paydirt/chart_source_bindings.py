@@ -101,7 +101,8 @@ def modern_source_bindings(bundle: Path, project: Path, groups: dict[str, list[s
     if any(values.get(flag) != value for flag, value in expected.items()):
         raise ValueError("Ordered generation arguments differ from typed source bindings")
     code_paths = [project / "generate_nflverse_charts.py", *(project / "paydirt" / name for name in (
-        "nflverse_play_by_play.py", "nflverse_fumble_ledger.py", "chart_generator.py", "fumble_source.py"))]
+        "nflverse_play_by_play.py", "nflverse_fumble_ledger.py", "chart_generator.py",
+        "fumble_source.py", "fg_source_shape.py"))]
     actual_code = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in code_paths}
     bound_code = {Path(name).name: hashlib.sha256((bundle / name).read_bytes()).hexdigest()
                   for name in groups["projection_code"]}
