@@ -1,5 +1,6 @@
 """Regressions for generated field-goal columns collapsing into pooled plateaus."""
 
+from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
@@ -439,6 +440,22 @@ def _numeric_mass_by_value(column: dict[int, str]):
     return mass
 
 
+def _longest_realized_plateau(column: dict[int, str]) -> int:
+    support = max(_numeric_values(column))
+    probabilities = [
+        _make_probability(column, distance)
+        for distance in range(1, support + 1)
+    ]
+    longest = current = 1
+    for previous, value in pairwise(probabilities):
+        if value == previous:
+            current += 1
+            longest = max(longest, current)
+        else:
+            current = 1
+    return longest
+
+
 def _source_weighted_rate(
     column: dict[int, str], buckets: tuple[FieldGoalDistanceStats, ...]
 ) -> float:
@@ -462,6 +479,63 @@ def test_non_single_step_source_caps_single_value_mass() -> None:
 
     assert max(_numeric_mass_by_value(sparse).values()) <= cap
     assert max(_numeric_mass_by_value(decayed).values()) <= cap
+
+
+def _buccaneers_shaped_cliff_buckets() -> tuple[FieldGoalDistanceStats, ...]:
+    """Synthetic cliff-plus-late-makes source modeled on the 1983 Buccaneers."""
+    rows = (
+        (20, 2, 2, 0), (22, 1, 1, 0), (23, 1, 0, 0), (26, 1, 1, 0),
+        (27, 1, 1, 0), (28, 1, 1, 0), (29, 2, 1, 0), (31, 1, 0, 0),
+        (33, 1, 0, 0), (35, 1, 0, 0), (39, 1, 0, 0), (40, 1, 1, 0),
+        (41, 1, 0, 0), (43, 1, 0, 0), (47, 3, 0, 0), (48, 1, 1, 0),
+        (49, 1, 1, 0), (50, 2, 0, 0), (57, 1, 0, 0),
+    )
+    return tuple(FieldGoalDistanceStats(*row) for row in rows)
+
+
+def test_buccaneers_cliff_shape_does_not_shelve_under_the_cap() -> None:
+    """DATA-054: the Buccaneers-shaped cliff must not hold a 20% shelf."""
+    buckets = _buccaneers_shaped_cliff_buckets()
+    column = _field_goal_column(buckets, seed=8306)
+    support = max(_numeric_values(column))
+    probabilities = [
+        _make_probability(column, distance)
+        for distance in range(1, support + 1)
+    ]
+    qualification = qualify_field_goal_chart(
+        SimpleNamespace(field_goal=column), source_buckets=buckets
+    )
+
+    assert probabilities == sorted(probabilities, reverse=True)
+    assert probabilities[14] > probabilities[28]
+    assert _longest_realized_plateau(column) <= 5
+    assert max(_numeric_mass_by_value(column).values()) <= int(_TOTAL_WEIGHT * 0.40)
+    assert qualification.status == "pass"
+    assert "realized_shelf_against_source_curve" not in {
+        defect.code for defect in qualification.defects
+    }
+
+
+def test_decaying_source_does_not_shelve_realized_probability() -> None:
+    """A two-cliff source decays instead of holding a multi-distance shelf."""
+    buckets = _decaying_cliff_buckets()
+    column = _field_goal_column(buckets, seed=8306)
+    support = max(_numeric_values(column))
+    probabilities = [
+        _make_probability(column, distance)
+        for distance in range(1, support + 1)
+    ]
+    qualification = qualify_field_goal_chart(
+        SimpleNamespace(field_goal=column), source_buckets=buckets
+    )
+
+    assert probabilities == sorted(probabilities, reverse=True)
+    assert probabilities[15] > probabilities[29]
+    assert _longest_realized_plateau(column) <= 5
+    assert qualification.status == "pass"
+    assert "realized_shelf_against_source_curve" not in {
+        defect.code for defect in qualification.defects
+    }
 
 
 def test_cap_calibration_preserves_source_weighted_make_rate() -> None:
