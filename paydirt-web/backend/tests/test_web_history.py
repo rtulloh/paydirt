@@ -204,3 +204,36 @@ def test_onside_kick_history_survives_checkpoint_with_actual_kicker(client):
     restored = client.post('/api/game/restore', json=checkpoint).json()
     assert restored['play_history'] == history
     assert restored['game_state']['play_history'] == history
+
+
+def test_second_half_kickoff_history_uses_kickoff_down_and_distance(client):
+    """The halftime kickoff must not inherit the last scrimmage down and distance."""
+    created = client.post('/api/game/new', json={
+        'season': '2026', 'player_team': 'Ironclads', 'opponent_team': 'Thunderhawks',
+        'play_as_home': True,
+    }).json()
+    identity = created['game_id']
+    game = routes.games[identity]
+    engine = game['engine']
+    game['is_kickoff'] = False
+    engine.state.opening_kicking_home = True  # Home kicked opening; away kicks second half.
+    engine.state.is_home_possession = True
+    engine.state.quarter = 2
+    engine.state.time_remaining = 10 / 60
+    engine.state.down = 3
+    engine.state.yards_to_go = 10
+    engine.state.ball_position = 16
+    played = client.post('/api/game/execute', json={
+        'game_id': identity, 'player_play': 'K', 'cpu_play': 'A',
+    })
+    assert played.status_code == 200, played.text
+    assert engine.halftime_pending()
+    assert (engine.state.down, engine.state.yards_to_go) == (4, 12)
+    kicked = client.post('/api/game/kickoff', json={'game_id': identity})
+    assert kicked.status_code == 200, kicked.text
+    entry = kicked.json()['game_state']['play_history'][-1]
+    assert entry['action'] == 'kickoff'
+    assert entry['quarter'] == 3
+    assert entry['down'] == 1
+    assert entry['yardsToGo'] == 10
+    assert entry['fieldPosition'].endswith('35')

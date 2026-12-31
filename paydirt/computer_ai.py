@@ -54,16 +54,17 @@ FOURTH_DOWN_NEXT_SNAP_SECONDS = 5.0
 # Inside the opponent's 30 a punt is dominated regardless of the home season's
 # missed-kick spot rule. A punt only moves an opponent that already has the ball
 # on its own 20-30 back to about its own 20, and with seconds left the receiving
-# team cannot spend that field position before the period ends. The missed-spot
-# rule therefore does not decide this; only the chart's make probability and the
-# score/time state do. Outside the 30 the ordinary probability policy still
-# governs, because there a punt can still buy meaningful field position.
+# team cannot spend that field position before the period ends. A trailing
+# offense cannot afford to surrender the half from any opponent territory in the
+# final minute. Outside those situations the ordinary probability policy still
+# governs.
 END_OF_HALF_KICK_SECONDS = FOURTH_DOWN_NEXT_SNAP_SECONDS + 10.0
 END_OF_HALF_RED_ZONE = 70
-# On fourth down inside the opponent's 30, a punt in the final minute cannot
-# buy field position the receiving team can use before the half ends. Kick if
-# the chart supports it; otherwise the extra down is worth more than the punt.
-# Earlier downs are excluded: the offense still has snaps to advance the ball.
+# On fourth down in the final minute, a punt cannot buy usable field position
+# inside the opponent's 30, and a trailing offense must not punt away its last
+# chance from opponent territory. Kick if the chart supports it; otherwise the
+# extra down is worth more than the punt. Earlier downs are excluded: the offense
+# still has snaps to advance the ball.
 END_OF_HALF_PUNT_FORBIDDEN_SECONDS = 60.0
 
 # A defensive timeout stops the clock but cannot shorten the opponent's current
@@ -464,7 +465,10 @@ class ComputerAI:
                 quarter in [2, 4]
                 and down == 4
                 and time_left <= END_OF_HALF_PUNT_FORBIDDEN_SECONDS / 60
-                and field_pos >= END_OF_HALF_RED_ZONE
+                and (
+                    field_pos >= END_OF_HALF_RED_ZONE
+                    or (field_pos > 50 and score_diff < 0)
+                )
             )
             if (final_snap_window or no_punt_zone) and fg_helps:
                 if (self._field_goal_probability(game, 100 - field_pos)

@@ -129,14 +129,17 @@ The end-of-half window is one snap plus the engine's kick, which the engine
 charges at 5-10 seconds, rather than a flat ten seconds. That keeps a kick
 available on plays the period still has time for.
 
-Inside the opponent's 20 the CPU never punts at the end of a half. A punt cannot
-buy field position the expiring period can use: a touchback returns the ball to
-about its own 20, which is also where an unreturned missed kick leaves it under
-either the pre-1994 or post-1994 miss-spot rule. The home season's miss-spot rule
-therefore does not decide this. When the chart clears the last-seconds make gate
-the CPU kicks; when it does not, it attempts the touchdown instead. Score and
-time still govern the choice: a team needing a touchdown declines the kick, and
-a team protecting a lead can still run the clock.
+Inside the opponent's 30 the CPU does not punt on fourth down in the final minute
+of a half. A punt cannot buy field position the expiring period can use: a
+touchback returns the ball to about its own 20, which is also where an unreturned
+missed kick leaves it under either the pre-1994 or post-1994 miss-spot rule. The
+home season's miss-spot rule therefore does not decide this. A trailing offense
+also does not punt from opponent territory in that window, because a leading
+receiver can run out the clock without giving the ball back. In either case,
+when the chart clears the last-seconds make gate the CPU kicks; when it does
+not, it attempts the touchdown instead. Score and time still govern the choice:
+a team needing a touchdown declines the kick, and a leading team can still punt
+from outside the 30 to protect its lead.
 
 Charts without resolvable Field Goal rows (mock or partial charts in tests and
 legacy callers) use a documented distance-based fallback curve. Normal charted

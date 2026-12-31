@@ -180,8 +180,8 @@ def test_no_punt_zone_needs_fourth_down():
     assert _call(game, ai) not in (PlayType.PUNT, PlayType.FIELD_GOAL)
 
 
-def test_punt_allowed_outside_the_opponent_thirty_under_a_minute():
-    """Past the 30, a Q2 punt with 0:49 still buys usable field position."""
+def test_q2_trailing_under_a_minute_does_not_punt_from_opponent_thirty_five():
+    """#351 supersedes the old outside-30 control: a trailing Q2 punt is gone."""
     game, ai = _situation(
         quarter=2, seconds=49, lead=-21,
         distance=13, ball_position=100 - 35,
@@ -189,7 +189,9 @@ def test_punt_allowed_outside_the_opponent_thirty_under_a_minute():
     game.state.possession_team.special_teams = SpecialTeamsChart(
         field_goal={roll: "30" for roll in range(35, 40)}
     )
-    assert _call(game, ai) == PlayType.PUNT
+    play = _call(game, ai)
+    assert play not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+    assert play in CHART_PLAY_TYPES
 
 
 def test_punt_remains_available_outside_the_opponent_thirty():
@@ -204,5 +206,46 @@ def test_punt_remains_available_outside_the_opponent_thirty():
     )
     game.state.possession_team.special_teams = SpecialTeamsChart(
         field_goal={roll: "30" for roll in range(35, 40)}
+    )
+    assert _call(game, ai) == PlayType.PUNT
+
+
+@pytest.mark.parametrize("difficulty", ["easy", "medium", "hard"])
+def test_trailing_cpu_does_not_punt_from_opponent_forty_four_in_final_minute(difficulty):
+    """#351: trailing by one score, the CPU must not punt the half away."""
+    from paydirt.computer_ai import create_computer_ai
+
+    game, _ = _situation(
+        quarter=2, seconds=40, lead=-4, distance=5, ball_position=100 - 44,
+    )
+    ai = create_computer_ai(difficulty, game, cpu_is_home=True)
+    play = _call(game, ai)
+    assert play not in (PlayType.PUNT, PlayType.FIELD_GOAL)
+    assert play in CHART_PLAY_TYPES
+
+
+def test_trailing_cpu_kicks_chart_makeable_field_goal_from_opponent_forty_four():
+    """A chart-supported end-of-half kick remains the alternative to punting."""
+    game, ai = _situation(
+        quarter=2, seconds=40, lead=-4, distance=5, ball_position=100 - 44,
+    )
+    game.state.possession_team.special_teams = SpecialTeamsChart(
+        field_goal={roll: "44" for roll in range(35, 40)}
+    )
+    assert _call(game, ai) == PlayType.FIELD_GOAL
+
+
+def test_leading_cpu_may_still_punt_from_opponent_forty_four_in_final_minute():
+    """Protecting a lead keeps the ordinary punt available."""
+    game, ai = _situation(
+        quarter=2, seconds=40, lead=4, distance=5, ball_position=100 - 44,
+    )
+    assert _call(game, ai) == PlayType.PUNT
+
+
+def test_trailing_cpu_still_punts_from_opponent_forty_four_over_a_minute():
+    """Outside the final-minute window, ordinary fourth-down punting remains."""
+    game, ai = _situation(
+        quarter=2, seconds=61, lead=-4, distance=5, ball_position=100 - 44,
     )
     assert _call(game, ai) == PlayType.PUNT
