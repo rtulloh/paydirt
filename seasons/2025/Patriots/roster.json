@@ -88,5 +88,26 @@
   ],
   "p": [
     "Bryce Baringer"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Rhamondre Stevenson": 0.41087,
+      "TreVeyon Henderson": 0.456522,
+      "Antonio Gibson": 0.054348,
+      "Terrell Jennings": 0.05,
+      "D'Ernest Johnson": 0.028261
+    },
+    "wr": {
+      "DeMario Douglas": 0.164773,
+      "Kayshon Boutte": 0.1875,
+      "Stefon Diggs": 0.346591,
+      "Mack Hollins": 0.213068,
+      "Kyle Williams": 0.076705,
+      "Efton Chism III": 0.011364
+    },
+    "te": {
+      "Hunter Henry": 0.757353,
+      "Austin Hooper": 0.242647
+    }
+  }
 }

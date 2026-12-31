@@ -84,5 +84,31 @@
   ],
   "p": [
     "Tommy Townsend"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Nick Chubb": 0.304933,
+      "Dare Ogunbowale": 0.024664,
+      "Dameon Pierce": 0.022422,
+      "Woody Marks": 0.513453,
+      "British Brooks": 0.038117,
+      "Jawhar Jordan": 0.096413
+    },
+    "wr": {
+      "Nico Collins": 0.316832,
+      "Jayden Higgins": 0.205446,
+      "Jaylin Noel": 0.091584,
+      "Xavier Hutchinson": 0.183168,
+      "Justin Watson": 0.009901,
+      "Christian Kirk": 0.168317,
+      "Braxton Berrios": 0.019802,
+      "Jared Wayne": 0.00495
+    },
+    "te": {
+      "Cade Stover": 0.141892,
+      "Dalton Schultz": 0.763514,
+      "Harrison Bryant": 0.081081,
+      "Brenden Bates": 0.013514
+    }
+  }
 }

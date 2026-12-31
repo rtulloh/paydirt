@@ -83,5 +83,27 @@
   ],
   "p": [
     "Jack Browning"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Rachaad White": 0.346062,
+      "Bucky Irving": 0.534606,
+      "Sean Tucker": 0.119332
+    },
+    "wr": {
+      "Chris Godwin": 0.178674,
+      "Jalen McMillan": 0.178674,
+      "Mike Evans": 0.337176,
+      "Trey Palmer": 0.063401,
+      "Kameron Johnson": 0.002882,
+      "Sterling Shepard": 0.149856,
+      "Ryan Miller": 0.057637,
+      "Rakim Jarrett": 0.0317
+    },
+    "te": {
+      "Cade Otton": 0.816514,
+      "Payne Durham": 0.12844,
+      "Devin Culp": 0.055046
+    }
+  }
 }

@@ -81,5 +81,24 @@
   ],
   "p": [
     "Jamie Gillan"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Devin Singletary": 0.354232,
+      "Eric Gray": 0.043887,
+      "Tyrone Tracy Jr.": 0.601881
+    },
+    "wr": {
+      "Wan'Dale Robinson": 0.345679,
+      "Malik Nabers": 0.424691,
+      "Darius Slayton": 0.177778,
+      "Jalin Hyatt": 0.046914,
+      "Isaiah Hodgins": 0.004938
+    },
+    "te": {
+      "Theo Johnson": 0.671875,
+      "Daniel Bellinger": 0.265625,
+      "Chris Manhertz": 0.0625
+    }
+  }
 }

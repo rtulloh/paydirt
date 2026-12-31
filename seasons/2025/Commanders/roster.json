@@ -86,5 +86,31 @@
   ],
   "p": [
     "Tress Way"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Austin Ekeler": 0.040346,
+      "Jacory Croskey-Merritt": 0.507205,
+      "Jeremy McNichols": 0.129683,
+      "Chris Rodriguez Jr.": 0.322767
+    },
+    "wr": {
+      "Deebo Samuel Sr.": 0.363636,
+      "Chris Moore": 0.083636,
+      "Noah Brown": 0.036364,
+      "Terry McLaurin": 0.218182,
+      "Jaylin Lane": 0.116364,
+      "Luke McCaffrey": 0.058182,
+      "Tay Martin": 0.007273,
+      "Robbie Chosen": 0.032727,
+      "Treylon Burks": 0.08,
+      "Jacoby Jones": 0.003636
+    },
+    "te": {
+      "Zach Ertz": 0.695238,
+      "Ben Sinnott": 0.12381,
+      "John Bates": 0.152381,
+      "Colson Yankoff": 0.028571
+    }
+  }
 }

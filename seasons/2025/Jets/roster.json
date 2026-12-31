@@ -88,5 +88,32 @@
   ],
   "p": [
     "Austin McNamara"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Breece Hall": 0.725373,
+      "Braelon Allen": 0.056716,
+      "Isaiah Davis": 0.128358,
+      "Andrew Beck": 0.002985,
+      "Khalil Herbert": 0.047761,
+      "Kene Nwangwu": 0.038806
+    },
+    "wr": {
+      "Garrett Wilson": 0.218978,
+      "Tyler Johnson": 0.065693,
+      "Josh Reynolds": 0.080292,
+      "Arian Smith": 0.058394,
+      "Allen Lazard": 0.065693,
+      "Isaiah Williams": 0.131387,
+      "John Metchie III": 0.160584,
+      "Adonai Mitchell": 0.211679,
+      "Quentin Skinner": 0.007299
+    },
+    "te": {
+      "Jeremy Ruckert": 0.271028,
+      "Mason Taylor": 0.616822,
+      "Stone Smartt": 0.084112,
+      "Jelani Woods": 0.028037
+    }
+  }
 }

@@ -80,5 +80,28 @@
   ],
   "p": [
     "Jake Bailey"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "De'Von Achane": 0.626316,
+      "Alec Ingold": 0.005263,
+      "Ollie Gordon II": 0.184211,
+      "Jaylen Wright": 0.184211
+    },
+    "wr": {
+      "Tyreek Hill": 0.18797,
+      "Jaylen Waddle": 0.37594,
+      "Malik Washington": 0.244361,
+      "Dee Eskridge": 0.026316,
+      "Nick Westbrook-Ikhine": 0.075188,
+      "Cedrick Wilson Jr.": 0.033835,
+      "Tahj Washington": 0.018797,
+      "Theo Wease Jr.": 0.037594
+    },
+    "te": {
+      "Tanner Conner": 0.178571,
+      "Darren Waller": 0.416667,
+      "Greg Dulcich": 0.404762
+    }
+  }
 }

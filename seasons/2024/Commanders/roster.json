@@ -85,5 +85,27 @@
   ],
   "p": [
     "Tress Way"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Brian Robinson": 0.533493,
+      "Austin Ekeler": 0.236842,
+      "Jeremy McNichols": 0.145933,
+      "Chris Rodriguez Jr.": 0.083732
+    },
+    "wr": {
+      "Luke McCaffrey": 0.069333,
+      "Olamide Zaccheaus": 0.2,
+      "Terry McLaurin": 0.376,
+      "Jamison Crowder": 0.048,
+      "Noah Brown": 0.149333,
+      "Dyami Brown": 0.154667,
+      "Brycen Tremayne": 0.002667
+    },
+    "te": {
+      "Zach Ertz": 0.830986,
+      "John Bates": 0.126761,
+      "Ben Sinnott": 0.042254
+    }
+  }
 }

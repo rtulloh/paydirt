@@ -85,5 +85,32 @@
   ],
   "p": [
     "AJ Cole"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Zamir White": 0.208333,
+      "Alexander Mattison": 0.429487,
+      "Ameer Abdullah": 0.211538,
+      "Tyreik McAllister": 0.00641,
+      "Dylan Laube": 0.003205,
+      "Sincere McCormick": 0.125,
+      "Chris Collier": 0.016026
+    },
+    "wr": {
+      "Jakobi Meyers": 0.459364,
+      "Davante Adams": 0.095406,
+      "Tre Tucker": 0.286219,
+      "DJ Turner": 0.102473,
+      "Alex Bachman": 0.014134,
+      "Kristian Wilkerson": 0.010601,
+      "Ramel Keyton": 0.010601,
+      "Terrace Marshall Jr.": 0.021201
+    },
+    "te": {
+      "Brock Bowers": 0.772727,
+      "Michael Mayer": 0.161616,
+      "Harrison Bryant": 0.060606,
+      "John Shenker": 0.005051
+    }
+  }
 }

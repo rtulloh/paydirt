@@ -78,5 +78,29 @@
   ],
   "p": [
     "Riley Dixon"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Bucky Irving": 0.433584,
+      "Sean Tucker": 0.215539,
+      "Rachaad White": 0.333333,
+      "Josh Williams": 0.010025,
+      "Owen Wright": 0.007519
+    },
+    "wr": {
+      "Sterling Shepard": 0.147541,
+      "Emeka Egbuka": 0.349727,
+      "Mike Evans": 0.169399,
+      "Ryan Miller": 0.010929,
+      "Tez Johnson": 0.120219,
+      "Chris Godwin Jr.": 0.142077,
+      "Kameron Johnson": 0.019126,
+      "Jalen McMillan": 0.040984
+    },
+    "te": {
+      "Cade Otton": 0.942529,
+      "Payne Durham": 0.045977,
+      "Devin Culp": 0.011494
+    }
+  }
 }

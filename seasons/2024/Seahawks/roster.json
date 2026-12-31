@@ -88,5 +88,27 @@
   ],
   "p": [
     "Michael Dickson"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Kenneth Walker III": 0.475155,
+      "Zach Charbonnet": 0.419255,
+      "Kenny McIntosh": 0.096273,
+      "George Holani": 0.009317
+    },
+    "wr": {
+      "Tyler Lockett": 0.212644,
+      "DK Metcalf": 0.313218,
+      "Jaxon Smith-Njigba": 0.396552,
+      "Laviska Shenault Jr.": 0.014368,
+      "Dareke Young": 0.002874,
+      "Jake Bobo": 0.051724,
+      "Cody White": 0.008621
+    },
+    "te": {
+      "Noah Fant": 0.561404,
+      "AJ Barner": 0.333333,
+      "Pharaoh Brown": 0.105263
+    }
+  }
 }

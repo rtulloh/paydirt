@@ -91,5 +91,31 @@
   ],
   "p": [
     "Kai Kroeger"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Alvin Kamara": 0.515748,
+      "Kendre Miller": 0.185039,
+      "Devin Neal": 0.224409,
+      "Evan Hull": 0.074803
+    },
+    "wr": {
+      "Rashid Shaheed": 0.191304,
+      "Chris Olave": 0.452174,
+      "Elijah Cooks": 0.072464,
+      "Devaughn Vele": 0.115942,
+      "Kevin Austin Jr.": 0.066667,
+      "Mason Tipton": 0.049275,
+      "Dante Pettis": 0.031884,
+      "Ronnie Bell": 0.011594,
+      "Samori Toure": 0.008696
+    },
+    "te": {
+      "Juwan Johnson": 0.809524,
+      "Jack Stoll": 0.087302,
+      "Foster Moreau": 0.079365,
+      "Zaire Mitchell-Paden": 0.007937,
+      "Moliki Matavao": 0.015873
+    }
+  }
 }

@@ -90,5 +90,33 @@
   ],
   "p": [
     "Johnny Hekker"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Chuba Hubbard": 0.729651,
+      "Miles Sanders": 0.159884,
+      "Mike Boone": 0.037791,
+      "Jonathon Brooks": 0.026163,
+      "Raheem Blackshear": 0.043605,
+      "Velus Jones Jr.": 0.002907
+    },
+    "wr": {
+      "Cam Johnson": 0.169591,
+      "Jonathan Mingo": 0.076023,
+      "Adam Thielen": 0.181287,
+      "Xavier Legette": 0.248538,
+      "David Moore": 0.166667,
+      "Jalen Coker": 0.134503,
+      "Deven Thompkins": 0.011696,
+      "Dan Chisena": 0.011696
+    },
+    "te": {
+      "Ja'Tavion Sanders": 0.5,
+      "Jordan Matthews": 0.011628,
+      "Tommy Tremble": 0.372093,
+      "Feleipe Franks": 0.034884,
+      "Ian Thomas": 0.069767,
+      "Stephen Sullivan": 0.011628
+    }
+  }
 }

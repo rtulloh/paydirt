@@ -82,5 +82,30 @@
   ],
   "p": [
     "Pat O'Donnell"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Jordan Mason": 0.458084,
+      "Kyle Juszczyk": 0.01497,
+      "Isaac Guerendo": 0.251497,
+      "Patrick Taylor": 0.11976,
+      "Christian McCaffrey": 0.149701,
+      "Ke'Shawn Vaughn": 0.005988
+    },
+    "wr": {
+      "Deebo Samuel Sr.": 0.258786,
+      "Brandon Aiyuk": 0.15016,
+      "Jauan Jennings": 0.361022,
+      "Chris Conley": 0.038339,
+      "Ronnie Bell": 0.019169,
+      "Ricky Pearsall": 0.15016,
+      "Jacob Cowing": 0.019169,
+      "Trent Taylor": 0.003195
+    },
+    "te": {
+      "George Kittle": 0.854545,
+      "Eric Saubert": 0.127273,
+      "Brayden Willis": 0.018182
+    }
+  }
 }

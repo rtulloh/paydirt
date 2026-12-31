@@ -84,5 +84,30 @@
   ],
   "p": [
     "Logan Cooke"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Travis Etienne": 0.694087,
+      "LeQuint Allen Jr.": 0.061697,
+      "Bhayshul Tuten": 0.226221,
+      "Tank Bigsby": 0.012853,
+      "DeeJay Dallas": 0.005141
+    },
+    "wr": {
+      "Brian Thomas Jr.": 0.241558,
+      "Dyami Brown": 0.096104,
+      "Travis Hunter": 0.116883,
+      "Parker Washington": 0.283117,
+      "Tim Patrick": 0.064935,
+      "Tim Jones": 0.002597,
+      "Austin Trammell": 0.025974,
+      "Jakobi Meyers": 0.168831
+    },
+    "te": {
+      "Brenton Strange": 0.590909,
+      "Hunter Long": 0.154545,
+      "Johnny Mundt": 0.172727,
+      "Quintin Morris": 0.081818
+    }
+  }
 }

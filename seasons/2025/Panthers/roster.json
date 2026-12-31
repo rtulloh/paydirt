@@ -87,5 +87,28 @@
   ],
   "p": [
     "Sam Martin"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Chuba Hubbard": 0.359223,
+      "Trevor Etienne": 0.050971,
+      "Rico Dowdle": 0.587379,
+      "DeeJay Dallas": 0.002427
+    },
+    "wr": {
+      "Tetairoa McMillan": 0.40694,
+      "Hunter Renfrow": 0.082019,
+      "Xavier Legette": 0.214511,
+      "Brycen Tremayne": 0.059937,
+      "David Moore": 0.003155,
+      "Jimmy Horn Jr.": 0.053628,
+      "Jalen Coker": 0.179811
+    },
+    "te": {
+      "Tommy Tremble": 0.384615,
+      "Ja'Tavion Sanders": 0.326923,
+      "Mitchell Evans": 0.25,
+      "James Mitchell": 0.038462
+    }
+  }
 }

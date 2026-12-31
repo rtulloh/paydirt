@@ -83,5 +83,28 @@
   ],
   "p": [
     "Ryan Wright"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Aaron Jones": 0.37931,
+      "Jordan Mason": 0.456897,
+      "Zavier Scott": 0.091954,
+      "Cam Akers": 0.014368,
+      "C.J. Ham": 0.008621,
+      "Ty Chandler": 0.048851
+    },
+    "wr": {
+      "Justin Jefferson": 0.478114,
+      "Jalen Nailor": 0.181818,
+      "Adam Thielen": 0.063973,
+      "Tai Felton": 0.010101,
+      "Jordan Addison": 0.265993
+    },
+    "te": {
+      "Josh Oliver": 0.210526,
+      "T.J. Hockenson": 0.694737,
+      "Ben Yurosek": 0.031579,
+      "Ben Sims": 0.063158
+    }
+  }
 }

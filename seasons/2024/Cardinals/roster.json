@@ -78,5 +78,27 @@
   ],
   "p": [
     "Michael Palardy"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "James Conner": 0.639037,
+      "Emari Demercado": 0.064171,
+      "Trey Benson": 0.168449,
+      "DeeJay Dallas": 0.024064,
+      "Michael Carter": 0.093583,
+      "Tony Jones": 0.010695
+    },
+    "wr": {
+      "Greg Dortch": 0.2,
+      "Marvin Harrison Jr.": 0.464,
+      "Michael Wilson": 0.284,
+      "Xavier Weaver": 0.008,
+      "Zay Jones": 0.044
+    },
+    "te": {
+      "Trey McBride": 0.825843,
+      "Elijah Higgins": 0.134831,
+      "Tip Reiman": 0.039326
+    }
+  }
 }

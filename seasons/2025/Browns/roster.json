@@ -83,5 +83,29 @@
   ],
   "p": [
     "Corey Bojorquez"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Dylan Sampson": 0.183616,
+      "Jerome Ford": 0.067797,
+      "Raheim Sanders": 0.076271,
+      "Quinshon Judkins": 0.652542,
+      "Trayveon Williams": 0.019774
+    },
+    "wr": {
+      "Isaiah Bond": 0.188841,
+      "Cedric Tillman": 0.167382,
+      "Jerry Jeudy": 0.454936,
+      "Jamari Thrash": 0.064378,
+      "Malachi Corley": 0.060086,
+      "Gage Larvadain": 0.064378
+    },
+    "te": {
+      "Harold Fannin Jr.": 0.635294,
+      "David Njoku": 0.282353,
+      "Blake Whiteheart": 0.035294,
+      "Brenden Bates": 0.017647,
+      "Sal Cannella": 0.029412
+    }
+  }
 }

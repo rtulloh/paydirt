@@ -85,5 +85,33 @@
   ],
   "p": [
     "Matt Araiza"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Isiah Pacheco": 0.239401,
+      "Samaje Perine": 0.052369,
+      "Carson Steele": 0.139651,
+      "Kareem Hunt": 0.568579
+    },
+    "wr": {
+      "Rashee Rice": 0.086567,
+      "Xavier Worthy": 0.358209,
+      "JuJu Smith-Schuster": 0.095522,
+      "Justin Watson": 0.101493,
+      "Skyy Moore": 0.008955,
+      "Mecole Hardman": 0.041791,
+      "DeAndre Hopkins": 0.202985,
+      "Justyn Ross": 0.002985,
+      "Marquise Brown": 0.083582,
+      "Nikko Remigio": 0.01791
+    },
+    "te": {
+      "Noah Gray": 0.24537,
+      "Travis Kelce": 0.708333,
+      "Jared Wiley": 0.00463,
+      "Joseph Fortson": 0.013889,
+      "Peyton Hendershot": 0.023148,
+      "Baylor Cupp": 0.00463
+    }
+  }
 }

@@ -82,5 +82,28 @@
   ],
   "p": [
     "Ryan Rehkow"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Zack Moss": 0.222892,
+      "Chase Brown": 0.692771,
+      "Khalil Herbert": 0.084337
+    },
+    "wr": {
+      "Ja'Marr Chase": 0.47043,
+      "Andrei Iosivas": 0.163978,
+      "Charlie Jones": 0.002688,
+      "Trenton Irwin": 0.026882,
+      "Jermaine Burton": 0.037634,
+      "Tee Higgins": 0.295699,
+      "Kendric Pryor": 0.002688
+    },
+    "te": {
+      "Mike Gesicki": 0.532051,
+      "Tanner Hudson": 0.153846,
+      "Drew Sample": 0.141026,
+      "Erick All": 0.141026,
+      "Cam Grandy": 0.032051
+    }
+  }
 }

@@ -227,13 +227,22 @@ Example `roster.json` (position lists supply commentary names):
 ```json
 {
   "qb": ["Alex Example"],
-  "rb": ["Casey Example"],
+  "rb": ["Casey Example", "Casey Backup"],
   "wr": ["Jordan Example"],
-  "k": ["Morgan Example"]
+  "k": ["Morgan Example"],
+  "usage": {
+    "rb": {"Casey Example": 0.85, "Casey Backup": 0.15},
+    "wr": {"Jordan Example": 1.0}
+  }
 }
 ```
 
-For generated seasons, rebuild narration rosters from the full season rather than one
+`usage` is optional and additive: each position maps player names to relative narration
+weights, so offensive starters and league leaders appear more often than depth players.
+Positive usage excludes zero-weight names, while rosters without metadata keep the legacy
+uniform selection. Quarterback narration always names the usage-ordered starter (`qb[0]`),
+and defenders keep uniform selection unless defensive usage weights are supplied. For
+generated seasons, rebuild narration rosters from the full season rather than one
 late-season roster snapshot. The snapshot omits reserve and injured starters, which can
 make a backup the first-listed quarterback. Use the same nflverse play-by-play and roster
 feed that supplied the charts:
@@ -247,9 +256,10 @@ python3 scripts/build_narration_rosters.py \
 ```
 
 The script orders each skill group by actual pass attempts, carries or receptions, recovers
-players missing from the snapshot, and keeps the roster feed's position assignment. It
-rewrites `roster.json` only; these files are narration metadata and are not part of the
-chart release identity.
+players missing from the snapshot, keeps the roster feed's position assignment, and writes
+normalized `usage` shares for the sampled positions (running backs, receivers, and tight
+ends). It rewrites `roster.json` only; these files are narration metadata and are not part
+of the chart release identity.
 
 ## Season Rules
 

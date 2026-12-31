@@ -84,5 +84,30 @@
   ],
   "p": [
     "Matthew Hayball"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Alvin Kamara": 0.655172,
+      "Jamaal Williams": 0.137931,
+      "Jordan Mims": 0.057471,
+      "Kendre Miller": 0.112069,
+      "Clyde Edwards-Helaire": 0.037356
+    },
+    "wr": {
+      "Rashid Shaheed": 0.171548,
+      "Chris Olave": 0.1841,
+      "Mason Tipton": 0.108787,
+      "Bub Means": 0.062762,
+      "Cedrick Wilson Jr.": 0.112971,
+      "Marquez Valdes-Scantling": 0.146444,
+      "Kevin Austin Jr.": 0.09205,
+      "Dante Pettis": 0.121339
+    },
+    "te": {
+      "Taysom Hill": 0.212329,
+      "Foster Moreau": 0.294521,
+      "Juwan Johnson": 0.465753,
+      "Dallin Holker": 0.027397
+    }
+  }
 }

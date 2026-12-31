@@ -81,5 +81,26 @@
   ],
   "p": [
     "Rigoberto Sanchez"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Jonathan Taylor": 0.776081,
+      "Trey Sermon": 0.142494,
+      "Tyler Goodson": 0.081425
+    },
+    "wr": {
+      "Michael Pittman": 0.318182,
+      "Adonai Mitchell": 0.15625,
+      "Alec Pierce": 0.196023,
+      "Ashton Dulin": 0.022727,
+      "Josh Downs": 0.303977,
+      "Anthony Gould": 0.002841
+    },
+    "te": {
+      "Kylen Granson": 0.407895,
+      "Mo Alie-Cox": 0.302632,
+      "Andrew Ogletree": 0.184211,
+      "Will Mallory": 0.105263
+    }
+  }
 }

@@ -79,5 +79,29 @@
   ],
   "p": [
     "Johnny Hekker"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Tony Pollard": 0.737805,
+      "Julius Chestnut": 0.033537,
+      "Tyjae Spears": 0.219512,
+      "Kalel Mullings": 0.009146
+    },
+    "wr": {
+      "Tyler Lockett": 0.070946,
+      "Elic Ayomanor": 0.300676,
+      "Chimere Dike": 0.25,
+      "Calvin Ridley": 0.121622,
+      "Bryce Oliver": 0.003378,
+      "Van Jefferson": 0.175676,
+      "Mason Kinsey": 0.013514,
+      "James Proche": 0.040541,
+      "Xavier Restrepo": 0.023649
+    },
+    "te": {
+      "Gunnar Helm": 0.392857,
+      "Chig Okonkwo": 0.564286,
+      "David Martin-Robinson": 0.042857
+    }
+  }
 }

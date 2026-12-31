@@ -83,5 +83,30 @@
   ],
   "p": [
     "Mitch Wishnowsky"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "James Cook": 0.759825,
+      "Ty Johnson": 0.10917,
+      "Ray Davis": 0.126638,
+      "Reggie Gilliam": 0.004367
+    },
+    "wr": {
+      "Khalil Shakir": 0.367601,
+      "Keon Coleman": 0.205607,
+      "Josh Palmer": 0.115265,
+      "Elijah Moore": 0.05296,
+      "Tyrell Shavers": 0.077882,
+      "Curtis Samuel": 0.037383,
+      "Gabe Davis": 0.065421,
+      "Mecole Hardman": 0.009346,
+      "Brandin Cooks": 0.068536
+    },
+    "te": {
+      "Dawson Knox": 0.408451,
+      "Dalton Kincaid": 0.429577,
+      "Jackson Hawes": 0.133803,
+      "Keleki Latu": 0.028169
+    }
+  }
 }

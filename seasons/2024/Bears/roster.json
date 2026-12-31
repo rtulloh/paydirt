@@ -79,5 +79,28 @@
   ],
   "p": [
     "Tory Taylor"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "D'Andre Swift": 0.7737,
+      "Velus Jones Jr.": 0.006116,
+      "Khalil Herbert": 0.024465,
+      "Travis Homer": 0.018349,
+      "Roschon Johnson": 0.168196,
+      "Darrynton Evans": 0.009174
+    },
+    "wr": {
+      "DJ Moore": 0.370757,
+      "Keenan Allen": 0.321149,
+      "Rome Odunze": 0.263708,
+      "DeAndre Carter": 0.036554,
+      "Collin Johnson": 0.005222,
+      "Tyler Scott": 0.002611
+    },
+    "te": {
+      "Gerald Everett": 0.178082,
+      "Cole Kmet": 0.808219,
+      "Marcedes Lewis": 0.013699
+    }
+  }
 }

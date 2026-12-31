@@ -79,5 +79,27 @@
   ],
   "p": [
     "Bryce Baringer"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Rhamondre Stevenson": 0.575,
+      "Antonio Gibson": 0.333333,
+      "JaMycal Hasty": 0.055556,
+      "Terrell Jennings": 0.036111
+    },
+    "wr": {
+      "K.J. Osborn": 0.069767,
+      "Demario Douglas": 0.337209,
+      "Tyquan Thornton": 0.031008,
+      "Ja'Lynn Polk": 0.131783,
+      "Kayshon Boutte": 0.267442,
+      "Kendrick Bourne": 0.147287,
+      "Javon Baker": 0.015504
+    },
+    "te": {
+      "Hunter Henry": 0.610063,
+      "Austin Hooper": 0.371069,
+      "Jaheim Bell": 0.018868
+    }
+  }
 }

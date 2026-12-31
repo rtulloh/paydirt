@@ -77,5 +77,26 @@
   ],
   "p": [
     "Ethan Evans"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Kyren Williams": 0.627329,
+      "Blake Corum": 0.354037,
+      "Ronnie Rivers": 0.018634
+    },
+    "wr": {
+      "Puka Nacua": 0.470588,
+      "Davante Adams": 0.31448,
+      "Jordan Whittington": 0.061086,
+      "Xavier Smith": 0.054299,
+      "Tutu Atwell": 0.033937,
+      "Konata Mumpfield": 0.065611
+    },
+    "te": {
+      "Colby Parkinson": 0.397727,
+      "Davis Allen": 0.1875,
+      "Tyler Higbee": 0.238636,
+      "Terrance Ferguson": 0.176136
+    }
+  }
 }

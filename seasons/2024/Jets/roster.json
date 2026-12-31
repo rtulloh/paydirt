@@ -86,5 +86,26 @@
   ],
   "p": [
     "Thomas Morstead"
-  ]
+  ],
+  "usage": {
+    "rb": {
+      "Breece Hall": 0.632836,
+      "Braelon Allen": 0.274627,
+      "Isaiah Davis": 0.092537
+    },
+    "wr": {
+      "Allen Lazard": 0.162162,
+      "Garrett Wilson": 0.418919,
+      "Xavier Gipson": 0.02973,
+      "Malachi Corley": 0.016216,
+      "Mike Williams": 0.059459,
+      "Davante Adams": 0.310811,
+      "Irvin Charles": 0.002703
+    },
+    "te": {
+      "Tyler Conklin": 0.669725,
+      "Jeremy Ruckert": 0.256881,
+      "Kenny Yeboah": 0.073394
+    }
+  }
 }
