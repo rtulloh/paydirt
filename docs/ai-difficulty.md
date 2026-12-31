@@ -232,9 +232,12 @@ the engine accepts. **Hide panel** keeps the briefing closed across possessions
 and when you resume the saved game. In either case, the selected coaching mode
 stays active. Select the **Coach** chip to reopen the briefing. The mode controls
 let you switch between **Off**, **Hints**, and **Full**. The **Scouting details**
-drawer shows the profiles, observed sample, and definitions. The browser uses
-classic defaults immediately when Coach Assist is off and highlights the
-engine-selected default play while it is on. Unprofiled seasons and legacy saves
+drawer shows the profiles, observed sample, and definitions. In **Full** mode,
+the browser play grid marks the top three chart suggestions with rank and
+target-rate badges (`Default`, `Coach 2`, `Coach 3`); the compact briefing
+still shows only the top suggestion. The browser uses classic defaults
+immediately when Coach Assist is off and highlights the engine-selected
+default play while it is on. Unprofiled seasons and legacy saves
 without coach-assist settings keep the classic interface.
 
 | Level | What it shows |
@@ -329,10 +332,17 @@ band, so repeated play calls or two-play alternation do not become the permanent
 default. The verbose panel still shows only once per change of possession (and
 on `Z`). `hints` keeps the numeric chart estimates hidden and `full` displays
 them, but both carry the same ordered default so hints advice never settles on
-one repeated play. On fourth down, `hints` and `full` both put the
-special-teams default in Enter: punt, or field goal when inside 45 yards and the
-team's chart is in range. With assist `off` or chart orderings unavailable, the
-prompt keeps the classic default.
+one repeated play. On fourth down, `hints` and `full` both put the chart-aware special-teams
+default in Enter: Field Goal (`F`) when offered and the kicking team's chart
+make probability is at least 35%, otherwise Punt (`P`). The displayed length is
+the statistical kick distance (yards to goal + 17), while the chart lookup and
+threshold use yards to goal. The chart make percentage is shown on Easy always,
+on Medium only for borderline kicks (15-70%), on Hard `full` only, and hidden
+on Hard `hints`. Explicitly requesting a low-probability `F` always warns and
+confirms regardless of difficulty or assist mode: 1-14% is a long shot, and 0%
+reports that the chart cannot support the kick. With assist `off` or chart
+orderings unavailable, the prompt keeps the classic default and classic range
+notes, while the explicit low-probability confirmation still applies.
 
 ## Medium Team Strengths
 

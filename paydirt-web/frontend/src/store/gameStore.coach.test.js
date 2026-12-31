@@ -97,3 +97,28 @@ describe('gameStore coach assist state', () => {
     });
   });
 });
+
+
+  it('maps field-goal advice and clears it for legacy or reset state', () => {
+    const advice = {
+      offered: true,
+      statistical_distance: 54,
+      distance_to_goal: 37,
+      make_percent: 6,
+      make_percent_label: '6%',
+      recommended_play: 'P',
+      show_percentage: false,
+      warning: 'Long shot: only 6% chart make. Try anyway? (y/N)',
+      warning_message: 'Long shot: only 6% chart make.',
+      warning_kind: 'long_shot',
+    };
+    useGameStore.getState().updateGameState(statePayload({ field_goal_advice: advice }));
+    expect(useGameStore.getState().fieldGoalAdvice).toEqual(advice);
+
+    useGameStore.getState().updateGameState(statePayload());
+    expect(useGameStore.getState().fieldGoalAdvice).toBeNull();
+
+    useGameStore.setState({ fieldGoalAdvice: advice });
+    useGameStore.getState().reset();
+    expect(useGameStore.getState().fieldGoalAdvice).toBeNull();
+  });

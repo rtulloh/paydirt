@@ -1980,6 +1980,7 @@ def test_cli_helper_wiring_uses_coach_assist_not_difficulty(
     if expected_enabled:
         assert len(created) == 1
         assert created[0][2] == expected_level
+        assert created[0][3] == difficulty
     else:
         assert created == []
     assert cli.AI_HELPER_ENABLED is expected_enabled
@@ -2031,6 +2032,7 @@ def test_resume_wiring_uses_same_coach_assist(
         assert created == []
     else:
         assert created and created[0][2] == expected_level
+        assert created[0][3] == difficulty
 
 
 def _write_mixed_season_cli_roots(tmp_path: Path, monkeypatch) -> Path:
@@ -2198,3 +2200,146 @@ def test_help_mentions_coach_assist(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "argv", ["paydirt", "--help"])
     main()
     assert "--coach-assist" in capsys.readouterr().out
+
+
+def _field_goal_scenario(distance_to_goal: int, *, coach_assist: str = "hints", difficulty: str = "medium"):
+    game, human, opponent = profiled_charts()
+    game.state.down = 4
+    game.state.yards_to_go = 5
+    game.state.ball_position = 100 - distance_to_goal
+    game.state.is_home_possession = True
+    helper = EasyModeHelper(
+        human, opponent, coach_assist=coach_assist, difficulty=difficulty
+    )
+    return game, helper
+
+
+@pytest.mark.parametrize(
+    ("distance_to_goal", "expected_key", "expected_play"),
+    [(30, "F", PlayType.FIELD_GOAL), (35, "P", PlayType.PUNT)],
+)
+def test_compact_fourth_down_default_uses_chart_probability(
+    monkeypatch, capsys: pytest.CaptureFixture, distance_to_goal: int,
+    expected_key: str, expected_play: PlayType,
+) -> None:
+    game, helper = _field_goal_scenario(distance_to_goal)
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+
+    result = cli._get_human_offense_play_compact(game, game.state, False, helper)
+
+    output = capsys.readouterr().out
+    assert f"Default={expected_key}/" in output
+    assert result[0] == expected_play
+
+
+@pytest.mark.parametrize(
+    ("distance_to_goal", "difficulty", "coach_assist", "expected_snippet", "hidden_snippet"),
+    [
+        (25, "easy", "hints", "42yd, 83%", None),
+        (25, "medium", "hints", None, "83%"),
+        (30, "medium", "hints", "47yd, 37%", None),
+        (30, "hard", "hints", None, "37%"),
+        (30, "hard", "full", "47yd, 37%", None),
+    ],
+)
+def test_compact_fourth_down_percentage_matches_difficulty_and_coach_mode(
+    monkeypatch, capsys: pytest.CaptureFixture, distance_to_goal: int,
+    difficulty: str, coach_assist: str, expected_snippet: str | None,
+    hidden_snippet: str | None,
+) -> None:
+    game, helper = _field_goal_scenario(
+        distance_to_goal, coach_assist=coach_assist, difficulty=difficulty
+    )
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "P")
+
+    cli._get_human_offense_play_compact(game, game.state, False, helper)
+
+    output = capsys.readouterr().out
+    if expected_snippet:
+        assert expected_snippet in output
+    if hidden_snippet:
+        assert hidden_snippet not in output
+
+
+def test_compact_explicit_long_shot_field_goal_warns_and_can_be_cancelled(
+    monkeypatch, capsys: pytest.CaptureFixture
+) -> None:
+    game, helper = _field_goal_scenario(37, coach_assist="hints", difficulty="hard")
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    responses = iter(["F", "n", "P"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(responses))
+
+    result = cli._get_human_offense_play_compact(game, game.state, False, helper)
+
+    output = capsys.readouterr().out
+    assert (
+        "Long shot: only 6% chart make. Your chart barely supports this kick. "
+        "Try anyway? (y/N)"
+    ) in output
+    assert result[0] == PlayType.PUNT
+
+
+def test_compact_explicit_zero_percent_field_goal_warns_impossible(
+    monkeypatch, capsys: pytest.CaptureFixture
+) -> None:
+    game, helper = _field_goal_scenario(40, coach_assist="off", difficulty="hard")
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    responses = iter(["F", "y"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(responses))
+
+    result = cli._get_human_offense_play_compact(game, game.state, False, helper)
+
+    output = capsys.readouterr().out
+    assert (
+        "No chance on your chart (0% make) — this kick cannot succeed. "
+        "Try anyway? (y/N)"
+    ) in output
+    assert result[0] == PlayType.FIELD_GOAL
+
+
+def test_explicit_field_goal_at_fifteen_percent_does_not_warn(
+    monkeypatch, capsys: pytest.CaptureFixture
+) -> None:
+    game, helper = _field_goal_scenario(35, coach_assist="hints")
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "F")
+
+    result = cli._get_human_offense_play_compact(game, game.state, False, helper)
+
+    output = capsys.readouterr().out
+    assert "Try anyway?" not in output
+    assert result[0] == PlayType.FIELD_GOAL
+
+
+def test_full_fourth_down_menu_uses_chart_probability_default(
+    monkeypatch, capsys: pytest.CaptureFixture
+) -> None:
+    game, helper = _field_goal_scenario(30, coach_assist="hints")
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    monkeypatch.setattr(cli, "COMPACT_MODE", False)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+
+    result = cli.get_human_offense_play(game, False, helper)
+
+    output = capsys.readouterr().out
+    assert "[Enter] = Field Goal (default)" in output
+    assert "37% chart make" in output
+    assert result[0] == PlayType.FIELD_GOAL
+
+
+def test_full_fourth_down_menu_warns_on_low_probability_field_goal(
+    monkeypatch, capsys: pytest.CaptureFixture
+) -> None:
+    game, helper = _field_goal_scenario(37, coach_assist="off", difficulty="hard")
+    monkeypatch.setattr(cli, "AI_HELPER_ENABLED", False)
+    monkeypatch.setattr(cli, "COMPACT_MODE", False)
+    responses = iter(["F", "n", "P"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(responses))
+
+    result = cli.get_human_offense_play(game, False, helper)
+
+    output = capsys.readouterr().out
+    assert "Long shot: only 6% chart make." in output
+    assert result[0] == PlayType.PUNT

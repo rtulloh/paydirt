@@ -36,6 +36,10 @@ from paydirt.computer_ai import (
     cpu_should_onside_kick,
     create_computer_ai,
 )
+from paydirt.field_goal_advice import (
+    field_goal_in_range,
+    get_field_goal_advice,
+)
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.play_presentation import (
     clean_play_narrative,
@@ -460,6 +464,7 @@ class GameStateResponse(BaseModel):
     default_label: Optional[str] = None
     default_source: str = "classic"
     clock_tip: str = ""
+    field_goal_advice: Optional[dict[str, Any]] = None
 
 
 class NewGameResponse(BaseModel):
@@ -772,7 +777,6 @@ def _start_owed_overtime(game: dict[str, Any], engine) -> bool:
 
 
 COACH_ASSIST_LEVELS = ("off", "hints", "full")
-FIELD_GOAL_HOPE_YARDS = 5
 _OFFENSE_CHART_KEYS = {
     "Line Plunge": "1",
     "Off Tackle": "2",
@@ -877,7 +881,12 @@ def _coach_helper(game: dict[str, Any]) -> EasyModeHelper | None:
     if mode == "off":
         return None
     own_chart, opponent_chart = _coach_charts(game)
-    helper = EasyModeHelper(own_chart, opponent_chart, mode)
+    helper = EasyModeHelper(
+        own_chart,
+        opponent_chart,
+        mode,
+        str(game.get("difficulty") or "medium").lower(),
+    )
     observations = _coach_observations(game)
     for item in observations["offense"]:
         if not isinstance(item, dict):
@@ -941,23 +950,36 @@ def _classic_default_play(state: Any, player_offense: bool) -> tuple[str, str]:
 
 
 def _field_goal_in_range(engine: Any) -> bool:
-    special_teams = getattr(engine.state.possession_team, "special_teams", None)
-    reach = 0
-    for cell in getattr(special_teams, "field_goal", {}).values():
-        try:
-            reach = max(reach, int(str(cell).strip()))
-        except ValueError:
-            continue
-    if reach <= 0:
-        return True
-    return 100 - engine.state.ball_position <= reach + FIELD_GOAL_HOPE_YARDS
+    return field_goal_in_range(engine)
 
 
-def _coach_fourth_down_default(engine: Any) -> tuple[str, str]:
+def _coach_fourth_down_default(
+    engine: Any, *, difficulty: str, coach_assist: str
+) -> tuple[str, str]:
+    advice = get_field_goal_advice(
+        engine, difficulty=difficulty, coach_assist=coach_assist
+    )
+    if advice.offered and advice.recommended_play in ("F", "P"):
+        if advice.recommended_play == "F":
+            return "F", "Field Goal"
+        return "P", "Punt"
     distance = fg_distance(engine.state.ball_position)
     if _field_goal_in_range(engine) and distance <= 45:
         return "F", "Field Goal"
     return "P", "Punt"
+
+
+def _field_goal_advice_fields(
+    game: dict[str, Any], player_offense: bool
+) -> dict[str, Any] | None:
+    if not player_offense:
+        return None
+    difficulty = str(game.get("difficulty") or "medium").lower()
+    return get_field_goal_advice(
+        game["engine"],
+        difficulty=difficulty,
+        coach_assist=_effective_coach_assist(game),
+    ).to_dict()
 
 
 def _sync_coach_side(game: dict[str, Any], player_offense: bool) -> None:
@@ -1045,7 +1067,10 @@ def _coach_response_fields(
 
     if player_offense:
         if state.down == 4:
-            default_key, default_label = _coach_fourth_down_default(game["engine"])
+            default_key, default_label = _coach_fourth_down_default(
+                game["engine"], difficulty=str(game.get("difficulty") or "medium").lower(),
+                coach_assist=mode,
+            )
             default_source = "coach"
         elif state.ball_position >= 95:
             if state.yards_to_go <= 1:
@@ -1263,6 +1288,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         rules_season=str(game.get("rules_season") or game["engine"].season_rules.season),
         play_history=game.get("play_history", []),
         coach_panel_hidden=game.get("coach_panel_hidden") is True,
+        field_goal_advice=_field_goal_advice_fields(game, player_offense),
         **_coach_response_fields(game, player_offense),
     )
     return response

@@ -24,6 +24,8 @@ from .ai_analysis import (
     TeamAnalyzer,
 )
 from .chart_loader import OffenseChart
+from .field_goal_advice import FIELD_GOAL_RECOMMEND_PROBABILITY as FG_KICK_PROBABILITY
+from .field_goal_advice import FIELD_GOAL_WARN_PROBABILITY as FG_LONG_PROBABILITY
 from .game_engine import PaydirtGameEngine
 from .game_state import PenaltySituation
 from .offense_strategy import OffensiveStrategy
@@ -43,8 +45,6 @@ from .tendency_policy import (
 # Field-goal coaching bands. The make probability itself always comes from the
 # kicking team's chart (engine-owned); these are decision thresholds, not odds.
 FG_EASY_PROBABILITY = 0.70
-FG_KICK_PROBABILITY = 0.35
-FG_LONG_PROBABILITY = 0.15
 FG_LAST_SECONDS_PROBABILITY = 0.10
 FOURTH_DOWN_NO_HUDDLE_SECONDS = 25.0
 FOURTH_DOWN_NEXT_SNAP_SECONDS = 5.0

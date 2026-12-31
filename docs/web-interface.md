@@ -73,13 +73,25 @@ chip while any late-game clock note stays visible. Select the chip to reopen the
 briefing, **Hide panel** to dismiss it, or **Scouting details** for the profiles,
 this-game observed samples, and definitions. **Hints** shows identity, scouting,
 clock guidance, and the ordered offensive default play without numeric
-estimates; **Full** adds the chart-only offensive suggestions and marks the top
-suggestion as the default play. **Off** restores the classic defaults
+estimates; **Full** adds chart-only offensive suggestions. The top three play
+buttons show rank and target-rate badges (`Default` for #1, then `Coach 2` and
+`Coach 3`), and the top suggestion remains the default play. The compact
+briefing shows only the top suggestion; **Scouting details** lists all three
+with their full chart metrics. **Off** restores the classic defaults
 (Medium Pass `7` on ordinary offense and Standard `A` on ordinary defense) and
 hides the briefing. The briefing shows no PROE and no separate `Recommended:`
 line; the recommendation is expressed through the highlighted default play.
 Unprofiled seasons, legacy saves, and matchups without profile data show no
 Coach Assist controls and keep the classic game interface.
+
+Field-goal advice follows the same chart probability as the CLI. On fourth
+down with coach assist active, the highlighted default is Field Goal when the
+team's chart make probability is at least 35%, otherwise Punt. The percentage
+hint shows on Easy always, on Medium only for borderline kicks (15-70%), and on
+Hard only in Full mode; it is hidden otherwise. Attempting a field goal below
+15% chart make, including 0%, opens a **FIELD GOAL WARNING** panel with **TRY
+ANYWAY** and **CANCEL** before the play is submitted, regardless of difficulty
+or coach assist. With coach assist off, classic defaults remain.
 
 End-zone interception returns are a game-time decision only. There is no pre-game
 return setting. When your team intercepts in its own end zone, the engine pauses

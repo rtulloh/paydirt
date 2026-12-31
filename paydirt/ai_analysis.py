@@ -1057,6 +1057,7 @@ class EasyModeHelper:
         team_chart: TeamChart,
         opponent_chart: TeamChart | None = None,
         coach_assist: str = "full",
+        difficulty: str = "medium",
     ):
         self.team_analyzer = TeamAnalyzer(team_chart)
         self.opponent_tracker = OpponentTendencyTracker()
@@ -1068,6 +1069,7 @@ class EasyModeHelper:
         self.own_policy = TendencyPolicy.from_profile(self.own_tendencies)
         self.opponent_policy = TendencyPolicy.from_profile(self.opponent_tendencies)
         self.coach_assist = coach_assist if coach_assist in ("hints", "full") else "full"
+        self.difficulty = str(difficulty or "medium").strip().lower()
         self.observed_defense_calls: list[DefenseType] = []
 
     def reset_drive(self) -> None:
@@ -1672,6 +1674,7 @@ def create_easy_mode_helper(
     team_chart: TeamChart,
     opponent_chart: TeamChart | None = None,
     coach_assist: str = "full",
+    difficulty: str = "medium",
 ) -> EasyModeHelper:
     """Create a coach-assist helper for the human team and opponent."""
-    return EasyModeHelper(team_chart, opponent_chart, coach_assist)
+    return EasyModeHelper(team_chart, opponent_chart, coach_assist, difficulty)

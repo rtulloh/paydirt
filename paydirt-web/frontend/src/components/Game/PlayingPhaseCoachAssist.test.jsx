@@ -14,8 +14,14 @@ vi.mock('../Dice/DiceDisplay', () => ({ default: () => null }));
 vi.mock('./GameControls.tsx', () => ({ default: () => null }));
 vi.mock('./PlayModifiers', () => ({ default: () => null }));
 vi.mock('../Plays/OffensePlays', () => ({
-  default: ({ defaultPlay }) => (
-    <div data-testid="offense-mock" data-default={defaultPlay || ''}>offense plays</div>
+  default: ({ defaultPlay, coachSuggestions = [] }) => (
+    <div
+      data-testid="offense-mock"
+      data-default={defaultPlay || ''}
+      data-suggestions={coachSuggestions.map(suggestion => suggestion.key).join(',')}
+    >
+      offense plays
+    </div>
   ),
 }));
 vi.mock('../Plays/DefensePlays', () => ({
@@ -297,11 +303,23 @@ describe('PlayingPhase Coach Assist', () => {
     const fullBriefing = {
       ...hintsBriefing,
       mode: 'full',
-      suggestions: [{
-        key: '6', play: 'Short', label: 'Short Pass', target_yards: 5, target_rate: 78,
-        success_rate: 100, avg_yards: 9, coverage: 0.64, limited_data: false,
-        recently_called: false, explanation: '78% of evaluated chart outcomes reach target 5 yd',
-      }],
+      suggestions: [
+        {
+          key: '6', play: 'Short', label: 'Short Pass', target_yards: 5, target_rate: 78,
+          success_rate: 100, avg_yards: 9, coverage: 0.64, limited_data: false,
+          recently_called: false, explanation: '78% of evaluated chart outcomes reach target 5 yd',
+        },
+        {
+          key: '4', play: 'Draw', label: 'Draw', target_yards: 5, target_rate: 44,
+          success_rate: 72, avg_yards: 3.5, coverage: 0.86, limited_data: false,
+          recently_called: false, explanation: '44% of evaluated chart outcomes reach target 5 yd',
+        },
+        {
+          key: '9', play: 'TeShortLong', label: 'T/E S/L', target_yards: 5, target_rate: 86,
+          success_rate: 100, avg_yards: 12.8, coverage: 0.55, limited_data: false,
+          recently_called: false, explanation: '86% of evaluated chart outcomes reach target 5 yd',
+        },
+      ],
     };
     useGameStore.setState({
       ...basePlayingState,
@@ -318,6 +336,7 @@ describe('PlayingPhase Coach Assist', () => {
     const strip = await screen.findByTestId('coach-briefing');
     expect(within(strip).queryByText('Chart-only play suggestions')).not.toBeInTheDocument();
     expect(within(strip).getByText(/Top chart suggestion/i)).toBeVisible();
+    expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-suggestions', '6,4,9');
 
     fireEvent.click(screen.getByRole('button', { name: 'Scouting details' }));
     const drawer = screen.getByRole('dialog', { name: 'Scouting details' });
@@ -363,6 +382,7 @@ describe('PlayingPhase Coach Assist', () => {
     expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
     expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Off');
     expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '');
+    expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-suggestions', '');
 
     fireEvent.click(screen.getByTestId('coach-chip'));
     expect(await screen.findByTestId('coach-briefing')).toBeVisible();

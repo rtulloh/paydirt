@@ -224,13 +224,22 @@ line. A front-aware engine mechanic would be a separate design step.
   is recalculated for the offense prompt default on every call while coach
   assist is active and is not repeated as a separate `Recommended:` tip. Only
   `full` displays the numeric chart estimates, and the ordering does not change
-  them;
+  them. The browser play grid marks the top three suggestions (`Default`,
+  `Coach 2`, `Coach 3`) with target rates while the compact briefing keeps only
+  the top suggestion;
 - a goal-line preference that ranks run plays ahead of passes inside the
   opponent's 5-yard line, defaults to QB Sneak (`Q`) at 1 yard to go in both
   assist levels, and adds a matching situation tip;
-- a fourth-down special-teams default (punt, or a field goal inside 45 yards
-  when the chart is in range) carried by the prompt default in both `hints` and
-  `full` modes instead of a chart play.
+- a fourth-down chart-aware special-teams default (Field Goal when offered and
+  the kicking team's chart make probability is at least 35%, otherwise Punt)
+  carried by the prompt default in both `hints` and `full` modes instead of a
+  chart play, with the classic 45-yard fallback only when chart probability is
+  unavailable;
+- chart-backed field-goal presentation: the statistical kick length (yards to
+  goal + 17) is displayed with the chart make percentage on Easy always, Medium
+  for borderline kicks (15-70%), Hard `full`, and hidden on Hard `hints`;
+  explicit attempts below 15% warn and confirm (0% reports the chart cannot
+  support the kick), regardless of difficulty or assist mode.
 
 The verbose panel displays automatically once when the human's side of the ball changes,
 at the start of the second half or overtime, and on the first human snap after a
@@ -243,8 +252,8 @@ every call while the helper is active, and time-sensitive clock guidance is
 repeated as a concise `Tip:` while the two-minute or late-game window applies.
 `hints` withholds the numeric chart estimates while `full` displays them, but
 the ordered default is shared so hints never falls back to a single repeated
-play. Fourth down defaults to punt or a makeable field goal rather than a chart
-play in both modes. `Z` shows the panel
+play. Fourth down defaults to a chart-supported field goal (at least 35% chart make)
+or punt rather than a chart play in both modes. `Z` shows the panel
 again on demand at offense or defense play selection whenever a helper is
 present, independent of difficulty, and remains one-shot. With assist `off`, no
 panel, `Z` option, or recommendation default is present. Opponent play-streak warnings

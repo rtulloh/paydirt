@@ -107,9 +107,9 @@ recalculated for each play's Enter default even after the verbose panel hides;
 `hints` shows that default without chart estimates, while `full` also displays
 the estimates. The offensive ordering favors your team's run/pass identity and
 avoids repeating recent calls while keeping the displayed chart estimates
-unchanged. On fourth down, an active helper puts the special-teams default (punt,
-or a field goal inside 45 yards when in range) in the Enter prompt instead of a
-chart play. Inside the opponent's 5-yard line, the chart advice ranks runs ahead
+unchanged. On fourth down, an active helper puts the chart-aware special-teams default
+(Field Goal when offered and the kicking team's chart make probability is at
+least 35%, otherwise Punt) in the Enter prompt instead of a chart play. Inside the opponent's 5-yard line, the chart advice ranks runs ahead
 of passes, and at 1 yard to go it defaults to QB Sneak (`Q`). With coach assist
 `off`, the legacy situational defaults apply.
 In two-minute and late-game situations, the panel's tip names relevant clock
@@ -124,6 +124,16 @@ On fourth down, punt, attempt a field goal, or call an offensive play to go for 
 Where a separate fourth-down menu offers `G`, select it to proceed to play selection;
 in compact play selection, enter the desired play directly.
 Early-down punts and field goals are also offered.
+
+The displayed field-goal length includes the 17 yards from the line of
+scrimmage to the kick spot, while the chart lookup uses yards to the goal line.
+While coach assist is active, the chart make percentage appears as follows:
+Easy always shows it, Medium shows it only for borderline kicks (15-70%), Hard
+`hints` hides it, and Hard `full` shows it. Explicitly attempting a kick below
+15% chart make always asks for confirmation, even with coach assist off or on
+Hard: 0% reports that the chart cannot support the kick, and 1-14% calls it a
+long shot. Enter `y` to proceed or anything else to cancel. Classic range notes
+remain in the full menu when coach assist is off.
 
 A punt-chart `F` result is a snap fumble before the kick. Move to the signed
 fumble spot and use the punting team's normal recovery range; no punt-return

@@ -40,6 +40,7 @@ const initialGameState = {
   defaultLabel: null,
   defaultSource: 'classic',
   clockTip: '',
+  fieldGoalAdvice: null,
   playLogVersion: 0,
   isKickoff: false,
   kickoffOnsideEligible: false,
@@ -155,6 +156,7 @@ export const useGameStore = create((set, get) => ({
     const defaultLabel = state.default_label ?? null
     const defaultSource = state.default_source || 'classic'
     const clockTip = state.clock_tip || ''
+    const fieldGoalAdvice = state.field_goal_advice || null
     
     // Check if possession changed to reset no-huddle mode
     const currentPossession = get().possession
@@ -208,6 +210,7 @@ export const useGameStore = create((set, get) => ({
       defaultLabel,
       defaultSource,
       clockTip,
+      fieldGoalAdvice,
     })
   },
    
@@ -252,6 +255,7 @@ export const useGameStore = create((set, get) => ({
       gameOver: false,
       cpuFourthDownDecision: null,
       currentSeason: gameData.season || gameData.currentSeason || '1983',
+      fieldGoalAdvice: null,
     })
   },
 
@@ -382,6 +386,7 @@ export const useGameStore = create((set, get) => ({
               defaultLabel: backendData.game_state.default_label ?? null,
               defaultSource: backendData.game_state.default_source || 'classic',
               clockTip: backendData.game_state.clock_tip || '',
+              fieldGoalAdvice: backendData.game_state.field_goal_advice || null,
             });
           })
           .catch(err => {
@@ -520,6 +525,7 @@ export const useGameStore = create((set, get) => ({
               defaultLabel: data.game_state.default_label ?? null,
               defaultSource: data.game_state.default_source || 'classic',
               clockTip: data.game_state.clock_tip || '',
+              fieldGoalAdvice: data.game_state.field_goal_advice || null,
             });
             return data;
           });

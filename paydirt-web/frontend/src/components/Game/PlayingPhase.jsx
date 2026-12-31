@@ -11,6 +11,7 @@ import EndZoneInterceptionPanel from './EndZoneInterceptionPanel';
 import PATChoicePanel from './PATChoicePanel';
 import CpuDecisionPanel from './CpuDecisionPanel';
 import PuntOptionsPanel from './PuntOptionsPanel';
+import FieldGoalWarningPanel from './FieldGoalWarningPanel';
 import PlayModifiers from './PlayModifiers';
 import GamePlayArea from './GamePlayArea';
 import GameControls from './GameControls.tsx';
@@ -119,6 +120,7 @@ const PlayingPhase = () => {
     coachBriefing,
     defaultPlay,
     clockTip,
+    fieldGoalAdvice,
   } = store;
 
   const [localLastResult, setLocalLastResult] = useState(null);
@@ -139,6 +141,7 @@ const PlayingPhase = () => {
   const [localExecuting, setLocalExecuting] = useState(false);
   const [showPuntOptions, setShowPuntOptions] = useState(false);
   const [pendingPuntPlay, setPendingPuntPlay] = useState(null);
+  const [showFieldGoalWarning, setShowFieldGoalWarning] = useState(false);
   const [isKickPlay, setIsKickPlay] = useState(false);
   const [cpuGoingForIt, setCpuGoingForIt] = useState(false);
   const [cpuDecisionRetry, setCpuDecisionRetry] = useState(0);
@@ -162,6 +165,9 @@ const PlayingPhase = () => {
     coachingOn && coachBriefing && coachBriefing.auto_open !== false && !coachBlocked && !coachPanelHidden
   );
   const activeDefaultPlay = coachingOn ? defaultPlay : null;
+  const activeCoachSuggestions = coachingOn && coachAssist === 'full' && coachBriefing?.side === 'offense'
+    ? (Array.isArray(coachBriefing.suggestions) ? coachBriefing.suggestions : [])
+    : [];
   // A click callback may predate the render that displays the halftime overlay.
   const blocksNormalPlay = () => {
     const current = useGameStore.getState();
@@ -182,6 +188,12 @@ const PlayingPhase = () => {
 
   // Consume the restored presentation once; local choice state then follows API results.
   useEffect(() => { useGameStore.setState({ restoredPendingResult: null }); }, []);
+  useEffect(() => {
+    if (!fieldGoalAdvice?.warning) setShowFieldGoalWarning(false);
+  }, [fieldGoalAdvice?.warning]);
+  useEffect(() => {
+    setShowFieldGoalWarning(false);
+  }, [possession, down, ballPosition]);
 
   // Every API path publishes the engine's final flag through the store.
   // Keep an outstanding PAT/decision on screen until it has been resolved.
@@ -995,14 +1007,25 @@ const PlayingPhase = () => {
 
   const handleOffensePlay = (play) => {
     if (blocksNormalPlay()) return;
-    if (localShowEndZoneChoice || localShowPenaltyChoice || showPuntOptions) return;
+    if (localShowEndZoneChoice || localShowPenaltyChoice || showPuntOptions || showFieldGoalWarning) return;
     // Check if it's a punt - show punt options panel
     if (play === 'P' && playerOffense) {
       setPendingPuntPlay(play);
       setShowPuntOptions(true);
       return;
     }
+    if (play === 'F' && playerOffense && fieldGoalAdvice?.warning) {
+      setShowFieldGoalWarning(true);
+      return;
+    }
     executePlay(play);
+  };
+
+  const handleFieldGoalConfirm = () => {
+    if (blocksNormalPlay()) return;
+    if (localShowEndZoneChoice || localShowPenaltyChoice) return;
+    setShowFieldGoalWarning(false);
+    executePlay('F');
   };
 
   const handlePuntOptions = (puntOptions) => {
@@ -1514,6 +1537,17 @@ const PlayingPhase = () => {
           </div>
         )}
 
+        {/* Field Goal Warning Panel */}
+        {showFieldGoalWarning && fieldGoalAdvice?.warning && !localShowEndZoneChoice && (
+          <div className="px-4 pb-2">
+            <FieldGoalWarningPanel
+              advice={fieldGoalAdvice}
+              onConfirm={handleFieldGoalConfirm}
+              onCancel={() => setShowFieldGoalWarning(false)}
+            />
+          </div>
+        )}
+
         {/* Punt Options Panel */}
         {showPuntOptions && !localShowEndZoneChoice && (
           <div className="px-4 pb-2">
@@ -1598,17 +1632,29 @@ const PlayingPhase = () => {
         <PlayModifiers
           selectedPlay={humanPlaySelected}
           disabled={!gameId || localExecuting || isKickoff || pendingPat || gameOver ||
-            halftimePending || showHalftime || showPuntOptions || localShowPatChoice || localShowPenaltyChoice || localShowEndZoneChoice}
+            halftimePending || showHalftime || showPuntOptions || showFieldGoalWarning || localShowPatChoice || localShowPenaltyChoice || localShowEndZoneChoice}
         />
       }>
           {playerOffense ? (
-            <OffensePlays
-              selectedPlay={humanPlaySelected}
-              onSelectPlay={handleOffensePlay}
-              defaultPlay={activeDefaultPlay}
-              isHumanTurn={true}
-              disabled={normalPlayBlocked || localExecuting || showPuntOptions || localShowPenaltyChoice || localShowEndZoneChoice}
-            />
+            <>
+              {down === 4 && fieldGoalAdvice?.show_percentage && fieldGoalAdvice.make_percent_label && (
+                <div
+                  data-testid="field-goal-hint"
+                  className="mb-2 rounded border border-amber-500/50 bg-gray-900 px-3 py-1.5 text-xs text-amber-200"
+                >
+                  FG {fieldGoalAdvice.statistical_distance} yd —{' '}
+                  <strong>{fieldGoalAdvice.make_percent_label}</strong> chart make
+                </div>
+              )}
+              <OffensePlays
+                selectedPlay={humanPlaySelected}
+                onSelectPlay={handleOffensePlay}
+                defaultPlay={activeDefaultPlay}
+                coachSuggestions={activeCoachSuggestions}
+                isHumanTurn={true}
+                disabled={normalPlayBlocked || localExecuting || showPuntOptions || showFieldGoalWarning || localShowPenaltyChoice || localShowEndZoneChoice}
+              />
+            </>
           ) : (
             <div>
               {cpuGoingForIt && (

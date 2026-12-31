@@ -494,3 +494,107 @@ def test_coach_assist_setting_does_not_change_cpu_play_selection(client, profile
         assert response.status_code == 200, response.text
         choices.append(response.json()["cpu_play"])
     assert choices[0] == choices[1]
+
+
+@pytest.mark.parametrize(
+    ("distance_to_goal", "expected_play"),
+    [(30, "F"), (35, "P")],
+)
+def test_coach_fourth_down_default_uses_chart_probability(
+    client, profiled_teams, distance_to_goal: int, expected_play: str
+):
+    data = _start_game(client, coach_assist="hints")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(
+        game,
+        human_offense=True,
+        down=4,
+        distance=5,
+        ball_position=100 - distance_to_goal,
+    )
+
+    state = client.get(f"/api/game/state/{game_id}").json()
+    advice = state["field_goal_advice"]
+    probability = game["engine"].field_goal_make_probability(distance_to_goal)
+
+    assert state["default_play"] == expected_play
+    assert state["default_source"] == "coach"
+    assert advice["offered"] is True
+    assert advice["distance_to_goal"] == distance_to_goal
+    assert advice["statistical_distance"] == distance_to_goal + 17
+    assert advice["make_probability"] == pytest.approx(probability)
+    assert advice["recommended_play"] == expected_play
+
+
+@pytest.mark.parametrize(
+    ("distance_to_goal", "difficulty", "coach_assist", "show_percentage"),
+    [
+        (25, "easy", "hints", True),
+        (25, "medium", "hints", False),
+        (30, "medium", "hints", True),
+        (30, "hard", "hints", False),
+        (30, "hard", "full", True),
+    ],
+)
+def test_field_goal_percentage_visibility_follows_difficulty_and_coach_mode(
+    client, profiled_teams, distance_to_goal: int, difficulty: str,
+    coach_assist: str, show_percentage: bool,
+):
+    data = _start_game(
+        client, coach_assist=coach_assist, difficulty=difficulty
+    )
+    game = routes.games[data["game_id"]]
+    _set_scrimmage(
+        game, human_offense=True, down=4, distance=5,
+        ball_position=100 - distance_to_goal,
+    )
+
+    state = client.get(f"/api/game/state/{data['game_id']}").json()
+    advice = state["field_goal_advice"]
+
+    assert advice["show_percentage"] is show_percentage
+    assert advice["make_percent_label"]
+
+
+@pytest.mark.parametrize(
+    ("distance_to_goal", "expected_kind", "expected_text"),
+    [
+        (35, "long_shot", "Long shot: only 6% chart make."),
+        (40, "impossible", "No chance on your chart (0% make)"),
+    ],
+)
+def test_field_goal_warning_is_chart_lookup_even_when_coach_is_off(
+    client, profiled_teams, distance_to_goal: int, expected_kind: str,
+    expected_text: str,
+):
+    data = _start_game(client, coach_assist="off", difficulty="hard")
+    game = routes.games[data["game_id"]]
+    _set_scrimmage(
+        game, human_offense=True, down=4, distance=5,
+        ball_position=100 - distance_to_goal,
+    )
+
+    state = client.get(f"/api/game/state/{data['game_id']}").json()
+    advice = state["field_goal_advice"]
+
+    assert state["coach_assist"] == "off"
+    assert state["default_play"] == "P"
+    assert advice["show_percentage"] is False
+    assert advice["warning_kind"] == expected_kind
+    assert expected_text in advice["warning_message"]
+    assert "Try anyway? (y/N)" in advice["warning"]
+
+
+def test_field_goal_warning_is_absent_at_or_above_fifteen_percent(
+    client, profiled_teams
+):
+    data = _start_game(client, coach_assist="off", difficulty="hard")
+    game = routes.games[data["game_id"]]
+    _set_scrimmage(game, human_offense=True, down=4, distance=5, ball_position=70)
+
+    state = client.get(f"/api/game/state/{data['game_id']}").json()
+    advice = state["field_goal_advice"]
+
+    assert advice["warning"] is None
+    assert advice["warning_kind"] is None

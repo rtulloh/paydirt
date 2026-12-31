@@ -284,8 +284,10 @@ Capture these specific moments when they happen:
   clock advice in the two-minute/late-game window (timeouts, no-huddle, sideline,
   spike, defensive timeout) that continues as a concise Tip after the one-shot
   panel hides, the defensive recommendation appearing in the prompt
-  default rather than a separate `Recommended:` line, the fourth-down punt or
-  in-range field-goal default in compact play selection, and sample-size labels.
+  default rather than a separate `Recommended:` line, the fourth-down
+  chart-probability field-goal or punt default in compact play selection, the
+  chart make percentage where the mode and difficulty show it, the below-15%
+  warning and confirmation for explicit long-shot kicks, and sample-size labels.
 - **Hints versus full:** in `hints`, the panel should describe principles and
   observations without chart-estimate play suggestions; the defensive
   recommendation stays in the prompt default. In `full`, chart-estimate

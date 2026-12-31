@@ -23,6 +23,12 @@ from .computer_ai import (
     cpu_should_onside_kick,
     create_computer_ai,
 )
+from .field_goal_advice import (
+    FIELD_GOAL_HOPE_YARDS,
+    field_goal_in_range,
+    get_field_goal_advice,
+)
+from .field_goal_advice import field_goal_chart_reach as _field_goal_chart_reach
 from .game_engine import PaydirtGameEngine, PlayOutcome
 from .packaging import get_all_season_paths, get_seasons_path
 from .penalty_handler import apply_half_distance_rule
@@ -656,7 +662,7 @@ def _get_human_offense_play_compact(
 
     # Calculate default play, preferring the active chart recommendation.
     if easy_helper is not None and state.down == 4:
-        default_play, default_name = _fourth_down_default(game, state)
+        default_play, default_name = _fourth_down_default(game, state, easy_helper)
     elif recommended_play in OFFENSE_DEFAULT_KEYS:
         default_play = recommended_play
         default_name = OFFENSE_PLAYS[recommended_play][1]
@@ -685,11 +691,18 @@ def _get_human_offense_play_compact(
     # Compact prompt - show Z whenever coach assist is available
     z_option = ",Z" if easy_helper else ""
     if state.down == 4:
-        fg_dist = fg_distance(state.ball_position)
+        advice = _coach_field_goal_advice(easy_helper, game)
         if field_goal_in_range(game):
-            print(f"  *** 4TH DOWN *** P=Punt, F=FG({fg_dist}yd), or go for it (1-9)")
+            fg_label = f"FG({advice.statistical_distance}yd"
+            if advice.show_percentage and advice.make_percent_label:
+                fg_label += f", {advice.make_percent_label}"
+            fg_label += ")"
+            print(f"  *** 4TH DOWN *** P=Punt, F={fg_label}, or go for it (1-9)")
         else:
-            print(f"  *** 4TH DOWN *** P=Punt, or go for it (1-9) - FG out of range ({fg_dist}yd)")
+            print(
+                "  *** 4TH DOWN *** P=Punt, or go for it (1-9) - "
+                f"FG out of range ({advice.statistical_distance}yd)"
+            )
         print(
             f"  OFF: 1-9,Q,H,S,K,P,F | N,T,/{z_option} | ?=help (Default={default_play}/{default_name})"
         )
@@ -776,6 +789,8 @@ def _get_human_offense_play_compact(
             if not field_goal_in_range(game):
                 print("  Field goal is out of range from here - choose another play")
                 continue
+            if not _confirm_field_goal_choice(easy_helper, game):
+                continue
             play = PlayType.FIELD_GOAL
             print(f"  You called: {_offense_call_line(play, out_of_bounds=False, in_bounds=False, no_huddle=no_huddle, call_timeout=call_timeout, call_spike=False)}")
             return PlayType.FIELD_GOAL, no_huddle, False, False, call_timeout, False
@@ -831,41 +846,51 @@ def _get_human_offense_play_compact(
         print("  Invalid. 1-9,Q,H,S,K,P,F,N,T,W,/ or ? for help")
 
 
-# A kick may be offered slightly beyond the chart's own reach. The board game
-# lets a coach try a hope kick, and a player can read the chart and decide.
-FIELD_GOAL_HOPE_YARDS = 5
-
-
 def field_goal_chart_reach(game: PaydirtGameEngine) -> int:
     """Largest yardage in the possession team's Field Goal column (0 if none)."""
-    reach = 0
-    for cell in getattr(game.state.possession_team.special_teams, "field_goal", {}).values():
-        try:
-            reach = max(reach, int(str(cell).strip()))
-        except ValueError:
-            continue
-    return reach
+    possession = getattr(getattr(game, "state", None), "possession_team", None)
+    return _field_goal_chart_reach(getattr(possession, "special_teams", None))
 
 
-def field_goal_in_range(game: PaydirtGameEngine) -> bool:
-    """Whether a kick may be offered from this spot.
-
-    The limit is the chart's own reach plus ``FIELD_GOAL_HOPE_YARDS``, so a
-    coach can attempt a long shot the chart does not strictly support. Charts
-    with no Field Goal rows at all are left unrestricted.
-    """
-    reach = field_goal_chart_reach(game)
-    if reach <= 0:
-        return True
-    return 100 - game.state.ball_position <= reach + FIELD_GOAL_HOPE_YARDS
+def _coach_field_goal_advice(easy_helper, game: PaydirtGameEngine):
+    """Return chart-backed advice with the active coach display policy."""
+    mode = getattr(easy_helper, "coach_assist", "off") if easy_helper else "off"
+    difficulty = getattr(easy_helper, "difficulty", "medium") if easy_helper else "medium"
+    return get_field_goal_advice(game, difficulty=difficulty, coach_assist=mode)
 
 
-def _fourth_down_default(game: PaydirtGameEngine, state) -> tuple[str, str]:
+def _fourth_down_default(
+    game: PaydirtGameEngine, state, easy_helper=None
+) -> tuple[str, str]:
     """Return the special-teams Enter default for fourth down."""
+    if easy_helper is not None:
+        advice = _coach_field_goal_advice(easy_helper, game)
+        if advice.offered and advice.recommended_play in ("F", "P"):
+            if advice.recommended_play == "F":
+                return "F", "Field Goal"
+            return "P", "Punt"
     fg_dist = fg_distance(state.ball_position)
     if field_goal_in_range(game) and fg_dist <= 45:
         return "F", "Field Goal"
     return "P", "Punt"
+
+
+def _confirm_field_goal_choice(easy_helper, game: PaydirtGameEngine) -> bool:
+    """Warn and confirm an explicitly requested low-probability field goal."""
+    warning = _coach_field_goal_advice(easy_helper, game).warning
+    if not warning:
+        return True
+    print(f"  {warning}")
+    return input("  > ").strip().lower() in ("y", "yes")
+
+
+def _field_goal_menu_note(advice, easy_helper=None) -> str:
+    """Return the compact coach note shown beside a field-goal menu entry."""
+    if easy_helper is None:
+        return ""
+    if advice.show_percentage and advice.make_percent_label:
+        return f"({advice.make_percent_label} chart make)"
+    return f"({advice.range_note})"
 
 
 def _show_full_offense_menu(
@@ -877,11 +902,14 @@ def _show_full_offense_menu(
     print("  " + "-" * 40)
 
     if state.down == 4:
-        fg_dist = fg_distance(state.ball_position)
+        advice = _coach_field_goal_advice(easy_helper, game)
+        fg_dist = advice.statistical_distance
         print("\n  *** 4TH DOWN DECISION ***")
         print("    [P] PUNT              - Kick the ball away")
         if field_goal_in_range(game):
-            print(f"    [F] FIELD GOAL        - {fg_dist}-yard attempt")
+            note = _field_goal_menu_note(advice, easy_helper)
+            suffix = f" {note}" if note else ""
+            print(f"    [F] FIELD GOAL        - {fg_dist}-yard attempt{suffix}")
         else:
             print(f"    [F] Field Goal        - {fg_dist}-yard attempt (Out of range)")
         print(f"    [G] GO FOR IT         - Run a play (4th and {state.yards_to_go})")
@@ -904,9 +932,12 @@ def _show_full_offense_menu(
     print(f"    [K] {'QB Kneel':15} - Run out clock (-2 yards, 40 sec)")
 
     if state.down < 4:
-        fg_dist = fg_distance(state.ball_position)
+        advice = _coach_field_goal_advice(easy_helper, game)
+        fg_dist = advice.statistical_distance
+        note = _field_goal_menu_note(advice, easy_helper)
+        suffix = f" {note}" if note else ""
         print("\n  SPECIAL TEAMS (early kick options):")
-        print(f"    [F] {'Field Goal':15} - {fg_dist}-yard attempt")
+        print(f"    [F] {'Field Goal':15} - {fg_dist}-yard attempt{suffix}")
         print(f"    [P] {'Punt':15} - Kick the ball away")
 
     print("\n  OPTIONS:")
@@ -974,22 +1005,26 @@ def get_human_offense_play(
         print("\n  *** 4TH DOWN DECISION ***")
         print("  " + "-" * 40)
 
-        # Calculate field goal distance
-        fg_dist = fg_distance(state.ball_position)
+        # Calculate field goal distance and chart-backed coach note
+        advice = _coach_field_goal_advice(easy_helper, game)
+        fg_dist = advice.statistical_distance
 
         # Punt option
         print("    [P] PUNT              - Kick the ball away")
 
         # Field goal option with distance and recommendation
         if field_goal_in_range(game):
-            if fg_dist <= 35:
-                fg_note = "(Good range)"
-            elif fg_dist <= 45:
-                fg_note = "(Makeable)"
-            elif fg_dist <= 55:
-                fg_note = "(Long - risky)"
+            if easy_helper is None:
+                if fg_dist <= 35:
+                    fg_note = "(Good range)"
+                elif fg_dist <= 45:
+                    fg_note = "(Makeable)"
+                elif fg_dist <= 55:
+                    fg_note = "(Long - risky)"
+                else:
+                    fg_note = "(Very long - low %)"
             else:
-                fg_note = "(Very long - low %)"
+                fg_note = _field_goal_menu_note(advice, easy_helper)
             print(f"    [F] FIELD GOAL        - {fg_dist}-yard attempt {fg_note}")
         else:
             print(f"    [F] Field Goal        - {fg_dist}-yard attempt (Out of range)")
@@ -998,7 +1033,7 @@ def get_human_offense_play(
         print(f"    [G] GO FOR IT         - Run a play (4th and {state.yards_to_go})")
 
         # Determine default based on field position
-        default_4th, default_4th_name = _fourth_down_default(game, state)
+        default_4th, default_4th_name = _fourth_down_default(game, state, easy_helper)
 
         print("\n  " + "-" * 40)
         print(f"  [Enter] = {default_4th_name} (default)")
@@ -1015,6 +1050,8 @@ def get_human_offense_play(
             elif choice == "F":
                 if not field_goal_in_range(game):
                     print("  Field goal is out of range from here - choose another play")
+                    continue
+                if not _confirm_field_goal_choice(easy_helper, game):
                     continue
                 return PlayType.FIELD_GOAL, no_huddle, False, False, False, False
             elif choice == "T":
@@ -1061,9 +1098,12 @@ def get_human_offense_play(
 
     # Show FG/Punt options on non-4th down (for strategic kicks or time pressure)
     if state.down < 4:
-        fg_dist = fg_distance(state.ball_position)
+        advice = _coach_field_goal_advice(easy_helper, game)
+        fg_dist = advice.statistical_distance
+        note = _field_goal_menu_note(advice, easy_helper)
+        suffix = f" {note}" if note else ""
         print("\n  SPECIAL TEAMS (early kick options):")
-        print(f"    [F] {'Field Goal':15} - {fg_dist}-yard attempt")
+        print(f"    [F] {'Field Goal':15} - {fg_dist}-yard attempt{suffix}")
         print(f"    [P] {'Punt':15} - Kick the ball away")
 
     # Show No Huddle toggle option and timeout
@@ -1229,6 +1269,8 @@ def get_human_offense_play(
         elif choice_clean == "F":
             if out_of_bounds or in_bounds:
                 print("  Field goals have no sideline designation; they ignore + and -")
+            if not _confirm_field_goal_choice(easy_helper, game):
+                continue
             return PlayType.FIELD_GOAL, no_huddle, False, False, call_timeout, False
 
         print("  Invalid choice. Enter 1-9, Q, H, S, K, N, T, P, F (add '+'/'-' for OOB/IB)")
@@ -3556,7 +3598,7 @@ def resume_game(
     if resolved_coach_assist != "off":
         cpu_chart = away_chart if human_is_home else home_chart
         easy_mode_helper = create_easy_mode_helper(
-            human_chart, cpu_chart, resolved_coach_assist
+            human_chart, cpu_chart, resolved_coach_assist, difficulty
         )
     else:
         easy_mode_helper = None
@@ -4360,7 +4402,7 @@ def run_interactive_game(
     # Coach assist is independent of CPU difficulty.
     if resolved_coach_assist != "off":
         easy_mode_helper = create_easy_mode_helper(
-            human_chart, cpu_chart, resolved_coach_assist
+            human_chart, cpu_chart, resolved_coach_assist, difficulty
         )
     else:
         easy_mode_helper = None
