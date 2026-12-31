@@ -13,7 +13,7 @@ async function findEnabledProcedure(page) {
     page.getByRole('button', { name: 'KICK XP (1 PT)', exact: true }),
     page.getByRole('button', { name: /^\[1\]/ }),
     ...['TAKE TOUCHBACK', 'CONTINUE', 'VIEW FINAL SCORE', 'NORMAL PUNT', 'EXECUTE PLAY',
-        'START OVERTIME', 'HEADS', 'RECEIVE']
+        'TRY ANYWAY', 'START OVERTIME', 'HEADS', 'RECEIVE']
       .map(name => page.getByRole('button', { name, exact: true })),
   ]
   for (const control of controls) {
