@@ -260,6 +260,10 @@ hands the ball to that kicker at the kickoff spot. UI layers must use these quer
 rather than inferring halftime from one API path or guessing the kicker from
 possession; the web API reports `halftime_pending` in every game state.
 
+The same game-state payload reports `untimed_down_pending` directly from
+`engine.has_untimed_down()`. The browser shows a non-blocking untimed-down notice while
+the engine requires the extra play and clears it from the next game state.
+
 ## OpenCode project permissions
 
 `opencode.json` adapts the Bowl Bound project template to native OpenCode V2

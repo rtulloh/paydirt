@@ -96,6 +96,7 @@ const PlayingPhase = () => {
     kickoffOnsideEligible,
     kickoffOnsideReason,
     halftimePending,
+    untimedDownPending,
     overtimePending,
     otCoinTossPending,
     otDecisionType,
@@ -1316,6 +1317,20 @@ const PlayingPhase = () => {
         homeScoreFlash={homeScoreFlash}
         awayScoreFlash={awayScoreFlash}
       />
+
+      {untimedDownPending && (
+        <div
+          role="status"
+          className="mx-4 mt-3 rounded-lg border-2 border-amber-300 bg-amber-900/80 px-4 py-3 text-center text-amber-50 shadow-lg"
+        >
+          <div className="font-bold uppercase tracking-wider">
+            UNTIMED DOWN — Accepted foul at 0:00
+          </div>
+          <div className="text-sm text-amber-100">
+            The quarter cannot end on an accepted defensive or offsetting foul. One untimed play remains.
+          </div>
+        </div>
+      )}
 
       <div className="flex-shrink-0 px-4 py-4">
         <FootballField 

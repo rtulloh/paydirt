@@ -177,4 +177,24 @@ describe('PlayingPhase rule explanations', () => {
     expect(screen.getByText(narrative)).toBeInTheDocument();
     expect(useGameStore.getState().playLog).toHaveLength(1);
   });
+
+  it('shows an engine untimed-down notice at 0:00 and clears it after the play', async () => {
+    useGameStore.setState({
+      ...initialState, gameId: 'untimed-game', playerOffense: true, humanIsHome: true,
+      homeTeam: { short_name: 'BAL' }, awayTeam: { short_name: 'CIN' },
+      quarter: 2, timeRemaining: 0, untimedDownPending: true, playLog: [],
+    }, true);
+    render(<PlayingPhase />);
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(/UNTIMED DOWN/i);
+    expect(notice).toHaveTextContent(/accepted defensive or offsetting foul/i);
+
+    await act(async () => {
+      useGameStore.getState().updateGameState({
+        quarter: 3, time_remaining: 900, untimed_down_pending: false, game_over: false,
+      });
+    });
+    expect(screen.queryByText(/UNTIMED DOWN/i)).not.toBeInTheDocument();
+  });
+
 });
