@@ -194,6 +194,26 @@ and obtain explicit approval before the production change. Documentation-only
 and release-metadata changes do not require invented behavior tests; run
 applicable existing checks.
 
+## Use EverythingMemory as the Project Knowledge Store
+
+Treat EverythingMemory as the project's durable knowledge store and use it
+proactively without waiting to be asked.
+
+- Before planning, changing work, or answering questions that depend on prior
+  context, query memory with `e_gather(action="find", ...)` and `e_read` the
+  relevant records. Search for prior decisions, issue history, play-test
+  outcomes, validation results, and environment findings first.
+- After meaningful work, immediately record durable facts: completed fixes,
+  merges, exact commit identities and pushes, validation commands and outcomes,
+  CI and play-test results, filed or closed issues, decisions, open risks, and
+  environment or sandbox findings.
+- Keep one fact per SR with useful `label:value` properties such as `repo:`,
+  `branch:`, `commit:`, `issue:`, `status:`, and `worktree:`. Search before
+  ingesting, link evolving facts with `e_ingest(adjusts=[...])`, and use
+  `e_correct` for facts that were wrong.
+- Never store private charts, raw historical source data, credentials, or
+  ignored local audits in memory.
+
 ## Code Review
 
 For nontrivial changes, follow [docs/code-review.md](docs/code-review.md): use a
