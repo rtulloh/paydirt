@@ -59,3 +59,19 @@ it('accepts a component entry after an authoritative response without history',(
   {description:'Engine kickoff'},{description:'OT coin toss'},
  ]);
 });
+
+it('retains engine box-score stats across updates and clears them on reset',()=>{
+ useGameStore.getState().reset();
+ const home_stats={total_yards:342,rushing_yards:131};
+ const away_stats={total_yards:280,rushing_yards:90};
+ useGameStore.getState().updateGameState({home_stats,away_stats});
+ useGameStore.getState().updateGameState({quarter:4,time_remaining:0});
+ expect(useGameStore.getState()).toMatchObject({homeStats:home_stats,awayStats:away_stats});
+ useGameStore.getState().reset();
+ expect(useGameStore.getState()).toMatchObject({homeStats:null,awayStats:null});
+});
+it('restores final box-score stats from a saved game',()=>{
+ const home_stats={total_yards:342};
+ useGameStore.getState().restoreSession({game_id:'box',game_state:{game_over:true,home_team:{},away_team:{},home_stats,away_stats:{total_yards:280}}});
+ expect(useGameStore.getState()).toMatchObject({homeStats:home_stats,awayStats:{total_yards:280}});
+});

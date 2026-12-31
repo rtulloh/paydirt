@@ -154,6 +154,8 @@ test('season final after a resolved penalty saves one result without a phantom c
   })
   await expect(page.getByText('PENALTY ON THE PLAY!',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:/^\[1\]/}).click()
+  await expect(page.getByRole('button',{name:'VIEW FINAL SCORE',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'VIEW FINAL SCORE',exact:true}).click()
   await expect(page.getByTestId('game-over')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
   const final=await page.evaluate(async campaignId=>{

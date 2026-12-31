@@ -1688,6 +1688,18 @@ class PaydirtGameEngine:
         self._record_opening_kicker(kicking_home)
         if kickoff_spot is None:
             kickoff_spot = self.season_rules.kickoff.kickoff_spot
+        kicking_chart = self.state.home_chart if kicking_home else self.state.away_chart
+        receiving_chart = self.state.away_chart if kicking_home else self.state.home_chart
+        # Mirror kickoff(): history derives the pre-kick origin from this context.
+        self.last_kickoff_context = {
+            "spot": kickoff_spot,
+            "kicking_home": kicking_home,
+            "field_position": format_field_position_with_team(
+                kickoff_spot,
+                kicking_chart.peripheral.short_name,
+                receiving_chart.peripheral.short_name,
+            ),
+        }
         # Roll offensive dice
         dice_roll, _dice_desc = roll_chart_dice()
 
@@ -1697,12 +1709,8 @@ class PaydirtGameEngine:
         # The ball travels 12 yards from the kickoff spot. From the receiving
         # team's perspective the spot is mirrored (100 - kicker position).
         ball_position_from_kicker = kickoff_spot + 12
-        kicker = (
-            self.state.home_chart if kicking_home else self.state.away_chart
-        ).peripheral.short_name
-        receiver = (
-            self.state.away_chart if kicking_home else self.state.home_chart
-        ).peripheral.short_name
+        kicker = kicking_chart.peripheral.short_name
+        receiver = receiving_chart.peripheral.short_name
 
         if kicking_team_recovers:
             # Kicking team gets the ball at the recovered spot.

@@ -76,7 +76,7 @@ it.each(['transport','http'])('shows a rejected penalty choice (%s) and keeps bo
  expect(screen.queryByText('PENALTY ON THE PLAY!')).toBeNull();
 });
 
-it.each([true, false])('keeps an expired-clock kickoff touchdown in playing only while a try is owed (%s)', async pendingPat => {
+it.each([true, false])('keeps an expired-clock kickoff touchdown in playing until the try resolves or final is acknowledged (%s)', async pendingPat => {
  gameFetch.mockResolvedValueOnce({ok:true,json:async()=>({
   game_state:{...state,is_kickoff:false,pending_pat:pendingPat,game_over:true,quarter:4,time_remaining:0},
   result:{description:'Kickoff fumble recovered for a touchdown',touchdown:true,turnover:true},
@@ -88,8 +88,13 @@ it.each([true, false])('keeps an expired-clock kickoff touchdown in playing only
  expect(gameFetch).toHaveBeenCalledTimes(1);
  expect(useGameStore.getState().gameOver).toBe(true);
  expect(useGameStore.getState().pendingPat).toBe(pendingPat);
- expect(useGameStore.getState().gamePhase).toBe(pendingPat?'playing':'gameOver');
- if(pendingPat) expect(screen.getByRole('button',{name:'Try kick'})).toBeVisible();
+ expect(useGameStore.getState().gamePhase).toBe('playing');
+ if(pendingPat) {
+  expect(screen.getByRole('button',{name:'Try kick'})).toBeVisible();
+ } else {
+  fireEvent.click(screen.getByRole('button',{name:'VIEW FINAL SCORE'}));
+  expect(useGameStore.getState().gamePhase).toBe('gameOver');
+ }
 });
 
 it('automatically takes a CPU-owned kickoff touchdown try exactly once', async () => {

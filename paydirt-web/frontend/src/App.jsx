@@ -121,6 +121,9 @@ function GameApp() {
         awayTeam={useGameStore.getState().awayTeam} 
         homeScore={useGameStore.getState().homeScore} 
         awayScore={useGameStore.getState().awayScore} 
+        homeStats={useGameStore.getState().homeStats}
+        awayStats={useGameStore.getState().awayStats}
+        playLog={useGameStore.getState().playLog}
         onNewGame={handleNewGame} 
       />;
     default:
@@ -192,6 +195,8 @@ const handleSaveGame = () => {
     awayTeam: state.awayTeam,
     homeScore: state.homeScore,
     awayScore: state.awayScore,
+    homeStats: state.homeStats,
+    awayStats: state.awayStats,
     quarter: state.quarter,
     timeRemaining: state.timeRemaining,
     possession: state.possession,

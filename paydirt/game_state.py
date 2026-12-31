@@ -3,7 +3,7 @@ Game state dataclasses for the Paydirt game engine.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Optional
 
 from .chart_loader import TeamChart
@@ -47,6 +47,8 @@ class TeamStats:
     # Not a dataclass field: save_game persists this only for incomplete legacy
     # records, without changing the statistics/API schema.
     _turnover_breakdown_complete = True
+    # Not a dataclass field: legacy replays may not carry box-score stats at all.
+    _box_score_recorded = True
     # Optional checkpoint/CLI metadata: absent legacy kicking coverage is unknown.
     _field_goal_stats = None
     _offensive_attempt_stats = None
@@ -55,6 +57,29 @@ class TeamStats:
     def net_passing_yards(self) -> int:
         """Return team passing yardage after sack losses, without altering saves."""
         return self.passing_yards - self.sack_yards
+
+
+def team_stats_to_dict(stats: TeamStats | None) -> dict[str, int | None] | None:
+    """Serialize engine team statistics for box-score display.
+
+    Args:
+        stats: Team statistics owned by the engine state, or ``None`` when absent.
+
+    Returns:
+        A box-score mapping, or ``None`` when the stats were never recorded
+        (such as a legacy replay without complete box-score data). Legacy
+        records without a complete turnover breakdown report the unknown
+        interception and fumble components as ``None`` instead of inventing
+        zeroes.
+    """
+    if stats is None or not getattr(stats, "_box_score_recorded", True):
+        return None
+    box: dict[str, int | None] = asdict(stats)
+    if not getattr(stats, "_turnover_breakdown_complete", True):
+        box["interceptions_thrown"] = None
+        box["fumbles_lost"] = None
+    box["net_passing_yards"] = stats.net_passing_yards
+    return box
 
 
 @dataclass

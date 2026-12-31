@@ -80,6 +80,8 @@ describe('Replay Functionality', () => {
       pendingPat: true,
       pendingTryQuarter: 3,
       playLog: [{ description: 'Test play' }],
+      homeStats: { total_yards: 342, net_passing_yards: 212 },
+      awayStats: { total_yards: 280, net_passing_yards: 202 },
     })
     
     const store = useGameStore.getState()
@@ -92,6 +94,8 @@ describe('Replay Functionality', () => {
     expect(result.game_state.ball_position).toBe(45)
     expect(result.game_state.player_offense).toBe(false)
     expect(result.game_state.pending_try_quarter).toBe(3)
+    expect(result.game_state.home_stats).toEqual({ total_yards: 342, net_passing_yards: 212 })
+    expect(result.game_state.away_stats).toEqual({ total_yards: 280, net_passing_yards: 202 })
     expect(result.play_history).toHaveLength(1)
     
     // Verify it was saved to localStorage
@@ -167,6 +171,48 @@ describe('Replay Functionality', () => {
     expect(state.possession).toBe('away')
     expect(state.playerOffense).toBe(false)
     expect(state.pendingTryQuarter).toBe(3)
+  })
+
+  it('sends and retains box-score stats across replay load', async () => {
+    const homeStats = { first_downs: 18, total_yards: 342, net_passing_yards: 212 }
+    const awayStats = { first_downs: 12, total_yards: 280, net_passing_yards: 202 }
+    global.localStorage.setItem('paydirt_replay', JSON.stringify({
+      replay_data: {
+        season: '2026',
+        game_state: {
+          game_id: 'game_test123',
+          home_team: { id: 'Ironclads', name: 'Harbor Bay Ironclads', short_name: 'HBI' },
+          away_team: { id: 'Thunderhawks', name: 'Metro City Thunderhawks', short_name: 'MCT' },
+          home_score: 21, away_score: 17, quarter: 4, time_remaining: 0,
+          home_stats: homeStats, away_stats: awayStats,
+        },
+        play_history: [],
+      },
+      savedAt: '2024-01-01T00:00:00Z',
+    }))
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        game_id: 'game_loaded',
+        difficulty: 'medium',
+        game_state: {
+          home_team: { id: 'Ironclads', short_name: 'HBI' },
+          away_team: { id: 'Thunderhawks', short_name: 'MCT' },
+          home_score: 21, away_score: 17, quarter: 4, time_remaining: 0,
+          home_stats: homeStats, away_stats: awayStats,
+        },
+      }),
+    })
+
+    await useGameStore.getState().loadReplay()
+
+    expect(useGameStore.getState().homeStats).toEqual(homeStats)
+    expect(useGameStore.getState().awayStats).toEqual(awayStats)
+    const call = global.fetch.mock.calls.find(([url]) => String(url).includes('/api/game/load-replay'))
+    expect(call).toBeTruthy()
+    const sent = JSON.parse(call[1].body)
+    expect(sent.replay_data.game_state.home_stats).toEqual(homeStats)
+    expect(sent.replay_data.game_state.away_stats).toEqual(awayStats)
   })
 
   it('keeps a legacy play-log entry byte-for-byte through save and load', async () => {

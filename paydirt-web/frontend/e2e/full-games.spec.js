@@ -76,7 +76,11 @@ async function completeGame(page, request, gameId) {
     quarters.add(state.quarter)
     const penaltyVisible = await page.getByText('PENALTY ON THE PLAY!', { exact: true }).isVisible()
     if (state.gameOver && !state.pendingPat && !penaltyVisible) {
-      await expect(page.getByTestId('game-over'), 'Engine final state must reach the final-score screen').toBeVisible()
+      const gameOver = page.getByTestId('game-over')
+      const viewFinalScore = page.getByRole('button', { name: 'VIEW FINAL SCORE', exact: true })
+      await expect.poll(async () => (await gameOver.isVisible()) || (await viewFinalScore.isVisible())).toBe(true)
+      if (await viewFinalScore.isVisible()) await viewFinalScore.click()
+      await expect(gameOver, 'Engine final state must reach the final-score screen').toBeVisible()
       const res = await request.get(backendURL + '/api/game/state/' + gameId)
       expect(res.ok()).toBeTruthy()
       const final = await res.json()
