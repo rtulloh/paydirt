@@ -206,8 +206,9 @@ async function completeGame(page, request, gameId) {
     const pending = page.waitForResponse(r => r.url().endsWith('/api/game/' + endpoint) && r.request().method() === 'POST', { timeout: 5_000 })
       .then(response => { receivedResponse = response }, error => { responseError = error })
     await button.click()
-    // A defense click may only reveal the asynchronously arriving CPU kick
-    // decision. Wait for either execution or the next required UI action.
+    // A click may reveal an asynchronously arriving CPU kick decision, a punt
+    // options panel, or a long-shot field-goal warning. Wait for either
+    // execution or the next required UI action.
     let followup
     let cpuConfirmation = false
     await expect.poll(async () => {
@@ -215,8 +216,13 @@ async function completeGame(page, request, gameId) {
       if (receivedResponse) return true
       const normalPunt = page.getByRole('button', { name: 'NORMAL PUNT', exact: true })
       const cpuExecute = page.getByRole('button', { name: 'EXECUTE PLAY', exact: true })
+      const tryAnyway = page.getByRole('button', { name: 'TRY ANYWAY', exact: true })
       if (await normalPunt.isVisible()) {
         followup = normalPunt
+        return true
+      }
+      if (await tryAnyway.isVisible()) {
+        followup = tryAnyway
         return true
       }
       if (await cpuExecute.isVisible()) {
@@ -245,7 +251,8 @@ async function completeGame(page, request, gameId) {
         // can still return defensive_timeout_used.
         humanDefensiveTimeouts++
         expect(state.playerOffense).toBe(false)
-        expect(sent.player_play).toBe(['P', 'F'].includes(sent.cpu_play) ? 'A' : lastDefenseCall)
+        const confirmedCpuKick = state.down === 4 && ['P', 'F'].includes(sent.cpu_play)
+        expect(sent.player_play).toBe(confirmedCpuKick ? 'A' : lastDefenseCall)
         expect(remaining).toBe(state.humanTimeouts - 1)
       } else {
         expect(state.playerOffense, 'Unrequested defensive timeout must be the CPU defence').toBe(true)
@@ -260,7 +267,11 @@ async function completeGame(page, request, gameId) {
         // A confirmed CPU kick uses A as a placeholder; its formation is not
         // used by kick resolution. Ordinary plays must use the selected call.
         const cpuKick = ['P', 'F'].includes(sent.cpu_play)
-        expect(sent.player_play).toBe(cpuKick ? 'A' : lastDefenseCall)
+        // Only a confirmed fourth-down CPU kick uses A as the defense
+        // placeholder; an end-of-half kick on an earlier down retains the
+        // human's selected defense call, which kick resolution ignores.
+        const confirmedCpuKick = cpuKick && state.down === 4
+        expect(sent.player_play).toBe(confirmedCpuKick ? 'A' : lastDefenseCall)
         if (!cpuKick) defensiveCalls.add(sent.player_play)
       }
       await expect.poll(async () => (await snapshot(page)).selectedModifier).toBeNull()
