@@ -157,6 +157,8 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
           const offenseCall = play.offenseCall || legacyCallName(play.offensePlay, LEGACY_OFFENSE_CALL_NAMES);
           const defenseCall = play.defenseCall || legacyCallName(play.defensePlay, LEGACY_DEFENSE_CALL_NAMES);
           const resultText = play.narrative || play.description || play.headline || '';
+          const isPuntPlay = offenseCall.split('[')[0].trim().toLowerCase() === 'punt';
+          const puntCancelled = isPuntPlay && resultText.toLowerCase().includes('punt result cancelled');
           return (
           <div
             key={index}
@@ -215,9 +217,9 @@ const PlayLogDisplay = ({ plays = [], onPlayClick, showHeading = true }: PlayLog
               <div className="text-xs text-amber-200 mt-1">{play.ruleExplanation}</div>
             )}
             
-            {play.yards !== undefined && play.yards !== 0 && resultText && (
+            {play.yards !== undefined && play.yards !== 0 && resultText && !puntCancelled && (
               <div className={`text-xs ${play.yards > 0 ? 'text-green-400' : 'text-red-400'}`}>
-                {resultText.toLowerCase().includes('punt') ?
+                {isPuntPlay ?
                   `Punt: ${Math.abs(play.yards)} yards` : 
                   play.yards > 0 ? `+${play.yards} yards` : `${play.yards} yards`}
               </div>

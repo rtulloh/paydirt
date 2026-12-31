@@ -220,3 +220,41 @@ describe('PlayLogDisplay rule explanations', () => {
     expect(screen.queryByText(/QB sneak rule/)).not.toBeInTheDocument();
   });
 });
+
+describe('PlayLogDisplay punt penalties', () => {
+  it('omits the yardage line when a punt is cancelled by an accepted penalty', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 4, timeRemaining: 275, down: 4, yardsToGo: 5,
+      offenseCall: 'Punt[no-huddle]', defenseCall: 'Standard (A)',
+      description: 'DEF 10 accepted; punt result cancelled. 1st & 10 at BAL 40.',
+      yards: 10,
+    }]} />);
+
+    expect(screen.getByText('DEF 10 accepted; punt result cancelled. 1st & 10 at BAL 40.')).toBeInTheDocument();
+    expect(screen.queryByText('Punt: 10 yards')).not.toBeInTheDocument();
+    expect(screen.queryByText('+10 yards')).not.toBeInTheDocument();
+  });
+
+  it('shows punt yardage when the receiving team keeps a penalized punt result', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 3, timeRemaining: 97, down: 4, yardsToGo: 5,
+      offenseCall: 'Punt', defenseCall: 'Standard (A)',
+      description: 'Receiving team keeps result + 10 yards to BAL 42.',
+      yards: 56,
+    }]} />);
+
+    expect(screen.getByText('Punt: 56 yards')).toBeInTheDocument();
+    expect(screen.queryByText('+56 yards')).not.toBeInTheDocument();
+  });
+
+  it('shows punt yardage for an ordinary punt', () => {
+    render(<PlayLogDisplay plays={[{
+      quarter: 1, timeRemaining: 600, down: 4, yardsToGo: 8,
+      offenseCall: 'Punt', defenseCall: 'Standard (A)',
+      description: 'Punt 55 yards, downed at BAL 20.',
+      yards: 55,
+    }]} />);
+
+    expect(screen.getByText('Punt: 55 yards')).toBeInTheDocument();
+  });
+});
