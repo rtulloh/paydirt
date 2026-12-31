@@ -177,6 +177,37 @@ def test_easy_prefers_supported_estimates_to_sparse_perfection() -> None:
     assert helper.suggest_offense_plays(3, 10, 0) == []
 
 
+def test_easy_limited_coverage_medium_and_long_can_enter_top_three() -> None:
+    roll_weights = chart_roll_weights()
+    total_weight = sum(roll_weights.values())
+    limited_rolls: list[int] = []
+    covered_weight = 0
+    for roll in (25, 24, 23, 26, 22, 35, 34):
+        limited_rolls.append(roll)
+        covered_weight += roll_weights[roll]
+        if covered_weight / total_weight >= 0.35:
+            break
+    limited_rows = {roll: "15" for roll in limited_rolls}
+    chart = OffenseChart(
+        line_plunge={roll: "2" for roll in range(10, 40)},
+        off_tackle={roll: "2" for roll in range(10, 40)},
+        screen={roll: "4" for roll in range(10, 40)},
+        short_pass={roll: "4" for roll in range(10, 40)},
+        te_short_long={roll: "10" if roll in range(22, 40) else "4" for roll in range(10, 40)},
+        medium_pass=limited_rows,
+        long_pass=limited_rows,
+    )
+    helper = EasyModeHelper(SimpleNamespace(offense=chart, defense=None))
+
+    suggestions = helper.suggest_offense_plays(3, 9, 3)
+
+    assert {"Med", "Long"} <= {suggestion["play"] for suggestion in suggestions}
+    for play in ("Med", "Long"):
+        suggestion = next(item for item in suggestions if item["play"] == play)
+        assert suggestion["limited_data"] is True
+        assert "limited chart data" in suggestion["explanation"]
+
+
 def test_easy_analysis_is_read_only_and_empty_data_is_safe() -> None:
     helper = coaching_helper()
     chart = helper.team_analyzer.offense.chart

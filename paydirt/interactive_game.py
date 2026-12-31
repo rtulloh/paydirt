@@ -136,11 +136,26 @@ def _coach_offense_chart_default(easy_helper, state, game=None) -> str | None:
     suggest = getattr(easy_helper, "suggest_offense_plays", None)
     if not callable(suggest):
         return None
+    quarter = getattr(state, "quarter", None)
+    time_remaining = getattr(state, "time_remaining", None)
+    score_diff = timeouts_remaining = None
+    if (
+        game is not None
+        and getattr(game, "state", None) is not None
+        and quarter is not None
+        and time_remaining is not None
+    ):
+        score_diff, timeouts_remaining = _coach_assist_clock_context(game, True)
     suggestions = suggest(
         state.down, state.yards_to_go, 3,
         ball_position=getattr(state, "ball_position", None),
         history=getattr(game, "offensive_call_history", None) if game is not None else None,
         is_home=getattr(state, "is_home_possession", None),
+        record_recommendation=state.down != 4,
+        quarter=quarter,
+        time_remaining=time_remaining,
+        score_diff=score_diff,
+        timeouts_remaining=timeouts_remaining,
     )
     if not suggestions:
         return None
@@ -1532,13 +1547,18 @@ def _show_easy_mode_helper(
             state.down, state.yards_to_go, 3, ball_position=state.ball_position,
             history=getattr(game, "offensive_call_history", None),
             is_home=getattr(state, "is_home_possession", None),
+            record_recommendation=state.down != 4,
+            quarter=state.quarter,
+            time_remaining=state.time_remaining,
+            score_diff=score_diff,
+            timeouts_remaining=timeouts_remaining,
         )
         recommendation = (
             OFFENSE_CHART_KEYS.get(suggestions[0]["play"]) if suggestions else None
         )
         print("\n  === COACH ASSIST (Play Suggestions) ===")
         print("  Numeric chart estimates, not conversion odds against a defense.")
-        print("  Ordering favors your team identity and avoids repeating recent calls.")
+        print("  Ordering favors your team identity and avoids repeating recent calls or suggestions.")
         print("  Excluded: penalties, turnovers, breakaways, symbolic results, and missing rows.")
         print("  " + "-" * 40)
         for i, s in enumerate(suggestions, 1):

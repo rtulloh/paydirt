@@ -106,10 +106,15 @@ recommendation and the top ordered offensive suggestion continue to be
 recalculated for each play's Enter default even after the verbose panel hides;
 `hints` shows that default without chart estimates, while `full` also displays
 the estimates. The offensive ordering favors your team's run/pass identity and
-avoids repeating recent calls while keeping the displayed chart estimates
-unchanged. On fourth down, an active helper puts the chart-aware special-teams default
+avoids repeating recent calls or recently displayed defaults while keeping the
+displayed chart estimates unchanged. It also follows the game script: protecting
+a lead in the two-minute or late-game windows ranks runs first, while trailing
+late or stopping the clock favors passes, matching the panel's clock tip, and
+each suggestion's explanation says when identity or game script adjusted the
+order. Limited-coverage plays can be suggested
+when they fit the situation, with their chart-coverage caveat shown. On fourth down, an active helper puts the chart-aware special-teams default
 (Field Goal when offered and the kicking team's chart make probability is at
-least 35%, otherwise Punt) in the Enter prompt instead of a chart play. Inside the opponent's 5-yard line, the chart advice ranks runs ahead
+least 35%, otherwise Punt) in the Enter prompt instead of a chart play. Inside the opponent's 20-yard line, Long Pass is excluded from suggestions; inside the 5-yard line, the chart advice ranks runs ahead
 of passes, and at 1 yard to go it defaults to QB Sneak (`Q`). With coach assist
 `off`, the legacy situational defaults apply.
 In two-minute and late-game situations, the panel's tip names relevant clock

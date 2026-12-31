@@ -778,6 +778,7 @@ def _start_owed_overtime(game: dict[str, Any], engine) -> bool:
 
 
 COACH_ASSIST_LEVELS = ("off", "hints", "full")
+COACH_SUGGESTION_HISTORY_VERSION = 2
 _OFFENSE_CHART_KEYS = {
     "Line Plunge": "1",
     "Off Tackle": "2",
@@ -875,6 +876,14 @@ def _coach_observations(game: dict[str, Any]) -> dict[str, list[Any]]:
         if not isinstance(observations.get(key), list):
             observations[key] = []
     return observations
+
+
+def _coach_suggestion_history(game: dict[str, Any]) -> list[dict[str, Any]]:
+    history = game.get("coach_suggestion_history")
+    if not isinstance(history, list):
+        history = []
+        game["coach_suggestion_history"] = history
+    return history
 
 
 def _coach_helper(game: dict[str, Any]) -> EasyModeHelper | None:
@@ -994,7 +1003,10 @@ def _sync_coach_side(game: dict[str, Any], player_offense: bool) -> None:
 
 
 def _coach_response_fields(
-    game: dict[str, Any], player_offense: bool
+    game: dict[str, Any],
+    player_offense: bool,
+    *,
+    record_offense_recommendation: bool = True,
 ) -> dict[str, Any]:
     available = _coach_available(game)
     mode = _effective_coach_assist(game)
@@ -1027,8 +1039,10 @@ def _coach_response_fields(
             "clock_tip": "",
         }
 
+    score_diff, timeouts_remaining = _human_clock_context(game)
     ordered_suggestions: list[dict[str, Any]] = []
     if player_offense:
+        suggestion_history = _coach_suggestion_history(game)
         for suggestion in helper.suggest_offense_plays(
             state.down,
             state.yards_to_go,
@@ -1036,6 +1050,14 @@ def _coach_response_fields(
             ball_position=state.ball_position,
             history=getattr(game["engine"], "offensive_call_history", None),
             is_home=state.is_home_possession,
+            recommendation_history=suggestion_history,
+            record_recommendation=(
+                record_offense_recommendation and state.down != 4
+            ),
+            quarter=state.quarter,
+            time_remaining=state.time_remaining,
+            score_diff=score_diff,
+            timeouts_remaining=timeouts_remaining,
         ):
             key = _OFFENSE_CHART_KEYS.get(str(suggestion.get("play")))
             if key is None:
@@ -1057,7 +1079,6 @@ def _coach_response_fields(
             )
     suggestions = ordered_suggestions if mode == "full" else []
 
-    score_diff, timeouts_remaining = _human_clock_context(game)
     clock_tip = helper.get_clock_advice(
         state.quarter,
         state.time_remaining,
@@ -1105,7 +1126,7 @@ def _coach_response_fields(
     briefing_id = int(game.get("coach_briefing_id", 0) or 0)
     briefing = {
         "briefing_id": briefing_id,
-        "auto_open": briefing_id != game.get("coach_consumed_briefing_id"),
+        "auto_open": game.get("coach_panel_hidden") is not True,
         "mode": mode,
         "side": "offense" if player_offense else "defense",
         "own_lines": helper.own_coaching_lines(player_offense),
@@ -1198,6 +1219,19 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         can_go_for_two = game["engine"].season_rules.two_point_conversion
 
     engine = game["engine"]
+    ot_coin_toss_pending = _overtime_toss_pending(engine)
+    record_offense_recommendation = (
+        player_offense
+        and game.get("opening_kickoff_resolved", True)
+        and not is_kickoff
+        and not pending_pat
+        and not engine.state.game_over
+        and not engine.halftime_pending()
+        and not overtime_pending
+        and not ot_coin_toss_pending
+        and not engine.has_pending_end_zone_interception
+        and engine.state.down in (1, 2, 3)
+    )
     pending_try_quarter = None
     if pending_pat:
         pending_try_quarter = engine.pending_try_quarter()
@@ -1256,7 +1290,7 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         kickoff_onside_reason=kickoff_onside_reason,
         is_overtime=game["engine"].state.is_overtime,
         overtime_pending=overtime_pending,
-        ot_coin_toss_pending=_overtime_toss_pending(game["engine"]),
+        ot_coin_toss_pending=ot_coin_toss_pending,
         ot_coin_toss_winner=(
             None if game["engine"].state.ot_coin_toss_winner_is_home is None
             else "home" if game["engine"].state.ot_coin_toss_winner_is_home else "away"
@@ -1280,7 +1314,11 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
         play_history=game.get("play_history", []),
         coach_panel_hidden=game.get("coach_panel_hidden") is True,
         field_goal_advice=_field_goal_advice_fields(game, player_offense),
-        **_coach_response_fields(game, player_offense),
+        **_coach_response_fields(
+            game,
+            player_offense,
+            record_offense_recommendation=record_offense_recommendation,
+        ),
     )
     return response
 
@@ -1533,6 +1571,8 @@ async def new_game(request: NewGameRequest):
         "coach_observations": _empty_coach_observations(),
         "coach_briefing_id": 0,
         "coach_side": None,
+        "opening_kickoff_resolved": False,
+        "coach_suggestion_history_version": COACH_SUGGESTION_HISTORY_VERSION,
     }
 
 
@@ -1566,8 +1606,6 @@ async def set_coach_assist(request: CoachAssistRequest) -> dict:
         _apply_coach_assist(game, mode)
     if request.coach_panel_hidden is not None:
         game["coach_panel_hidden"] = request.coach_panel_hidden
-        if not request.coach_panel_hidden:
-            game.pop("coach_consumed_briefing_id", None)
     return {"game_state": game_state_to_response(game)}
 
 
@@ -1982,10 +2020,6 @@ async def execute_play(request: PlayRequest):
         or result.pending_penalty_decision
         or result.penalty_applied
     )
-
-    if _effective_coach_assist(game) != "off":
-        # Consume the pre-snap briefing before the response can open a new possession's.
-        game["coach_consumed_briefing_id"] = game.get("coach_briefing_id")
 
     _record_coach_observation(
         game,
@@ -2587,6 +2621,7 @@ async def perform_kickoff(request: KickoffRequest):
     # Clear the kickoff flag - we're performing the kickoff now
     game["is_kickoff"] = False
     game["overtime_pending"] = False
+    game["opening_kickoff_resolved"] = True
 
     home_abbrev = game["home_team"].short_name or game["home_team"].id or "HOME"
     away_abbrev = game["away_team"].short_name or game["away_team"].id or "AWAY"
@@ -3180,6 +3215,10 @@ async def restore_game_checkpoint(request: RestoreCheckpointRequest) -> dict:
                 "human_is_home": session['human_is_home'],
                 "home_team": teams['home'], "away_team": teams['away']}
         game = restore_checkpoint(data, game)
+        game.pop("coach_consumed_briefing_id", None)
+        if game.get("coach_suggestion_history_version") != COACH_SUGGESTION_HISTORY_VERSION:
+            game.pop("coach_suggestion_history", None)
+        game["coach_suggestion_history_version"] = COACH_SUGGESTION_HISTORY_VERSION
         if game["engine"].state.is_overtime and not game["engine"].state.ot_coin_toss_resolved:
             game["overtime_pending"] = True
         elif "overtime_pending" in game:

@@ -67,17 +67,21 @@ rather than given an invented identity. In a mixed-season game where only one
 side is profiled, the controls remain available and only that side is
 described.
 
-In game, the engine-owned briefing appears once when possession changes to your
-side (and once at your first snap), then collapses to a **Coach: Hints/Full**
-chip while any late-game clock note stays visible. Select the chip to reopen the
-briefing, **Hide panel** to dismiss it, or **Scouting details** for the profiles,
-this-game observed samples, and definitions. **Hints** shows identity, scouting,
+In game, the engine-owned briefing stays open after each play and across
+possession changes until you dismiss it. Select **Hide panel** to collapse it to
+a **Coach: Hints/Full** chip while any late-game clock note stays visible; the
+hidden choice persists across possessions and saved-game resume. Select the chip
+to reopen the briefing, or **Scouting details** for the profiles, this-game
+observed samples, and definitions. **Hints** shows identity, scouting,
 clock guidance, and the ordered offensive default play without numeric
 estimates; **Full** adds chart-only offensive suggestions. The top three play
 buttons show rank and target-rate badges (`Default` for #1, then `Coach 2` and
 `Coach 3`), and the top suggestion remains the default play. The compact
 briefing shows only the top suggestion; **Scouting details** lists all three
-with their full chart metrics. **Off** restores the classic defaults
+with their full chart metrics. Suggestions blend team identity with the same
+game script as the clock note, so a run-first team or a late lead surfaces runs
+while a late deficit surfaces passes; the explanation names the adjustment.
+**Off** restores the classic defaults
 (Medium Pass `7` on ordinary offense and Standard `A` on ordinary defense) and
 hides the briefing. The briefing shows no PROE and no separate `Recommended:`
 line; the recommendation is expressed through the highlighted default play.

@@ -289,12 +289,25 @@ They do not resolve a particular defense, the priority chart, or secondary proce
 
 - Target rate and average yardage are conditional on the evaluated numeric cells.
 - Coverage describes how much chart probability was evaluated, not a confidence interval.
-- Coverage below 50% is marked limited and ranks behind better-supported estimates.
-- A perfect rate over sparse coverage is not evidence of guaranteed success.
-- Ordering favors the team's run/pass identity and discounts plays recently called
-  by the same side in a similar down/distance band, so the default leans toward
-  the team's style without fixating on one call. The numeric estimates above are
-  never altered by that ordering.
+- Coverage below 50% is marked limited and receives a bounded coverage discount
+  (down to 25% at zero coverage), so a clearly better limited-data play can enter
+  the top suggestions. Coverage below 10% is treated as sparse and still ranks
+  behind supported estimates; a perfect rate over sparse coverage is not evidence
+  of guaranteed success.
+- Ordering starts from the conditional target rate and blends it with a bounded
+  run/pass category preference derived from the team's shared run identity and,
+  when supplied, the game script (quarter, clock, score, and timeouts). Neutral
+  identity and neutral game script preserve the chart-only ordering. The late
+  windows use the same protect-lead, comeback, and clock-stopping rules as the
+  clock tip, with a milder Q3/Q4 lead of 14+ run preference, so a run-first team
+  can surface runs even when passes have higher raw chart rates and the top
+  suggestion agrees with the clock advice. Coverage (25-100%) and repetition
+  (30-100%) discounts still apply after the category blend. Displayed defaults
+  are recorded only for genuine human offensive play prompts, not kickoffs,
+  tries, or other transition states. The numeric estimates above are never
+  altered by that ordering.
+- Each suggestion's explanation discloses when limited or sparse coverage, team
+  identity, game script, a recent call, or a recent suggestion affected ordering.
 
 These are **not full-engine conversion odds**. Defensive helper suggestions use
 the shared conservative tendency policy and are not a model of unrevealed CPU
@@ -303,9 +316,11 @@ is reserved for 2 yards or fewer, Short Pass (`D`) starts at 2nd/3rd-and-6, and
 Long Pass (`E`) starts at 3rd-and-8. Blitz (`F`) is suggested only on a clear
 pressure down (3rd-and-6+ or 2nd-and-10+) when the human defense owns a
 blitz-heavy profile; opponent pass evidence alone does not trigger it.
-Inside the opponent's 5-yard line, run plays rank ahead of passes so the offense
-default does not favor a short pass merely because of its conditional chart
-target rate; the verbose tip also names the goal-line run preference. At 1 yard
+Inside the opponent's 20-yard line, Long Pass is excluded from coaching
+suggestions. Inside the opponent's 5-yard line, run plays rank ahead of passes
+so the offense default does not favor a short pass merely because of its
+conditional chart target rate; the verbose tip also names the goal-line run
+preference. At 1 yard
 to go, `hints` and `full` both default to QB Sneak (`Q`) and name it in the tip.
 On neutral early downs, a profiled opponent starts from its identity prior. Once
 at least three observations exist in the current situation class, matching the

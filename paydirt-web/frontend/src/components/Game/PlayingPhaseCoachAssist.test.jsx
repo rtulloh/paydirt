@@ -210,7 +210,7 @@ describe('PlayingPhase Coach Assist', () => {
     expect(within(drawer).queryByText('Opponent')).not.toBeInTheDocument();
   });
 
-  it('collapses a shown briefing after the first play and opens again on a new possession', () => {
+  it('keeps the briefing open after a play and across possessions until hidden', () => {
     const before = statePayload({
       home_team: { id: 'alpha', short_name: 'ALP', name: 'Synthetic Alpha', season: '2026' },
       away_team: { id: 'beta', short_name: 'BET', name: 'Synthetic Beta', season: '2026' },
@@ -226,12 +226,11 @@ describe('PlayingPhase Coach Assist', () => {
     const after = {
       ...before,
       down: 2,
-      coach_briefing: { ...before.coach_briefing, auto_open: false },
+      coach_briefing: { ...before.coach_briefing, auto_open: true },
     };
     act(() => useGameStore.getState().updateGameState(after));
-    expect(screen.queryByTestId('coach-briefing')).not.toBeInTheDocument();
-    expect(screen.getByTestId('coach-chip')).toHaveTextContent('Coach: Hints');
-    expect(screen.getByTestId('coach-clock-tip')).toHaveTextContent('Two-minute warning');
+    expect(screen.getByTestId('coach-briefing')).toBeVisible();
+    expect(screen.queryByTestId('coach-chip')).not.toBeInTheDocument();
     expect(screen.getByTestId('offense-mock')).toHaveAttribute('data-default', '6');
 
     act(() => useGameStore.getState().updateGameState({
@@ -241,6 +240,7 @@ describe('PlayingPhase Coach Assist', () => {
       coach_briefing: { ...hintsBriefing, briefing_id: 2, side: 'defense', auto_open: true },
     }));
     expect(screen.getByTestId('coach-briefing')).toBeVisible();
+    expect(screen.queryByTestId('coach-chip')).not.toBeInTheDocument();
   });
 
   it('keeps the briefing hidden across possession changes and resume until reopened', async () => {

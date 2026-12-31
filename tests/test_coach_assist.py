@@ -107,6 +107,48 @@ _RANKING_HISTORY_VALUES = {
 }
 
 
+def _gap_chart() -> OffenseChart:
+    """Synthetic chart where passes out-rate runs, like the BAL '25 chart gap."""
+    return OffenseChart(
+        line_plunge={roll: "10" if roll >= 34 else "0" for roll in range(10, 40)},
+        off_tackle={roll: "10" if roll >= 33 else "0" for roll in range(10, 40)},
+        end_run={roll: "10" if roll >= 33 else "0" for roll in range(10, 40)},
+        draw={roll: "10" if roll >= 34 else "0" for roll in range(10, 40)},
+        screen={roll: "10" if roll >= 23 else "0" for roll in range(10, 40)},
+        short_pass={roll: "10" if roll >= 21 else "0" for roll in range(10, 40)},
+        medium_pass={roll: "10" for roll in range(10, 40)},
+        te_short_long={roll: "10" if roll >= 20 else "0" for roll in range(10, 40)},
+    )
+
+
+def _gap_helper(run_bias: float = 0.0) -> EasyModeHelper:
+    profile = TeamTendencies()
+    if run_bias > 0:
+        profile = make_profile(offense_identity="run_first", run_bias=run_bias)
+    elif run_bias < 0:
+        profile = make_profile(offense_identity="pass_first", run_bias=run_bias)
+    chart = SimpleNamespace(
+        offense=_gap_chart(), defense=None, tendencies=profile,
+    )
+    return EasyModeHelper(chart, coach_assist="full")
+
+
+def _long_pass_chart() -> OffenseChart:
+    """Synthetic chart where Long Pass is the clear pre-red-zone leader."""
+    return OffenseChart(
+        draw={roll: "0" for roll in range(10, 40)},
+        short_pass={roll: "0" for roll in range(10, 40)},
+        long_pass={roll: "20" for roll in range(10, 40)},
+    )
+
+
+def _long_pass_helper() -> EasyModeHelper:
+    chart = SimpleNamespace(
+        offense=_long_pass_chart(), defense=None, tendencies=TeamTendencies(),
+    )
+    return EasyModeHelper(chart, coach_assist="full")
+
+
 def test_helper_scouting_tip_maps_team_and_opponent_identities() -> None:
     _, human, opponent = profiled_charts()
     helper = EasyModeHelper(human, opponent)
@@ -1046,6 +1088,84 @@ def test_suggest_offense_plays_breaks_cross_situation_two_play_fixation() -> Non
     assert suggestions[0]["is_pass"] is False
 
 
+def test_coach_offense_default_rotates_after_overridden_suggestion() -> None:
+    helper = _ranking_helper()
+    game = SimpleNamespace(offensive_call_history=[])
+    state = SimpleNamespace(
+        down=1, yards_to_go=10, ball_position=50, is_home_possession=True
+    )
+    picks: list[str | None] = []
+
+    for _ in range(3):
+        first = cli._coach_offense_chart_default(helper, state, game)
+        repeat = cli._coach_offense_chart_default(helper, state, game)
+        assert repeat == first
+        picks.append(first)
+        game.offensive_call_history.append({
+            "is_home": True,
+            "down": 1,
+            "distance": 10,
+            "play": PlayType.DRAW.value,
+        })
+
+    assert picks[0] == "6"
+    assert picks[1] != picks[0]
+    assert all(left != right for left, right in itertools.pairwise(picks))
+    assert len(helper.recommendation_history) == 3
+
+
+def test_suggest_offense_plays_explains_identity_ranking_adjustment() -> None:
+    suggestions = _ranking_helper(run_bias=0.8).suggest_offense_plays(1, 10, 4)
+
+    assert suggestions[0]["play"] == "Draw"
+    assert suggestions[0]["target_rate"] < max(s["target_rate"] for s in suggestions)
+    assert "identity" in suggestions[0]["explanation"].lower()
+
+
+def test_suggest_offense_plays_explains_recent_suggestion_discount() -> None:
+    helper = _ranking_helper()
+    recommendation_history = [{
+        "is_home": True,
+        "down": 1,
+        "distance": 10,
+        "play": PlayType.SHORT_PASS.value,
+    }]
+
+    suggestions = helper.suggest_offense_plays(
+        1,
+        10,
+        4,
+        is_home=True,
+        recommendation_history=recommendation_history,
+    )
+
+    short = next(s for s in suggestions if s["play"] == "Short")
+    assert suggestions[0]["play"] == "T/E S/L"
+    assert "recently suggested" in short["explanation"]
+
+
+def test_suggest_offense_plays_explains_cross_situation_suggestion_discount() -> None:
+    helper = _ranking_helper()
+    recommendation_history = [{
+        "is_home": True,
+        "down": 2,
+        "distance": 7,
+        "play": PlayType.SHORT_PASS.value,
+    }]
+
+    suggestions = helper.suggest_offense_plays(
+        1,
+        10,
+        4,
+        is_home=True,
+        recommendation_history=recommendation_history,
+    )
+
+    short = next(s for s in suggestions if s["play"] == "Short")
+    assert "recently suggested" in short["explanation"]
+    assert "similar situation" not in short["explanation"]
+
+
 def test_goal_line_run_priority_stays_ahead_of_pass_first_identity() -> None:
     helper = _ranking_helper(run_bias=-0.8)
 
@@ -1056,6 +1176,206 @@ def test_goal_line_run_priority_stays_ahead_of_pass_first_identity() -> None:
     assert goal_line[0]["is_pass"] is False
     assert normal[0]["play"] == "Short"
     assert normal[0]["is_pass"] is True
+
+
+@pytest.mark.parametrize("ball_position", [80, 85, 95])
+def test_red_zone_offense_suggestions_exclude_long_pass(
+    ball_position: int,
+) -> None:
+    helper = _long_pass_helper()
+
+    suggestions = helper.suggest_offense_plays(
+        1, 10, 3, ball_position=ball_position
+    )
+
+    assert len(suggestions) == 2
+    assert {suggestion["play"] for suggestion in suggestions} == {"Draw", "Short"}
+
+
+def test_long_pass_remains_available_just_outside_red_zone() -> None:
+    helper = _long_pass_helper()
+
+    boundary = helper.suggest_offense_plays(1, 10, 3, ball_position=79)
+    unknown = helper.suggest_offense_plays(1, 10, 3, ball_position=None)
+
+    assert boundary[0]["play"] == "Long"
+    assert unknown[0]["play"] == "Long"
+    assert len(boundary) == 3
+
+
+def test_coach_default_never_uses_long_pass_in_red_zone() -> None:
+    game = SimpleNamespace(offensive_call_history=[])
+
+    def state(ball_position: int) -> SimpleNamespace:
+        return SimpleNamespace(
+            down=1,
+            yards_to_go=10,
+            ball_position=ball_position,
+            is_home_possession=True,
+        )
+
+    assert cli._coach_offense_chart_default(
+        _long_pass_helper(), state(79), game
+    ) == "8"
+    assert cli._coach_offense_chart_default(
+        _long_pass_helper(), state(80), game
+    ) in {"4", "6"}
+
+
+def test_run_first_identity_surfaces_run_despite_chart_rate_gap() -> None:
+    neutral = _gap_helper().suggest_offense_plays(1, 10, 3)
+    run_first = _gap_helper(run_bias=0.734).suggest_offense_plays(1, 10, 3)
+
+    assert neutral[0]["is_pass"] is True
+    assert run_first[0]["is_pass"] is False
+    assert run_first[0]["target_rate"] < max(s["target_rate"] for s in run_first)
+    assert "identity" in run_first[0]["explanation"].lower()
+
+
+def test_protect_lead_suggestion_agrees_with_clock_tip() -> None:
+    helper = _gap_helper(run_bias=0.734)
+    suggestions = helper.suggest_offense_plays(
+        1, 10, 3, quarter=4, time_remaining=4.0, score_diff=14,
+        timeouts_remaining=2,
+    )
+    tip = helper.get_clock_advice(
+        4, 4.0, 14, timeouts_remaining=2, is_offense=True
+    )
+
+    assert "protect" in tip.lower()
+    assert "run" in tip.lower()
+    assert suggestions[0]["is_pass"] is False
+    assert "game script" in suggestions[0]["explanation"].lower()
+
+
+def test_trailing_late_suggestion_agrees_with_clock_tip() -> None:
+    helper = _gap_helper(run_bias=0.734)
+    suggestions = helper.suggest_offense_plays(
+        1, 10, 3, quarter=4, time_remaining=3.0, score_diff=-7,
+        timeouts_remaining=1,
+    )
+    tip = helper.get_clock_advice(
+        4, 3.0, -7, timeouts_remaining=1, is_offense=True
+    )
+
+    assert "hurry up" in tip.lower()
+    assert suggestions[0]["is_pass"] is True
+    assert "game script" in suggestions[0]["explanation"].lower()
+
+
+@pytest.mark.parametrize(
+    ("score_diff", "expected_is_pass", "expected_tip"),
+    [(7, False, "runs"), (-7, True, "stop the clock")],
+)
+def test_two_minute_script_aligns_suggestion_and_clock_tip(
+    score_diff: int, expected_is_pass: bool, expected_tip: str,
+) -> None:
+    helper = _gap_helper(run_bias=0.734)
+    suggestions = helper.suggest_offense_plays(
+        1, 10, 3, quarter=2, time_remaining=1.25, score_diff=score_diff,
+        timeouts_remaining=2,
+    )
+    tip = helper.get_clock_advice(
+        2, 1.25, score_diff, timeouts_remaining=2, is_offense=True
+    )
+
+    assert expected_tip in tip.lower()
+    assert suggestions[0]["is_pass"] is expected_is_pass
+    assert "game script" in suggestions[0]["explanation"].lower()
+
+
+@pytest.mark.parametrize(
+    ("quarter", "time_remaining", "score_diff", "timeouts", "expected_tip"),
+    [
+        (2, 1.25, 0, 2, "stop the clock"),
+        (2, 1.25, -7, 0, "no timeouts left"),
+        (4, 3.0, 0, 2, "tied late"),
+        (4, 3.0, -7, 0, "no timeouts left"),
+    ],
+)
+def test_clock_script_edge_cases_align_pass_suggestion_and_tip(
+    quarter: int, time_remaining: float, score_diff: int, timeouts: int,
+    expected_tip: str,
+) -> None:
+    helper = _gap_helper(run_bias=0.734)
+    suggestions = helper.suggest_offense_plays(
+        1, 10, 3, quarter=quarter, time_remaining=time_remaining,
+        score_diff=score_diff, timeouts_remaining=timeouts,
+    )
+    tip = helper.get_clock_advice(
+        quarter, time_remaining, score_diff,
+        timeouts_remaining=timeouts, is_offense=True,
+    )
+
+    assert expected_tip in tip.lower()
+    assert suggestions[0]["is_pass"] is True
+    assert "game script" in suggestions[0]["explanation"].lower()
+
+
+def test_second_half_big_lead_favors_run_before_final_five_minutes() -> None:
+    leading = _gap_helper().suggest_offense_plays(
+        1, 10, 3, quarter=3, time_remaining=10.0, score_diff=14
+    )
+    closer = _gap_helper().suggest_offense_plays(
+        1, 10, 3, quarter=3, time_remaining=10.0, score_diff=7
+    )
+
+    assert leading[0]["is_pass"] is False
+    assert "game script" in leading[0]["explanation"].lower()
+    assert closer[0]["is_pass"] is True
+    assert "game script" not in closer[0]["explanation"].lower()
+
+
+def test_neutral_game_script_keeps_existing_chart_ranking() -> None:
+    helper = _ranking_helper()
+    baseline = helper.suggest_offense_plays(1, 10, 4)
+    neutral_context = helper.suggest_offense_plays(
+        1, 10, 4, quarter=3, time_remaining=10.0, score_diff=0,
+        timeouts_remaining=3,
+    )
+
+    assert [s["play"] for s in baseline] == ["Short", "T/E S/L", "Draw", "Long"]
+    assert [s["play"] for s in neutral_context] == [s["play"] for s in baseline]
+    assert all("game script" not in s["explanation"].lower() for s in neutral_context)
+
+
+def test_game_script_changes_order_but_not_displayed_chart_estimates() -> None:
+    helper = _gap_helper(run_bias=0.734)
+    baseline = {s["play"]: s for s in helper.suggest_offense_plays(1, 10, 9)}
+    protect = {
+        s["play"]: s for s in helper.suggest_offense_plays(
+            1, 10, 9, quarter=4, time_remaining=4.0, score_diff=14,
+            timeouts_remaining=2,
+        )
+    }
+
+    assert set(protect) == set(baseline)
+    assert "game script" in protect["Med"]["explanation"].lower()
+    assert protect["Med"]["explanation"] != baseline["Med"]["explanation"]
+    for play, suggestion in protect.items():
+        for field_name in (
+            "target_yards", "target_rate", "success_rate", "avg_yards",
+            "coverage", "limited_data",
+        ):
+            assert suggestion[field_name] == baseline[play][field_name]
+
+
+def test_cli_full_helper_applies_game_script_to_default(
+    capsys: pytest.CaptureFixture,
+) -> None:
+    game, human, opponent = profiled_charts()
+    game.state.quarter = 4
+    game.state.time_remaining = 3.0
+    game.state.home_score, game.state.away_score = 24, 17
+    game.state.is_home_possession = True
+    game.state.down, game.state.yards_to_go = 1, 10
+    helper = EasyModeHelper(human, opponent, coach_assist="full")
+
+    default = cli._show_easy_mode_helper(helper, game, is_offense=True, level="full")
+
+    output = capsys.readouterr().out.lower()
+    assert "game script favors a run" in output
+    assert default in {"1", "2", "3", "4"}
 
 
 def test_invalid_defense_suggestion_falls_back_to_situational_default(monkeypatch) -> None:

@@ -1046,11 +1046,24 @@ class EasyModeHelper:
     # Suggestion ordering only: these parameters do not alter chart estimates
     # or gameplay odds. The run scale matches Hard's identity prior convention.
     RUN_TENDENCY_SCALE = RUN_WEIGHT_SCALE
+    SUPPORTED_COVERAGE = 0.50
+    SPARSE_COVERAGE = 0.10
+    COVERAGE_FACTOR_FLOOR = 0.25
     REPETITION_DECAY = 0.85
     REPETITION_WEIGHT = 0.90
     REPETITION_FLOOR = 0.30
     SAME_SITUATION_RECENCY_BONUS = 0.50
     RECENTLY_CALLED_THRESHOLD = 0.05
+    RECOMMENDATION_HISTORY_WEIGHT = 0.25
+    IDENTITY_TILT_SCALE = 0.80
+    SCRIPT_IDENTITY_WEIGHT = 0.35
+    CATEGORY_AFFINITY_SPAN = 0.40
+    PROTECT_LEAD_TILT = 0.85
+    COMEBACK_TILT = -0.85
+    COMEBACK_NO_TIMEOUTS_TILT = -0.95
+    CLOCK_STOP_TILT = -0.50
+    SECOND_HALF_LEAD_TILT = 0.60
+    SECOND_HALF_LEAD_MARGIN = 14
 
     def __init__(
         self,
@@ -1062,6 +1075,7 @@ class EasyModeHelper:
         self.team_analyzer = TeamAnalyzer(team_chart)
         self.opponent_tracker = OpponentTendencyTracker()
         self._last_suggestion = None
+        self.recommendation_history: list[dict] = []
         self.own_tendencies = getattr(team_chart, "tendencies", None)
         self.opponent_tendencies = (
             getattr(opponent_chart, "tendencies", None) if opponent_chart is not None else None
@@ -1184,12 +1198,15 @@ class EasyModeHelper:
     def _recent_play_weights(
         self, down: int, distance: int,
         history: list[dict] | None, is_home: bool | None,
+        *, exclude_state_key: str | None = None,
     ) -> tuple[dict[str, float], dict[str, float]]:
         """Return decayed overall and same-situation own-call weights.
 
         Calls anywhere in the game count toward the exclusion penalty, with an
         extra bonus for the same down/distance band. This prevents two strong
-        plays in one band from alternating for an entire game.
+        plays in one band from alternating for an entire game. An optional
+        state key excludes a recommendation recorded for the current decision,
+        so repeated queries at the same prompt stay deterministic.
         """
         if not history or is_home is None:
             return {}, {}
@@ -1199,6 +1216,10 @@ class EasyModeHelper:
         own_calls = [
             call for call in history[-96:]
             if isinstance(call, dict) and call.get("is_home") is is_home
+            and (
+                exclude_state_key is None
+                or call.get("state_key") != exclude_state_key
+            )
         ]
         for age, call in enumerate(reversed(own_calls)):
             play = call.get("play")
@@ -1213,6 +1234,54 @@ class EasyModeHelper:
                 same[play] += decay
                 recent[play] += self.SAME_SITUATION_RECENCY_BONUS * decay
         return dict(recent), dict(same)
+
+    def _coverage_rank_factor(self, coverage: float) -> float:
+        """Return a bounded coverage discount for ranking, not chart odds."""
+        if coverage >= self.SUPPORTED_COVERAGE:
+            return 1.0
+        return max(
+            self.COVERAGE_FACTOR_FLOOR,
+            min(1.0, coverage / self.SUPPORTED_COVERAGE),
+        )
+
+    @staticmethod
+    def _recommendation_state_key(
+        down: int, distance: int, ball_position: int | None,
+        is_home: bool | None, history: list[dict] | None,
+    ) -> str | None:
+        """Return a stable key for one human offensive decision prompt."""
+        if is_home is None:
+            return None
+        calls = history or []
+        last = calls[-1] if calls and isinstance(calls[-1], dict) else {}
+        return (
+            f"{is_home}:{down}:{max(1, distance)}:{ball_position}:"
+            f"{len(calls)}:{last.get('play')}:{last.get('down')}:{last.get('distance')}"
+        )
+
+    def _record_offense_recommendation(
+        self,
+        recommendation_history: list[dict],
+        suggestions: list[dict],
+        *, down: int, distance: int, is_home: bool | None,
+        state_key: str | None,
+    ) -> None:
+        """Remember only the displayed default once per decision prompt."""
+        if not suggestions or state_key is None:
+            return
+        if recommendation_history and recommendation_history[-1].get("state_key") == state_key:
+            return
+        history_value = _OFFENSE_COLUMN_HISTORY_VALUES.get(str(suggestions[0].get("play")))
+        if history_value is None:
+            return
+        recommendation_history.append({
+            "is_home": is_home,
+            "down": down,
+            "distance": max(1, distance),
+            "play": history_value,
+            "state_key": state_key,
+        })
+        del recommendation_history[:-96]
 
     def scouting_tip(self, is_offense: bool) -> str:
         """Describe team personality and opponent tendencies without chart odds."""
@@ -1331,60 +1400,178 @@ class EasyModeHelper:
         self, down: int, distance: int, count: int = 3,
         *, ball_position: int | None = None,
         history: list[dict] | None = None, is_home: bool | None = None,
+        recommendation_history: list[dict] | None = None,
+        record_recommendation: bool = False,
+        quarter: int | None = None,
+        time_remaining: float | None = None,
+        score_diff: int | None = None,
+        timeouts_remaining: int | None = None,
     ) -> list[dict]:
         """Rank callable plays by a distance target among numeric chart outcomes.
 
         Rates/averages are conditional on evaluated cells; coverage reports the
-        fraction of the full dice distribution evaluated. Prefer supported data
-        (at least 50% coverage) over sparse apparent perfection. Keep success_rate
-        as the positive-gain field for compatibility, not a conversion estimate.
+        fraction of the full dice distribution evaluated. Coverage below 50% is
+        marked limited and receives a bounded ranking discount, while very
+        sparse samples (below 10%) still rank behind supported estimates. Keep
+        success_rate as the positive-gain field for compatibility, not a
+        conversion estimate.
 
-        Inside the opponent's 5-yard line (ball_position >= 95), run plays rank
-        ahead of passes so goal-line advice does not default to a short pass
-        merely because it has a higher conditional target rate.
+        Inside the opponent's 20-yard line (ball_position >= 80), Long Pass is
+        excluded from coach suggestions. Inside the opponent's 5-yard line
+        (ball_position >= 95), run plays rank ahead of passes so goal-line
+        advice does not default to a short pass merely because it has a higher
+        conditional target rate.
 
         Ordering also favors the team's run/pass identity and discounts recent
-        own calls in the same down/distance band so the default does not fixate
-        on one play. Displayed chart estimates remain unchanged.
+        own calls and prior displayed defaults so the default does not fixate
+        on one play. Optional game-script context (quarter, time remaining,
+        score differential from the human team's perspective, timeouts)
+        applies the same protect-lead and comeback rules as the clock advice.
+        Identity and game script blend a
+        bounded run/pass category affinity with within-category chart quality
+        so a run-first team or a clock situation can surface the right
+        category as the top call. Displayed chart estimates and the neutral
+        chart-only ordering remain unchanged. When record_recommendation is
+        true, the top suggestion is stored once per decision prompt in
+        recommendation_history (or the helper's internal history for the CLI).
         """
         if count <= 0:
             return []
         analyzer = self.team_analyzer.offense
         target = self._coaching_target(down, distance)
+        decision_key = self._recommendation_state_key(
+            down, distance, ball_position, is_home, history
+        )
+        active_recommendation_history = (
+            self.recommendation_history
+            if recommendation_history is None else recommendation_history
+        )
         recent, same_recent = self._recent_play_weights(down, distance, history, is_home)
-        run_tendency_factor = self._offense_run_tendency_factor()
-        suggestions = []
-        rank_scores = {}
+        recommended_recent, recommended_same = self._recent_play_weights(
+            down, distance, active_recommendation_history, is_home,
+            exclude_state_key=decision_key,
+        )
+        identity_tilt = max(
+            -1.0, min(1.0, self.own_policy.run_bias * self.IDENTITY_TILT_SCALE)
+        )
+        script_tilt, script_reason = self._game_script_tilt(
+            quarter, time_remaining, score_diff,
+            timeouts_remaining=timeouts_remaining,
+        )
+        if script_tilt:
+            tilt = max(
+                -1.0,
+                min(1.0, script_tilt + self.SCRIPT_IDENTITY_WEIGHT * identity_tilt),
+            )
+        else:
+            tilt = identity_tilt
+        situational_strength = min(1.0, abs(tilt))
+        run_affinity = 0.5 + self.CATEGORY_AFFINITY_SPAN * tilt
+        pass_affinity = 1.0 - run_affinity
+        red_zone = ball_position is not None and ball_position >= 80
+        stats_by_play: dict[str, tuple[str, ChartTargetStats]] = {}
+        category_max_rate: dict[str, float] = {}
         for play, category in analyzer.PLAY_TYPE_MAP.items():
             if category not in ("run", "pass"):
+                continue
+            if red_zone and play == "Long":
                 continue
             stats = analyzer.get_target_stats(play, target)
             if not stats.coverage:
                 continue
-            limited = stats.coverage < 0.5
+            stats_by_play[play] = (category, stats)
+            if stats.target_rate > category_max_rate.get(category, 0.0):
+                category_max_rate[category] = stats.target_rate
+        suggestions = []
+        rank_scores = {}
+        for play, (category, stats) in stats_by_play.items():
+            limited = stats.coverage < self.SUPPORTED_COVERAGE
+            sparse = stats.coverage < self.SPARSE_COVERAGE
             history_value = _OFFENSE_COLUMN_HISTORY_VALUES.get(play)
             recent_weight = recent.get(history_value, 0.0) if history_value else 0.0
+            recommendation_weight = (
+                recommended_recent.get(history_value, 0.0) if history_value else 0.0
+            )
             same_recent_weight = (
                 same_recent.get(history_value, 0.0) if history_value else 0.0
             )
+            same_recommendation_weight = (
+                recommended_same.get(history_value, 0.0) if history_value else 0.0
+            )
+            effective_recent_weight = (
+                recent_weight
+                + self.RECOMMENDATION_HISTORY_WEIGHT * recommendation_weight
+            )
             repetition_factor = max(
                 self.REPETITION_FLOOR,
-                1 / (1 + self.REPETITION_WEIGHT * recent_weight),
+                1 / (1 + self.REPETITION_WEIGHT * effective_recent_weight),
             )
-            tendency_factor = 1.0 if category == "pass" else run_tendency_factor
-            rank_scores[play] = stats.target_rate * tendency_factor * repetition_factor
+            coverage_factor = self._coverage_rank_factor(stats.coverage)
+            chart_fraction = stats.target_rate / 100.0
+            if situational_strength:
+                category_max = category_max_rate.get(category) or 1.0
+                within_category = stats.target_rate / category_max
+                category_affinity = (
+                    pass_affinity if category == "pass" else run_affinity
+                )
+                category_score = (
+                    (1.0 - situational_strength) * chart_fraction
+                    + situational_strength * within_category * category_affinity
+                )
+            else:
+                category_score = chart_fraction
+            rank_scores[play] = category_score * repetition_factor * coverage_factor
             recently_called = recent_weight >= self.RECENTLY_CALLED_THRESHOLD
             recently_same_situation = (
                 same_recent_weight >= self.RECENTLY_CALLED_THRESHOLD
             )
-            recent_note = (
-                "; recently called in a similar situation" if recently_same_situation
-                else "; recently called" if recently_called else ""
+            recently_suggested = (
+                recommendation_weight >= self.RECENTLY_CALLED_THRESHOLD
             )
+            recently_same_suggestion = (
+                same_recommendation_weight >= self.RECENTLY_CALLED_THRESHOLD
+            )
+            notes: list[str] = []
+            if limited:
+                notes.append(
+                    "limited chart data (sparse sample)" if sparse
+                    else "limited chart data (coverage-adjusted)"
+                )
+            identity_favored = (
+                (category == "run" and identity_tilt > 0.0)
+                or (category == "pass" and identity_tilt < 0.0)
+            )
+            identity_discounted = (
+                (category == "run" and identity_tilt < 0.0)
+                or (category == "pass" and identity_tilt > 0.0)
+            )
+            if identity_favored:
+                notes.append("team identity favors this call")
+            elif identity_discounted:
+                notes.append("team identity discounts this call")
+            if script_tilt:
+                script_favored = (
+                    (category == "run" and script_tilt > 0.0)
+                    or (category == "pass" and script_tilt < 0.0)
+                )
+                if script_favored:
+                    notes.append(
+                        f"game script favors a {'pass' if category == 'pass' else 'run'} "
+                        f"({script_reason})"
+                    )
+                else:
+                    notes.append(f"game script discounts this call ({script_reason})")
+            if recently_same_situation:
+                notes.append("recently called in a similar situation")
+            elif recently_called:
+                notes.append("recently called")
+            elif recently_same_suggestion:
+                notes.append("recently suggested in a similar situation")
+            elif recently_suggested:
+                notes.append("recently suggested")
             explanation = (
                 f"{stats.target_rate:.0f}% of evaluated chart outcomes reach target {target} yd"
-                + ("; limited chart data" if limited else "")
-                + recent_note
+                + "".join(f"; {note}" for note in notes)
             )
             suggestions.append({
                 "play": play, "target_yards": target, "target_rate": stats.target_rate,
@@ -1396,10 +1583,17 @@ class EasyModeHelper:
         goal_line = ball_position is not None and ball_position >= 95
         suggestions.sort(key=lambda s: (
             goal_line and not s["is_pass"],
-            not s["limited_data"], rank_scores[s["play"]],
+            s["coverage"] >= self.SPARSE_COVERAGE, rank_scores[s["play"]],
             s["target_rate"], s["success_rate"], s["avg_yards"],
         ), reverse=True)
-        return suggestions[:count]
+        results = suggestions[:count]
+        if record_recommendation:
+            self._record_offense_recommendation(
+                active_recommendation_history, results,
+                down=down, distance=distance, is_home=is_home,
+                state_key=decision_key,
+            )
+        return results
     
     def suggest_defense(self, down: int, distance: int) -> str:
         """
@@ -1434,6 +1628,71 @@ class EasyModeHelper:
         suffix = "" if timeouts_remaining == 1 else "s"
         return f"{timeouts_remaining} timeout{suffix} left"
 
+    @staticmethod
+    def _clock_window(
+        quarter: int | None, time_remaining: float | None
+    ) -> str:
+        """Return the shared two-minute or late-game clock window."""
+        if quarter is None or time_remaining is None:
+            return ""
+        if quarter == 2 and time_remaining < 2.0:
+            return "two_minute"
+        if quarter >= 4 and time_remaining < 5.0:
+            return "late_game"
+        return ""
+
+    def _game_script_tilt(
+        self,
+        quarter: int | None,
+        time_remaining: float | None,
+        score_diff: int | None,
+        *,
+        timeouts_remaining: int | None = None,
+    ) -> tuple[float, str]:
+        """Return a bounded run/pass category tilt and coaching reason.
+
+        Positive tilts favor runs and negative tilts favor passes. The late
+        windows match ``get_clock_advice`` so the rank order and clock tip
+        cannot contradict each other.
+        """
+        if quarter is None or time_remaining is None or score_diff is None:
+            return 0.0, ""
+        window = self._clock_window(quarter, time_remaining)
+        if window == "two_minute":
+            if score_diff > 0:
+                return (
+                    self.PROTECT_LEAD_TILT,
+                    "protecting the lead at the two-minute warning",
+                )
+            if score_diff < 0:
+                if timeouts_remaining == 0:
+                    return (
+                        self.COMEBACK_NO_TIMEOUTS_TILT,
+                        "trailing at the two-minute warning with no timeouts",
+                    )
+                return self.COMEBACK_TILT, "trailing at the two-minute warning"
+            return (
+                self.CLOCK_STOP_TILT,
+                "tied at the two-minute warning; stopping the clock",
+            )
+        if window == "late_game":
+            if score_diff > 0:
+                return self.PROTECT_LEAD_TILT, "protecting the lead late"
+            if score_diff < 0:
+                if timeouts_remaining == 0:
+                    return (
+                        self.COMEBACK_NO_TIMEOUTS_TILT,
+                        "trailing late with no timeouts",
+                    )
+                return self.COMEBACK_TILT, "trailing late"
+            return self.CLOCK_STOP_TILT, "tied late; stopping the clock"
+        if quarter >= 3 and score_diff >= self.SECOND_HALF_LEAD_MARGIN:
+            return (
+                self.SECOND_HALF_LEAD_TILT,
+                f"leading by {score_diff} in the second half",
+            )
+        return 0.0, ""
+
     def get_clock_advice(
         self,
         quarter: int,
@@ -1444,11 +1703,12 @@ class EasyModeHelper:
         is_offense: bool = True,
     ) -> str:
         """Return control-aware clock advice from the human team's perspective."""
-        if quarter == 2 and time_remaining < 2.0:
+        window = self._clock_window(quarter, time_remaining)
+        if window == "two_minute":
             return self._two_minute_advice(
                 score_diff, timeouts_remaining, is_offense
             )
-        if quarter >= 4 and time_remaining < 5.0:
+        if window == "late_game":
             return self._late_game_advice(
                 score_diff, timeouts_remaining, is_offense
             )

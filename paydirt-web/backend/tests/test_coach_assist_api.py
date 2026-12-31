@@ -102,6 +102,7 @@ def _set_scrimmage(game, *, human_offense: bool, down: int = 1, distance: int = 
                    ball_position: int = 50, quarter: int = 1, time_remaining: float = 10.0):
     engine = game["engine"]
     game["is_kickoff"] = False
+    game["opening_kickoff_resolved"] = True
     game["pending_pat"] = False
     engine.state.is_home_possession = (
         game["human_is_home"] if human_offense else not game["human_is_home"]
@@ -270,7 +271,7 @@ def test_hints_and_full_coach_assist_return_engine_owned_briefings_and_defaults(
     assert data["coach_available"] is True
     assert data["coach_assist"] == "hints"
 
-    _set_scrimmage(game, human_offense=True)
+    _set_scrimmage(game, human_offense=True, down=3, distance=10)
     state = client.get(f"/api/game/state/{game_id}").json()
     assert state["coach_available"] is True
     assert state["coach_assist"] == "hints"
@@ -335,6 +336,142 @@ def test_hints_offense_default_rotates_after_recorded_call_and_hides_estimates(
     assert second_state["coach_briefing"]["suggestions"] == []
     assert second_state["default_source"] == "coach"
     assert second_state["default_play"] != first_default
+
+
+def test_full_offense_default_rotates_after_overriding_suggestion(
+    client, profiled_teams
+):
+    data = _start_game(client, coach_assist="full")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(game, human_offense=True)
+
+    first = client.get(f"/api/game/state/{game_id}").json()
+    first_default = first["default_play"]
+    shown = {suggestion["key"] for suggestion in first["coach_briefing"]["suggestions"]}
+    override = next(key for key in "123456789" if key not in shown)
+    response = client.post(
+        "/api/game/execute",
+        json={"game_id": game_id, "player_play": override, "cpu_play": "A"},
+    )
+    assert response.status_code == 200, response.text
+
+    _set_scrimmage(game, human_offense=True)
+    second = client.get(f"/api/game/state/{game_id}").json()
+
+    assert second["default_play"] != first_default
+
+
+def test_kickoff_preview_does_not_record_spurious_offense_recommendation(
+    client, profiled_teams
+):
+    data = _start_game(client, coach_assist="full")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+
+    toss = client.post(
+        "/api/game/coin-toss",
+        json={
+            "game_id": game_id,
+            "player_won": True,
+            "player_kicks": True,
+            "human_plays_offense": False,
+        },
+    )
+    assert toss.status_code == 200, toss.text
+    assert game["coach_suggestion_history"] == []
+
+    kick = client.post("/api/game/kickoff", json={"game_id": game_id, "kickoff_spot": 35})
+    assert kick.status_code == 200, kick.text
+
+    _set_scrimmage(game, human_offense=False, down=1, distance=10, ball_position=50)
+    opponent_play = client.post(
+        "/api/game/execute",
+        json={"game_id": game_id, "player_play": "A", "cpu_play": "7"},
+    )
+    assert opponent_play.status_code == 200, opponent_play.text
+
+    _set_scrimmage(game, human_offense=True, down=1, distance=10, ball_position=20)
+    state = client.get(f"/api/game/state/{game_id}").json()
+    assert state["default_source"] == "coach"
+    assert state["default_play"] == "7"
+    assert len(game["coach_suggestion_history"]) == 1
+
+
+def test_restore_scrubs_legacy_coach_recommendation_history(client, profiled_teams):
+    data = _start_game(client, coach_assist="full")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    game["engine"].offensive_call_history.append({
+        "is_home": not game["human_is_home"],
+        "down": 1,
+        "distance": 10,
+        "play": "pass",
+    })
+    _set_scrimmage(game, human_offense=True, down=1, distance=10, ball_position=20)
+    game["coach_suggestion_history"] = [{
+        "is_home": True,
+        "down": 1,
+        "distance": 10,
+        "play": "medium_pass",
+        "state_key": "True:1:10:20:0:None:None:None",
+    }]
+    game.pop("coach_suggestion_history_version", None)
+
+    exported = client.post(f"/api/game/checkpoint/{game_id}")
+    assert exported.status_code == 200, exported.text
+    routes.games.pop(game_id)
+    restored = client.post(
+        "/api/game/restore", json={"checkpoint": exported.json()["checkpoint"]}
+    )
+    assert restored.status_code == 200, restored.text
+    restored_game = routes.games[restored.json()["game_id"]]
+    assert all(
+        entry.get("state_key") != "True:1:10:20:0:None:None:None"
+        for entry in restored_game["coach_suggestion_history"]
+    )
+    assert restored.json()["game_state"]["default_play"] == "7"
+
+
+def test_restore_keeps_current_coach_recommendation_history(client, profiled_teams):
+    data = _start_game(client, coach_assist="full")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(game, human_offense=True, down=1, distance=10, ball_position=20)
+    state = client.get(f"/api/game/state/{game_id}").json()
+    assert state["default_play"] == "7"
+    before = list(game["coach_suggestion_history"])
+    assert before
+
+    exported = client.post(f"/api/game/checkpoint/{game_id}")
+    assert exported.status_code == 200, exported.text
+    routes.games.pop(game_id)
+    restored = client.post(
+        "/api/game/restore", json={"checkpoint": exported.json()["checkpoint"]}
+    )
+    assert restored.status_code == 200, restored.text
+    restored_game = routes.games[restored.json()["game_id"]]
+    assert restored_game["coach_suggestion_history"] == before
+
+
+def test_restore_scrubs_legacy_coach_consumed_briefing(client, profiled_teams):
+    data = _start_game(client, coach_assist="hints")
+    game_id = data["game_id"]
+    game = routes.games[game_id]
+    _set_scrimmage(game, human_offense=True)
+    state = client.get(f"/api/game/state/{game_id}").json()
+    game["coach_consumed_briefing_id"] = state["coach_briefing"]["briefing_id"]
+
+    exported = client.post(f"/api/game/checkpoint/{game_id}")
+    assert exported.status_code == 200, exported.text
+    routes.games.pop(game_id)
+    restored = client.post(
+        "/api/game/restore", json={"checkpoint": exported.json()["checkpoint"]}
+    )
+    assert restored.status_code == 200, restored.text
+    restored_game = routes.games[restored.json()["game_id"]]
+    assert "coach_consumed_briefing_id" not in restored_game
+    assert restored.json()["game_state"]["coach_briefing"]["auto_open"] is True
 
 
 def test_observed_cpu_offense_drives_defensive_default_and_new_possession_briefing(
@@ -402,7 +539,7 @@ def test_checkpoint_roundtrip_preserves_coach_state_and_old_saves_default_off(
     assert old_state["default_play"] in {"7", "A"}
 
 
-def test_briefing_collapses_after_a_snap_and_reopens_for_a_new_possession(
+def test_briefing_stays_open_after_a_snap_until_explicitly_hidden(
     client: TestClient, profiled_teams: dict[str, TeamTendencies]
 ) -> None:
     game_id = _start_game(client, coach_assist="hints")["game_id"]
@@ -424,27 +561,48 @@ def test_briefing_collapses_after_a_snap_and_reopens_for_a_new_possession(
     assert result.status_code == 200, result.text
     after = result.json()["game_state"]
     assert after["coach_briefing"]["briefing_id"] == before["briefing_id"]
-    assert after["coach_briefing"].get("auto_open", True) is False
+    assert after["coach_briefing"].get("auto_open", True) is True
     assert after["coach_panel_hidden"] is False
     assert after["coach_assist"] == "hints"
-    assert client.get(state_url).json()["coach_briefing"]["auto_open"] is False
+    assert client.get(state_url).json()["coach_briefing"]["auto_open"] is True
 
     checkpoint = client.post(f"/api/game/checkpoint/{game_id}").json()["checkpoint"]
     restored = client.post("/api/game/restore", json={"checkpoint": checkpoint})
     assert restored.status_code == 200, restored.text
-    assert restored.json()["game_state"]["coach_briefing"]["auto_open"] is False
+    restored_state = restored.json()["game_state"]
+    assert restored_state["coach_briefing"]["auto_open"] is True
+    assert restored_state["coach_panel_hidden"] is False
+
+    hidden = client.post(
+        "/api/game/coach-assist",
+        json={"game_id": game_id, "coach_panel_hidden": True},
+    )
+    assert hidden.status_code == 200, hidden.text
+    assert hidden.json()["game_state"]["coach_panel_hidden"] is True
+    assert hidden.json()["game_state"]["coach_briefing"]["auto_open"] is False
+
+    _set_scrimmage(game, human_offense=True)
+    hidden_play = client.post(
+        "/api/game/execute", json={"game_id": game_id, "player_play": "1", "cpu_play": "A"}
+    )
+    assert hidden_play.status_code == 200, hidden_play.text
+    hidden_after_play = hidden_play.json()["game_state"]
+    assert hidden_after_play["coach_panel_hidden"] is True
+    assert hidden_after_play["coach_briefing"]["auto_open"] is False
+
+    _set_scrimmage(game, human_offense=False)
+    next_state = client.get(state_url).json()
+    assert next_state["coach_briefing"]["briefing_id"] > before["briefing_id"]
+    assert next_state["coach_panel_hidden"] is True
+    assert next_state["coach_briefing"]["auto_open"] is False
 
     reopened = client.post(
         "/api/game/coach-assist",
-        json={"game_id": restored.json()["game_id"], "coach_panel_hidden": False},
+        json={"game_id": game_id, "coach_panel_hidden": False},
     )
     assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["game_state"]["coach_panel_hidden"] is False
     assert reopened.json()["game_state"]["coach_briefing"]["auto_open"] is True
-
-    _set_scrimmage(game, human_offense=False)
-    next_briefing = client.get(state_url).json()["coach_briefing"]
-    assert next_briefing["briefing_id"] > before["briefing_id"]
-    assert next_briefing["auto_open"] is True
 
 
 def test_hidden_coach_panel_survives_possession_change_and_checkpoint(
@@ -466,7 +624,7 @@ def test_hidden_coach_panel_survives_possession_change_and_checkpoint(
     after = client.get(f"/api/game/state/{game_id}").json()
     assert after["coach_briefing"]["side"] == "defense"
     assert after["coach_briefing"]["briefing_id"] > before["coach_briefing"]["briefing_id"]
-    assert after["coach_briefing"]["auto_open"] is True
+    assert after["coach_briefing"]["auto_open"] is False
     assert after["coach_assist"] == "hints"
     assert after["coach_panel_hidden"] is True
 
@@ -494,6 +652,48 @@ def test_coach_assist_setting_does_not_change_cpu_play_selection(client, profile
         assert response.status_code == 200, response.text
         choices.append(response.json()["cpu_play"])
     assert choices[0] == choices[1]
+
+
+def test_coach_offense_default_and_clock_tip_follow_game_script(
+    client, profiled_teams
+):
+    leading_id = _start_game(
+        client, player_team="Thunderhawks", opponent_team="Ironclads",
+        coach_assist="full",
+    )["game_id"]
+    leading_game = routes.games[leading_id]
+    _set_scrimmage(
+        leading_game, human_offense=True, down=1, distance=10, ball_position=50,
+        quarter=4, time_remaining=3.0,
+    )
+    leading_state = leading_game["engine"].state
+    leading_state.home_score, leading_state.away_score = 24, 17
+
+    leading = client.get(f"/api/game/state/{leading_id}").json()
+    leading_suggestion = leading["coach_briefing"]["suggestions"][0]
+    assert leading["default_play"] in {"1", "2", "3", "4"}
+    assert "run" in leading["clock_tip"].lower()
+    assert leading_suggestion["key"] == leading["default_play"]
+    assert "game script" in leading_suggestion["explanation"].lower()
+
+    trailing_id = _start_game(
+        client, player_team="Thunderhawks", opponent_team="Ironclads",
+        coach_assist="full",
+    )["game_id"]
+    trailing_game = routes.games[trailing_id]
+    _set_scrimmage(
+        trailing_game, human_offense=True, down=1, distance=10, ball_position=50,
+        quarter=4, time_remaining=3.0,
+    )
+    trailing_state = trailing_game["engine"].state
+    trailing_state.home_score, trailing_state.away_score = 14, 21
+
+    trailing = client.get(f"/api/game/state/{trailing_id}").json()
+    trailing_suggestion = trailing["coach_briefing"]["suggestions"][0]
+    assert trailing["default_play"] in {"5", "6", "7", "8", "9"}
+    assert "hurry up" in trailing["clock_tip"].lower()
+    assert trailing_suggestion["key"] == trailing["default_play"]
+    assert "game script" in trailing_suggestion["explanation"].lower()
 
 
 @pytest.mark.parametrize(
