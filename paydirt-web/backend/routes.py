@@ -3138,10 +3138,12 @@ def _record_web_history(game: dict, before: dict, action: str, response: Any) ->
     # transition belongs to the period it opens; kickoff history keeps its
     # effective engine origin and the other actions keep their pre-action state.
     period = after if action == "overtime/start" else before
+    # A kickoff always starts a fresh series; the engine owns that 1st-and-10 state.
+    down_source = after if action == "kickoff" else period
     entry = {
         "action": action, "quarter": period["quarter"],
         "timeRemaining": before["time_remaining"] if action == "execute" else after["time_remaining"],
-        "down": period["down"], "yardsToGo": period["yards_to_go"],
+        "down": down_source["down"], "yardsToGo": down_source["yards_to_go"],
         "ballPosition": period["ball_position"], "lineOfScrimmage": period["ball_position"],
         "fieldPosition": period["field_position"], "newFieldPosition": after["field_position"],
         "newPosition": after["ball_position"], "possession": period["possession"],
