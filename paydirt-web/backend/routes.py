@@ -36,6 +36,7 @@ from paydirt.computer_ai import (
     create_computer_ai,
 )
 from paydirt.game_engine import PaydirtGameEngine
+from paydirt.game_state import TeamStats, team_stats_to_dict
 from paydirt.play_presentation import (
     clean_play_narrative,
     defense_call_name,
@@ -437,8 +438,8 @@ class GameStateResponse(BaseModel):
     ot_choice_team: Optional[str] = None
     # The home team's season rules govern a cross-season game, including OT.
     ot_rules: Optional[dict[str, Any]] = None
-    home_stats: Optional[dict[str, int]] = None
-    away_stats: Optional[dict[str, int]] = None
+    home_stats: Optional[dict[str, Optional[int]]] = None
+    away_stats: Optional[dict[str, Optional[int]]] = None
     season: str = "1983"  # Season year for replay saving
     rules_season: Optional[str] = None
     # Engine-owned: the first half has ended and the second-half kickoff is still owed.
@@ -787,21 +788,8 @@ def game_state_to_response(game: dict[str, Any], is_kickoff: Optional[bool] = No
     home_stats = None
     away_stats = None
     try:
-        engine = game["engine"]
-        if hasattr(engine.state, "home_stats") and engine.state.home_stats:
-            home_stats = {
-                "total_yards": engine.state.home_stats.total_yards,
-                "rushing_yards": engine.state.home_stats.rushing_yards,
-                "turnovers": engine.state.home_stats.turnovers,
-                "penalties": engine.state.home_stats.penalties,
-            }
-        if hasattr(engine.state, "away_stats") and engine.state.away_stats:
-            away_stats = {
-                "total_yards": engine.state.away_stats.total_yards,
-                "rushing_yards": engine.state.away_stats.rushing_yards,
-                "turnovers": engine.state.away_stats.turnovers,
-                "penalties": engine.state.away_stats.penalties,
-            }
+        home_stats = team_stats_to_dict(getattr(engine.state, "home_stats", None))
+        away_stats = team_stats_to_dict(getattr(engine.state, "away_stats", None))
     except Exception:
         logging.getLogger(__name__).debug("Operation failed", exc_info=True)
 
@@ -2782,6 +2770,57 @@ def _replay_touchdown_quarter(play_history: Any) -> Optional[int]:
     return None
 
 
+_REPLAY_TEAM_STAT_FIELDS = (
+    "first_downs",
+    "total_yards",
+    "rushing_yards",
+    "passing_yards",
+    "turnovers",
+    "penalties",
+    "penalty_yards",
+    "sacks",
+    "sack_yards",
+    "interceptions_thrown",
+    "fumbles_lost",
+)
+
+
+def _restore_team_stats(stats: TeamStats, value: Any) -> None:
+    """Restore complete box-score fields from a replay into engine stats.
+
+    Args:
+        stats: Engine-initialized team stats. Updating it in place keeps the
+            advanced stat counters so plays after a replay keep recording.
+        value: The replay's ``home_stats`` or ``away_stats`` mapping.
+
+    Returns:
+        None. Legacy or malformed payloads leave the stats unrecorded so the
+        API reports the box score as unavailable instead of showing zeroes.
+    """
+    stats._box_score_recorded = False
+    if not isinstance(value, dict):
+        return
+    if any(field not in value for field in _REPLAY_TEAM_STAT_FIELDS):
+        return
+
+    numbers: dict[str, int] = {}
+    breakdown_complete = True
+    for field in _REPLAY_TEAM_STAT_FIELDS:
+        raw = value[field]
+        if field in ("interceptions_thrown", "fumbles_lost") and raw is None:
+            breakdown_complete = False
+            numbers[field] = 0
+            continue
+        if type(raw) is not int or raw < 0:
+            return
+        numbers[field] = raw
+
+    for field, number in numbers.items():
+        setattr(stats, field, number)
+    stats._turnover_breakdown_complete = breakdown_complete
+    stats._box_score_recorded = True
+
+
 @registry.post("/api/game/load-replay")
 async def load_replay(request: LoadReplayRequest):
     """Load a saved replay and create a new game from it."""
@@ -2902,6 +2941,8 @@ async def load_replay(request: LoadReplayRequest):
     # Set possession correctly
     possession = game_state.get("possession", "home")
     state.is_home_possession = possession == "home"
+    _restore_team_stats(state.home_stats, game_state.get("home_stats"))
+    _restore_team_stats(state.away_stats, game_state.get("away_stats"))
 
     # Check if this game needs kickoff transition after a score or halftime
     # If the last play was a TD/FG/safety but game state wasn't set up for kickoff,

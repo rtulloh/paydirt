@@ -46,7 +46,13 @@ RECORDS = {f"{module.__name__}.{name}": cls for module in MODULES
 # Keep this closed and typed so pending decisions survive without accepting
 # arbitrary checkpoint attributes.
 RECORD_EXTRAS = {
-    game_state.TeamStats: {'_turnover_breakdown_complete': bool, '_field_goal_stats': dict[str, int] | None, '_offensive_attempt_stats': dict[str, int] | None, '_extended_team_stats': dict[str, int] | None},
+    game_state.TeamStats: {
+        '_turnover_breakdown_complete': bool,
+        '_field_goal_stats': dict[str, int] | None,
+        '_offensive_attempt_stats': dict[str, int] | None,
+        '_extended_team_stats': dict[str, int] | None,
+        '_box_score_recorded': bool,
+    },
     game_state.PlayOutcome: {
         '_fg_distance_to_goal': int, '_fg_statistical_distance': int,
         '_fg_spot_of_hold': int, '_fg_ball_pos_before': int, '_fg_ytg_before': int,

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.jsx'
 import { useGameStore } from '../store/gameStore.js'
@@ -60,5 +60,21 @@ describe('authoritative final state reaches GameOver from any API path', () => {
     expect(screen.getByRole('button', { name: 'KICK XP (1 PT)' })).toBeInTheDocument()
     act(() => useGameStore.getState().updateGameState(responseState({ home_score: 15 })))
     expect(await screen.findByTestId('game-over')).toBeInTheDocument()
+  })
+
+  it('renders engine box-score stats and play history on Game Over', async () => {
+    useGameStore.getState().updateGameState(responseState({
+      home_stats: { total_yards: 342, rushing_yards: 131, sacks: 3 },
+      away_stats: { total_yards: 280, rushing_yards: 90, sacks: 1 },
+      play_history: [
+        { quarter: 4, timeRemaining: 0, offenseTeam: 'MCT', defenseTeam: 'HBI', description: 'Final onside kick FAILED' },
+      ],
+    }))
+    render(<App />)
+    const final = await screen.findByTestId('game-over')
+    expect(within(final).getByTestId('home-total-yards')).toHaveTextContent('342')
+    expect(within(final).getByTestId('away-rushing-yards')).toHaveTextContent('90')
+    fireEvent.click(within(final).getByTestId('toggle-play-log'))
+    expect(within(final).getByText('Final onside kick FAILED')).toBeInTheDocument()
   })
 })

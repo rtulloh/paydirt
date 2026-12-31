@@ -158,7 +158,9 @@ Call the overtime coin toss with **HEADS** or **TAILS**. If you win, choose **RE
 **KICK OFF**; if the CPU wins, it elects to receive and **CONTINUE** opens the kickoff. The toss and
 every overtime play are written to the play log, labelled `OT1`, `OT2`, and so on. A game saved at
 tied Q4 0:00 or during the toss resumes at the same overtime prompt. The final-score screen confirms
-game completion.
+game completion, shows a labeled final box score for both teams, and has a **SHOW PLAY LOG**
+toggle that opens the full play history at the latest play. Missing legacy statistics appear as
+unavailable rather than zero. **NEW GAME** clears the result and returns to team selection.
 
 The core engine determines legal choices, timing, scoring, and results; the browser displays them.
 CLI keyboard commands in [Playing](playing.md) do not describe browser shortcuts.
