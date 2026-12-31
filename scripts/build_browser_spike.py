@@ -81,6 +81,7 @@ PUBLIC_FILES = (
     "paydirt/chart_loader.py",
     "paydirt/commentary.py",
     "paydirt/computer_ai.py",
+    "paydirt/field_goal_advice.py",
     "paydirt/game_engine.py",
     "paydirt/game_state.py",
     "paydirt/interception_policy.py",

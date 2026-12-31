@@ -291,3 +291,87 @@ def test_team_tendencies_modules_and_config_are_in_public_worker_allowlist():
         "config/team-tendencies/2025.yaml",
     }
     assert required <= set(builder().PUBLIC_FILES)
+
+
+def _module_level_imports(text: str) -> list[ast.Import | ast.ImportFrom]:
+    """Collect imports executed when a module loads, excluding function bodies."""
+    imports: list[ast.Import | ast.ImportFrom] = []
+
+    def visit(statements: list[ast.stmt]) -> None:
+        for statement in statements:
+            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+                imports.append(statement)
+            elif isinstance(statement, (ast.If, ast.Try, ast.With)):
+                visit(statement.body)
+                visit(getattr(statement, "orelse", []))
+                visit(getattr(statement, "finalbody", []))
+                for handler in getattr(statement, "handlers", []):
+                    visit(handler.body)
+
+    visit(ast.parse(text).body)
+    return imports
+
+
+def _import_candidates(relative: str, node: ast.Import | ast.ImportFrom) -> set[str]:
+    """Resolve first-party module files named by one import statement."""
+    candidates: set[str] = set()
+    path = Path(relative)
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            if alias.name.startswith("paydirt."):
+                base = Path(*alias.name.split("."))
+                candidates.update({f"{base}.py", str(base / "__init__.py")})
+        return candidates
+    if node.level:
+        base = path.parent
+        for _ in range(node.level - 1):
+            base = base.parent
+        roots = [base / Path(*node.module.split("."))] if node.module else [base]
+    elif node.module and node.module.startswith("paydirt"):
+        roots = [Path(*node.module.split("."))]
+    elif (node.module and path.parent == Path("paydirt-web/backend")
+          and (ROOT / "paydirt-web/backend" / f"{node.module}.py").is_file()):
+        candidates.add(f"paydirt-web/backend/{node.module}.py")
+        candidates.update(
+            f"paydirt-web/backend/{node.module}/{alias.name}.py" for alias in node.names
+        )
+        return candidates
+    else:
+        return candidates
+    for root in roots:
+        candidates.add(f"{root}.py")
+        candidates.add(str(root / "__init__.py"))
+        candidates.update(str(root / f"{alias.name}.py") for alias in node.names)
+    return candidates
+
+
+def _missing_staged_imports(entries: tuple[str, ...]) -> set[str]:
+    """Find first-party modules imported at load time but absent from PUBLIC_FILES."""
+    allowlist = set(builder().PUBLIC_FILES)
+    pending = list(entries)
+    seen: set[str] = set()
+    missing: set[str] = set()
+    while pending:
+        relative = pending.pop()
+        if relative in seen:
+            continue
+        seen.add(relative)
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        for node in _module_level_imports(text):
+            for candidate in _import_candidates(relative, node):
+                if not (ROOT / candidate).is_file():
+                    continue
+                if candidate in allowlist:
+                    pending.append(candidate)
+                else:
+                    missing.add(candidate)
+    return missing
+
+
+def test_staged_browser_imports_are_complete() -> None:
+    """The staged bundle must include every module needed to import the API."""
+    missing = _missing_staged_imports((
+        "paydirt-web/backend/browser_bridge.py",
+        "paydirt-web/backend/routes.py",
+    ))
+    assert missing == set()
