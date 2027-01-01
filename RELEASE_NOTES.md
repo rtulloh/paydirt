@@ -5,6 +5,19 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.8 — Field-goal chart qualification and single-value caps
+
+- Cap any single field-goal die value at 40% of a chart's field-goal mass when
+  generating field-goal columns, fitting a monotonic survival curve where the
+  source distribution is shelf-shaped and recording reviewed single-step
+  exemptions (#260).
+- Add field-goal qualification to `scripts/audit_generated_charts.py`
+  (`--fg-qualify`, calibration, exemptions, and source-stat checks) and bind
+  the calibration and exemption hashes into the release gate and CI/release
+  workflows for the 1977, 1983, and 2024 public charts (#260).
+- Regenerate the 1977, 1983, and 2024 field-goal columns and add regressions
+  for the 1983 Buccaneers and Cardinals field-goal shelves (#260, #261).
+
 ## v1.14.7 — 2025 team tendencies, Coach Assist, and game-flow fixes
 
 - Added 2025 team-tendency profiles for offense (neutral pass rate) and defense
