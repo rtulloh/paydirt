@@ -280,15 +280,14 @@ def test_checkpoint_accepts_chart_data_updates(client, chart_file):
     assert resumed['home_team'].season == '2026'
 
 
-@pytest.mark.parametrize('metadata_file', ['team.yaml', 'roster.json'])
-def test_checkpoint_metadata_change_is_atomic(client, metadata_file):
-    """Team metadata remains bound to the saved edition."""
+def test_checkpoint_team_metadata_change_is_atomic(client):
+    """Team identity metadata remains bound to the saved edition."""
     game_id = new_game(client)
     before = set(routes.games)
     exported = client.post(f'/api/game/checkpoint/{game_id}')
     assert exported.status_code == 200
     data = json.loads(exported.json()['checkpoint'])
-    data['teams']['home']['hashes'][metadata_file] = '0' * 64
+    data['teams']['home']['hashes']['team.yaml'] = '0' * 64
     response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
     assert response.status_code == 400
     assert set(routes.games) == before
@@ -305,6 +304,82 @@ def test_checkpoint_rejects_malformed_chart_hash(client):
 
     assert response.status_code == 400
     assert set(routes.games) == before
+
+
+def test_checkpoint_rejects_malformed_roster_hash(client):
+    """Narration roster updates still require a well-formed SHA-256 identity entry."""
+    game_id = new_game(client)
+    before = set(routes.games)
+    data = json.loads(client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint'])
+    data['teams']['home']['hashes']['roster.json'] = 'not-a-sha256'
+
+    response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+
+    assert response.status_code == 400
+    assert set(routes.games) == before
+
+
+def test_checkpoint_accepts_roster_narration_update(client, tmp_path, monkeypatch):
+    """Narration-only roster metadata updates do not invalidate existing saves (#352)."""
+    from paydirt.commentary import clear_roster_cache, get_roster
+
+    source = Path(routes.SEASONS_DIR) / '2026'
+    season_dir = tmp_path / '2031'
+    shutil.copytree(source, season_dir)
+    rules = season_dir / '2031.yaml'
+    rules.write_text((season_dir / '2026.yaml').read_text().replace('2026', '2031'))
+    (season_dir / '2026.yaml').unlink()
+    monkeypatch.setattr(routes, 'get_all_season_paths', lambda: [tmp_path])
+    game_id = new_game(client, season='2031')
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    team_dir = str(season_dir / 'Ironclads')
+    assert get_roster('Ironclads', team_dir).usage == {}
+
+    roster_path = season_dir / 'Ironclads' / 'roster.json'
+    roster = json.loads(roster_path.read_text())
+    roster['usage'] = {'rb': {'Walter Payton': 1.0}}
+    roster_path.write_text(json.dumps(roster))
+
+    try:
+        restored = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+        assert restored.status_code == 200, restored.text
+        resumed = routes.games[restored.json()['game_id']]
+        assert resumed['home_team'].id == 'Ironclads'
+        assert resumed['home_team'].season == '2031'
+        assert get_roster('Ironclads', team_dir).usage == {'rb': {'Walter Payton': 1.0}}
+    finally:
+        clear_roster_cache()
+
+
+def test_checkpoint_restore_evicts_stale_roster_cache(client, tmp_path, monkeypatch):
+    """Restore reloads narration metadata even when the saved hash matches (#352)."""
+    from paydirt.commentary import clear_roster_cache, get_roster
+
+    source = Path(routes.SEASONS_DIR) / '2026'
+    season_dir = tmp_path / '2031'
+    shutil.copytree(source, season_dir)
+    rules = season_dir / '2031.yaml'
+    rules.write_text((season_dir / '2026.yaml').read_text().replace('2026', '2031'))
+    (season_dir / '2026.yaml').unlink()
+    monkeypatch.setattr(routes, 'get_all_season_paths', lambda: [tmp_path])
+    game_id = new_game(client, season='2031')
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    team_dir = str(season_dir / 'Ironclads')
+    roster_path = season_dir / 'Ironclads' / 'roster.json'
+    current = roster_path.read_text()
+
+    try:
+        roster = json.loads(current)
+        roster['rb'] = ['Stale Runner']
+        roster_path.write_text(json.dumps(roster))
+        assert get_roster('Ironclads', team_dir).rb == ['Stale Runner']
+        roster_path.write_text(current)
+
+        restored = client.post('/api/game/restore', json={'checkpoint': checkpoint})
+        assert restored.status_code == 200, restored.text
+        assert 'Stale Runner' not in get_roster('Ironclads', team_dir).rb
+    finally:
+        clear_roster_cache()
 
 
 def test_checkpoint_chart_file_change_restores_but_metadata_change_rejects(

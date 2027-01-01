@@ -42,10 +42,11 @@ Use **Export** in Saved games, or **Export season** in Seasons, for a portable J
 Exporting an active linked fixture exports its whole season; an orphaned season save exports as a
 standalone game. Import a season file from Seasons so its schedule, results and active games stay
 together. Imports
-are validated. Missing chart editions, changed team metadata such as `team.yaml` or `roster.json`,
+are validated. Missing chart editions, changed team identity metadata such as `team.yaml`,
 or incompatible rules produce an error rather than silently substituting another team year.
-Corrected chart CSV data can resume against the current validated chart edition while preserving
-saved play state and history. Season exports include active fixture checkpoints; importing creates a
+Corrected chart CSV data and narration-only `roster.json` updates can resume against the current
+validated chart edition while preserving saved play state and history. Season exports include active
+fixture checkpoints; importing creates a
 separate campaign and remaps its linked identities. No chart files or private source material are
 embedded. Keep the referenced compatible charts available at the destination.
 

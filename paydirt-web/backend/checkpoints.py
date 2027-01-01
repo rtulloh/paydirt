@@ -118,6 +118,9 @@ OBJECT_TYPES = {
     'paydirt.ai_analysis.DefenseAnalyzer', 'paydirt.offense_strategy.OffensiveStrategy',
 }
 CHART_DATA_FILES = ('offense.csv', 'defense.csv', 'special.csv')
+# Chart data and narration-only roster metadata may refresh across releases for the same
+# season/team edition; team identity metadata remains strictly bound.
+REFRESHABLE_DATA_FILES = (*CHART_DATA_FILES, 'roster.json')
 
 
 def _matches(value: Any, annotation: Any) -> bool:
@@ -267,7 +270,7 @@ def restored_season_rules(
 
 
 def chart_identity_matches(identity: Any, actual: dict) -> bool:
-    """Allow chart refreshes and known rules upgrades, but bind team metadata."""
+    """Allow chart/roster refreshes and known rules upgrades, but bind team identity."""
     if not isinstance(identity, dict) or set(identity) != {'season', 'team_id', 'hashes'}:
         return False
     if identity['season'] != actual['season'] or identity['team_id'] != actual['team_id']:
@@ -276,7 +279,7 @@ def chart_identity_matches(identity: Any, actual: dict) -> bool:
     if not isinstance(saved_hashes, dict) or set(saved_hashes) != set(actual['hashes']):
         return False
     for name, current_hash in actual['hashes'].items():
-        if name in CHART_DATA_FILES:
+        if name in REFRESHABLE_DATA_FILES:
             saved_hash = saved_hashes[name]
             if not (isinstance(saved_hash, str) and len(saved_hash) == 64
                     and all(char in '0123456789abcdef' for char in saved_hash)):

@@ -182,6 +182,18 @@ def get_roster(team_full_name: str, team_dir: str | None = None) -> TeamRoster:
     return roster
 
 
+def clear_roster_cache(team_dir: str | None = None) -> None:
+    """Drop cached roster metadata so accepted roster updates reload from disk.
+
+    Args:
+        team_dir: Optional team directory path to evict; omit to clear all entries.
+    """
+    if team_dir is None:
+        _roster_cache.clear()
+    else:
+        _roster_cache.pop(team_dir, None)
+
+
 # Commentary templates
 TOUCHDOWN_CALLS = [
     "TOUCHDOWN! {team}! What a play!",

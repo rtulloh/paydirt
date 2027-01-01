@@ -11,6 +11,7 @@ from paydirt.commentary import (
     _NARRATION_RANDOM,
     Commentary,
     TeamRoster,
+    clear_roster_cache,
     get_roster,
     load_roster_from_file,
 )
@@ -389,6 +390,17 @@ class TestGetRoster:
             
             roster = get_roster("1983 Chicago Bears", team_dir=tmpdir)
             assert roster.qb == ["Custom QB"]  # From file, not hardcoded
+
+    def test_clear_roster_cache_reloads_updated_roster(self, tmp_path):
+        """Clearing a cached team directory reloads refreshed roster metadata."""
+        team_dir = str(tmp_path)
+        (tmp_path / "roster.json").write_text(json.dumps({"rb": ["Old Runner"]}))
+        assert get_roster("Synthetic Team", team_dir=team_dir).rb == ["Old Runner"]
+        (tmp_path / "roster.json").write_text(json.dumps({"rb": ["New Runner"]}))
+        assert get_roster("Synthetic Team", team_dir=team_dir).rb == ["Old Runner"]
+        clear_roster_cache(team_dir)
+        assert get_roster("Synthetic Team", team_dir=team_dir).rb == ["New Runner"]
+        clear_roster_cache()
 
 
 class TestCommentary:
