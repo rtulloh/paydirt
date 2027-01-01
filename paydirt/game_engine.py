@@ -944,6 +944,7 @@ class PaydirtGameEngine:
                     "dice_roll": dice_roll,
                     "kick_reroll_trace": " | ".join(kick_rerolls),
                     "return_trace": " | ".join(kick_rerolls + [f'RT:{return_roll}→"{ret_result}"' if return_roll else "RT:none"]),
+                    "accepted_rekick_prefix": False,
                 }
 
                 # Build description and return pending decision
@@ -1584,6 +1585,7 @@ class PaydirtGameEngine:
             field_position_after=self.state.field_position_str(),
             description=description,
             penalty_applied=bool(chain is not None and (chain.penalties or accept_choice)),
+            retained_play_trace=not (accept_choice and chain is not None and chain.choice),
         )
         self.play_log.append(outcome)
         self._use_time(random.uniform(5, 15))
@@ -1642,6 +1644,7 @@ class PaydirtGameEngine:
             "dice_roll": ctx["dice_roll"],
             "ko_result": ctx["ko_result"],
             "return_trace": return_trace,
+            "accepted_rekick_prefix": False,
         }
         description = (
             f"FUMBLE on the kickoff return with {kind} against {receiver}. {kicker} chooses: "
@@ -6924,7 +6927,10 @@ class PaydirtGameEngine:
             if 0 <= penalty_index < len(options) and options[penalty_index].raw_result == "DECLINE":
                 accept_penalty = False
         if state.get("phase") == "return_fumble":
-            return self._complete_kickoff_return(state["ctx"], state["chain"], accept_choice=accept_penalty)
+            outcome = self._complete_kickoff_return(
+                state["ctx"], state["chain"], accept_choice=accept_penalty
+            )
+            return self._apply_accepted_rekick_prefix(outcome, state)
 
         kicking_home = state["kicking_home"]
         kickoff_spot = state["kickoff_spot"]
@@ -6945,10 +6951,20 @@ class PaydirtGameEngine:
             stats.penalties += 1
             stats.penalty_yards += abs(new_kickoff_spot - kickoff_spot)
             outcome = self.kickoff(kicking_home=kicking_home, kickoff_spot=new_kickoff_spot)
-            dice_line = self._kickoff_dice_line(state["dice_roll"], state["ko_result"], state["return_trace"])
-            outcome.description = f"Kick-chart penalty accepted; re-kick. {dice_line} " + outcome.description
+            # Keep the enforced trace only once the re-kick itself is final.
+            # A pending nested choice controls its own preview presentation.
+            retained_trace = (
+                outcome.retained_play_trace
+                or (not outcome.penalty_applied and not outcome.pending_penalty_decision)
+            )
+            outcome.description = (
+                "Kick-chart penalty accepted; re-kick. "
+                + self._strip_prior_kickoff_traces(outcome.description)
+            )
             outcome.result.description = outcome.description
             outcome.penalty_applied = True
+            outcome.retained_play_trace = retained_trace
+            self._mark_pending_accepted_rekick(outcome)
             return outcome
         else:
             # Decline the kick-chart penalty: play the kick as rolled, with the
@@ -6990,7 +7006,9 @@ class PaydirtGameEngine:
                         f"{dice_line} " + outcome.description
                     )
                     outcome.result.description = outcome.description
-                    return outcome
+                    if state.get("accepted_rekick_prefix"):
+                        self._mark_pending_accepted_rekick(outcome)
+                    return self._apply_accepted_rekick_prefix(outcome, state)
             ctx = {
                 "kicking_home": kicking_home,
                 "kickoff_spot": kickoff_spot,
@@ -7006,8 +7024,42 @@ class PaydirtGameEngine:
                 "kick_reroll_trace": state.get("kick_reroll_trace", ""),
             }
             if chain is not None and chain.choice:
-                return self._pending_kickoff_return_fumble(ctx, chain)
-            return self._complete_kickoff_return(ctx, chain)
+                outcome = self._pending_kickoff_return_fumble(ctx, chain)
+            else:
+                outcome = self._complete_kickoff_return(ctx, chain)
+            if state.get("accepted_rekick_prefix"):
+                self._mark_pending_accepted_rekick(outcome)
+            return self._apply_accepted_rekick_prefix(outcome, state)
+
+    def _mark_pending_accepted_rekick(self, outcome: PlayOutcome) -> None:
+        """Record the accepted re-kick prefix on a nested pending decision state."""
+        if not outcome.pending_penalty_decision:
+            return
+        pending_state = getattr(self, "_pending_kickoff_penalty_state", None)
+        if pending_state is not None:
+            pending_state["accepted_rekick_prefix"] = True
+
+    @staticmethod
+    def _apply_accepted_rekick_prefix(outcome: PlayOutcome, state: dict) -> PlayOutcome:
+        """Keep the earlier accepted re-kick foul in a nested final outcome (#353)."""
+        if not state.get("accepted_rekick_prefix"):
+            return outcome
+        outcome.description = (
+            "Kick-chart penalty accepted; re-kick. "
+            + PaydirtGameEngine._strip_prior_kickoff_traces(outcome.description)
+        )
+        outcome.result.description = outcome.description
+        outcome.penalty_applied = True
+        return outcome
+
+    @staticmethod
+    def _strip_prior_kickoff_traces(description: str) -> str:
+        """Keep only the final enforced kickoff trace in a recursive result."""
+        trailing = re.search(r"\((?:KO:[^)]*)\)\s*$", description)
+        if trailing is None:
+            return description
+        prefix = re.sub(r"\s*\((?:KO:[^)]*)\)", "", description[:trailing.start()]).rstrip()
+        return f"{prefix} {description[trailing.start():]}".strip()
 
     def _evaluate_field_goal_result(
         self,

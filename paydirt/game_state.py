@@ -367,6 +367,9 @@ class PlayOutcome:
     pending_penalty_decision: bool = False
     # Whether a penalty was accepted (vs play result)
     penalty_applied: bool = False
+    # Embedded trace describes the enforced result and remains visible even
+    # though a penalty was applied. Cancelled/replayed plays leave this false.
+    retained_play_trace: bool = False
     # Transaction-based event chain (new architecture)
     transaction: PlayTransaction | None = None
     # Post-play modifiers applied

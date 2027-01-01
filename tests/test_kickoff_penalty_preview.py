@@ -6,7 +6,11 @@ from unittest.mock import patch
 
 import pytest
 
-from paydirt.interactive_game import handle_penalty_decision
+from paydirt.interactive_game import (
+    handle_penalty_decision,
+    resolve_pending_penalty_decision,
+)
+from paydirt.play_presentation import format_compact_trace
 from tests.test_kickoff_return_penalties import kick, kick_game
 
 
@@ -81,3 +85,26 @@ def test_kickoff_chart_foul_menu_has_no_duplicate_decline_choice(
     assert "Decline penalty, take kickoff result" not in output
     assert game.state.ball_position == 18
     assert outcome.pending_penalty_decision is False
+
+
+def test_kickoff_nested_chart_fouls_stay_interactive_until_final(monkeypatch, capsys) -> None:
+    """Consecutive kick-chart fouls prompt again until the enforced re-kick (#353)."""
+    game, kicker, receiver = kick_game()
+    kicker.kickoff.update({10: "OFF 5", 18: "60", 19: "OFF 5", 20: "60", 21: "60"})
+    receiver.kickoff_return.update({32: "20", 33: "10", 34: "10"})
+    pending = kick(game, True, 10, 18, 32)
+    answers = iter(["2", "2"])
+    monkeypatch.setattr("builtins.input", lambda *args: next(answers))
+    with patch(
+        "paydirt.game_engine.roll_chart_dice",
+        side_effect=[
+            (19, "Foul"), (20, "Distance"), (33, "Return"),
+            (21, "Enforce"), (34, "Return"),
+        ],
+    ), patch("paydirt.game_engine.random.uniform", return_value=8):
+        outcome = resolve_pending_penalty_decision(game, pending, False, True)
+
+    output = capsys.readouterr().out
+    assert output.count("*** PENALTY ON THE PLAY ***") == 2
+    assert outcome.pending_penalty_decision is False
+    assert format_compact_trace(outcome) == '(KO:21→"60" | RT:34→"10")'

@@ -431,6 +431,32 @@ def test_penalty_applied_suppresses_cancelled_play_trace(
     assert format_compact_trace(outcome) == ""
 
 
+def test_penalty_applied_retained_result_keeps_embedded_trace():
+    description = (
+        "Kick-chart penalty accepted; re-kick. Kickoff 61 yards, returned to HOM 29. "
+        '(KO:36→"61" | RT:24→"20")'
+    )
+    outcome = _outcome(
+        PlayType.KICKOFF,
+        PlayResult(
+            result_type=ResultType.YARDS,
+            raw_result="61",
+            dice_roll=36,
+            kickoff_return_dice=24,
+            kickoff_return_result="20",
+            description=description,
+        ),
+        description=description,
+        penalty_applied=True,
+        retained_play_trace=True,
+    )
+
+    assert format_compact_trace(outcome) == '(KO:36→"61" | RT:24→"20")'
+    assert clean_play_narrative(description) == (
+        "Kick-chart penalty accepted; re-kick. Kickoff 61 yards, returned to HOM 29."
+    )
+
+
 def test_accepted_scrimmage_penalty_keeps_triggering_compact_trace():
     trigger = PlayResult(
         result_type=ResultType.PENALTY_DEFENSE,

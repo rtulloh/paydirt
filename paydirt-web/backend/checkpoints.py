@@ -65,7 +65,8 @@ RECORD_DEFAULTS = {
     game_state.ScoringPlay: {'try_result': '', 'try_kind': ''},
     game_state.PlayOutcome: {'pending_fumble_facts': None,
                               'out_of_bounds_designation': False,
-                              'in_bounds_designation': False},
+                              'in_bounds_designation': False,
+                              'retained_play_trace': False},
     game_state.PendingFumbleFacts: {'post_random_state': None},
     play_resolver.PlayResult: {
         'fumble_end_zone_depth': 0,

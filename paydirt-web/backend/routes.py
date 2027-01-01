@@ -316,6 +316,43 @@ def _penalty_choice_model(choice) -> PenaltyChoiceModel:
         play_result_preview=getattr(choice, "play_result_preview", None),
     )
 
+
+def _pending_penalty_chooser(outcome, engine, human_is_home: bool) -> tuple[bool, bool]:
+    """Return (human_decides, player_offense) for a pending penalty choice."""
+    if outcome.play_type == PlayType.KICKOFF:
+        kickoff_context = getattr(engine, "last_kickoff_context", None) or {}
+        kicking_home = kickoff_context.get("kicking_home")
+        if kicking_home is None:
+            kicking_home = engine.state.is_home_possession
+        player_offense = human_is_home != kicking_home
+    else:
+        player_offense = human_is_home == engine.state.is_home_possession
+    offended_is_offense = outcome.penalty_choice.offended_team == "offense"
+    human_decides = (offended_is_offense and player_offense) or (
+        not offended_is_offense and not player_offense
+    )
+    return human_decides, player_offense
+
+
+def _apply_pending_penalty_decision(engine, outcome, accept_penalty: bool, penalty_index: int):
+    """Apply one pending penalty choice with the engine's play-type method."""
+    if penalty_index is None:
+        penalty_index = 0
+    if outcome.play_type == PlayType.PUNT:
+        return engine.apply_punt_penalty_decision(outcome, accept_penalty, penalty_index)
+    if outcome.play_type == PlayType.FIELD_GOAL:
+        return engine.apply_fg_penalty_decision(
+            outcome, accept_play=not accept_penalty, penalty_index=penalty_index,
+        )
+    if outcome.play_type == PlayType.KICKOFF:
+        return engine.apply_kickoff_penalty_decision(
+            outcome, accept_penalty, penalty_index=penalty_index,
+        )
+    return engine.apply_penalty_decision(
+        outcome, accept_play=not accept_penalty, penalty_index=penalty_index,
+    )
+
+
 class PlayResult(BaseModel):
     result: str
     yards: int
@@ -2648,24 +2685,29 @@ async def perform_kickoff(request: KickoffRequest):
     # A penalty on the kick or return is the offended team's choice. Kickoff
     # decisions use the receiving team as "offense" (engine convention).
     penalty_choice_model = None
-    if result.pending_penalty_decision and result.penalty_choice:
-        human_receives = human_is_home != kicking_home
-        human_decides = (result.penalty_choice.offended_team == "offense") == human_receives
+    for _ in range(100):
+        if not (result.pending_penalty_decision and result.penalty_choice):
+            break
+        human_decides, human_receives = _pending_penalty_chooser(result, engine, human_is_home)
         if human_decides:
             engine._last_play_outcome = result
             penalty_choice_model = _penalty_choice_model(engine.get_penalty_choice_preview(result))
-        else:
-            accept_play, cpu_penalty_index = cpu_should_accept_penalty(
-                result, is_human_offense=human_receives, human_is_home=human_is_home,
-                game=engine,
-            )
-            result = engine.apply_kickoff_penalty_decision(
-                result, accept_penalty=not accept_play, penalty_index=cpu_penalty_index,
-            )
-            print(
-                f"[{kicking_abbrev} KO] CPU PENALTY DECISION: "
-                f"{'ACCEPT PLAY' if accept_play else 'ACCEPT PENALTY'} | {result.description}"
-            )
+            break
+        accept_play, cpu_penalty_index = cpu_should_accept_penalty(
+            result, is_human_offense=human_receives, human_is_home=human_is_home,
+            game=engine,
+        )
+        result = engine.apply_kickoff_penalty_decision(
+            result, accept_penalty=not accept_play, penalty_index=cpu_penalty_index,
+        )
+        print(
+            f"[{kicking_abbrev} KO] CPU PENALTY DECISION: "
+            f"{'ACCEPT PLAY' if accept_play else 'ACCEPT PENALTY'} | {result.description}"
+        )
+    else:
+        raise HTTPException(
+            status_code=500, detail="Too many consecutive kickoff penalty decisions"
+        )
 
     # Log kickoff with dice and result details
     receiving_abbrev = home_abbrev if engine.state.is_home_possession else away_abbrev
@@ -2851,17 +2893,7 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
     # While a kickoff decision is pending the kicker holds the ball and the
     # receiver is "offense" (engine convention).
     human_is_home = game.get("human_is_home", game["home_team"].id == game.get("player_team_id"))
-    if outcome.play_type == PlayType.KICKOFF:
-        player_offense = human_is_home != engine.state.is_home_possession
-    else:
-        player_offense = human_is_home == engine.state.is_home_possession
-    penalty_choice = outcome.penalty_choice
-    offended_is_offense = penalty_choice.offended_team == "offense"
-
-    human_decides = (offended_is_offense and player_offense) or (
-        not offended_is_offense and not player_offense
-    )
-
+    human_decides, player_offense = _pending_penalty_chooser(outcome, engine, human_is_home)
     if human_decides:
         accept_penalty = request.accept_penalty
         accept_play = not accept_penalty
@@ -2873,31 +2905,37 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         )
         accept_penalty = not accept_play
 
-    if outcome.play_type == PlayType.PUNT:
-        new_outcome = engine.apply_punt_penalty_decision(outcome, accept_penalty, penalty_index)
-    elif outcome.play_type == PlayType.FIELD_GOAL:
-        new_outcome = engine.apply_fg_penalty_decision(
-            outcome, accept_play=accept_play, penalty_index=penalty_index
-        )
-    elif outcome.play_type == PlayType.KICKOFF:
-        new_outcome = engine.apply_kickoff_penalty_decision(
-            outcome, accept_penalty, penalty_index=penalty_index,
-        )
-    else:
-        new_outcome = engine.apply_penalty_decision(
-            outcome, accept_play=accept_play, penalty_index=penalty_index
-        )
-
-    # Debug logging for penalty decision
-    decision_str = "ACCEPT PENALTY" if not accept_play else "ACCEPT PLAY"
     home_abbrev = game["home_team"].short_name or game["home_team"].id or "HOME"
     away_abbrev = game["away_team"].short_name or game["away_team"].id or "AWAY"
-    field_pos = engine.state.field_position_str()
-    off_team = home_abbrev if engine.state.is_home_possession else away_abbrev
-    def_team = away_abbrev if engine.state.is_home_possession else home_abbrev
-    print(
-        f"[{off_team} vs {def_team}] PENALTY DECISION: {decision_str} @ {field_pos} | yards_gained={new_outcome.yards_gained} | {new_outcome.description}"
-    )
+    for _ in range(100):
+        new_outcome = _apply_pending_penalty_decision(
+            engine, outcome, accept_penalty, penalty_index,
+        )
+
+        # Debug logging for penalty decision
+        decision_str = "ACCEPT PENALTY" if not accept_play else "ACCEPT PLAY"
+        field_pos = engine.state.field_position_str()
+        off_team = home_abbrev if engine.state.is_home_possession else away_abbrev
+        def_team = away_abbrev if engine.state.is_home_possession else home_abbrev
+        print(
+            f"[{off_team} vs {def_team}] PENALTY DECISION: {decision_str} @ {field_pos} | yards_gained={new_outcome.yards_gained} | {new_outcome.description}"
+        )
+
+        if not (new_outcome.pending_penalty_decision and new_outcome.penalty_choice):
+            break
+        human_decides, player_offense = _pending_penalty_chooser(
+            new_outcome, engine, human_is_home,
+        )
+        if human_decides:
+            break
+        accept_play, penalty_index = cpu_should_accept_penalty(
+            new_outcome, is_human_offense=player_offense, human_is_home=human_is_home,
+            game=engine,
+        )
+        accept_penalty = not accept_play
+        outcome = new_outcome
+    else:
+        raise HTTPException(status_code=500, detail="Too many consecutive penalty decisions")
 
     # The engine alone decides touchdowns; never infer one from the spot here.
     pending_interception = False
@@ -2963,7 +3001,7 @@ async def apply_penalty_decision(request: PenaltyDecisionRequest):
         game_over=engine.state.game_over,
         quarter_changed=False,
         half_changed=engine.halftime_pending(),
-        pending_penalty_decision=False,
+        pending_penalty_decision=new_outcome.pending_penalty_decision,
         penalty_choice=penalty_choice_model,
         pending_end_zone_interception_return_decision=pending_interception,
         int_catch_depth=new_outcome.int_catch_depth,

@@ -2326,9 +2326,18 @@ def test_cpu_penalty_routes_pass_live_engine_context(monkeypatch):
             offended_team="defense",
         ),
     )
+    resolved = PlayOutcome(
+        play_type=PlayType.SHORT_PASS,
+        defense_type=DefenseType.STANDARD,
+        result=result,
+        description="Synthetic offensive foul resolved",
+        pending_penalty_decision=False,
+    )
+    penalty_decisions = iter([outcome, resolved])
     monkeypatch.setattr("paydirt.game_engine.resolve_play_with_penalties", lambda *args: outcome.penalty_choice)
-    monkeypatch.setattr(engine, "apply_penalty_decision", lambda *args, **kwargs: outcome)
-    monkeypatch.setattr(engine, "apply_kickoff_penalty_decision", lambda *args, **kwargs: outcome)
+    monkeypatch.setattr(
+        engine, "apply_penalty_decision", lambda *args, **kwargs: next(penalty_decisions)
+    )
 
     with patch("routes.cpu_should_accept_penalty", return_value=(True, 0)) as decision:
         executed = client.post(
@@ -2359,6 +2368,19 @@ def test_cpu_penalty_routes_pass_live_engine_context(monkeypatch):
                 penalty_options=[PenaltyOption("OFF", "OFF 5", 5, "Synthetic kickoff foul")],
                 offended_team="offense",
             ),
+        )
+        resolved_kickoff = PlayOutcome(
+            play_type=PlayType.KICKOFF,
+            defense_type=DefenseType.STANDARD,
+            result=result,
+            description="Synthetic kickoff foul resolved",
+            pending_penalty_decision=False,
+        )
+        kickoff_decisions = iter([kickoff, resolved_kickoff])
+        monkeypatch.setattr(
+            engine,
+            "apply_kickoff_penalty_decision",
+            lambda *args, **kwargs: next(kickoff_decisions),
         )
         monkeypatch.setattr(engine, "kickoff", lambda *args, **kwargs: kickoff)
         kicked = client.post("/api/game/kickoff", json={"game_id": game_id, "kickoff_spot": 35})

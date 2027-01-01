@@ -6,6 +6,7 @@ import pytest
 
 from paydirt.game_engine import PaydirtGameEngine
 from paydirt.game_state import PlayOutcome
+from paydirt.play_presentation import format_compact_trace
 from paydirt.play_resolver import DefenseType, PlayType, ResultType
 from tests.game_fixtures import make_sample_game
 
@@ -73,6 +74,7 @@ def test_legacy_exception_assesses_one_actual_team_from_the_catch(
     assert "5-yard penalty is disregarded" in outcome.description
     assert "return canceled" in outcome.description.lower()
     assert game.state.possession_team.peripheral.short_name in outcome.description
+    assert format_compact_trace(outcome) == ""
     assert game.play_log == [outcome]
     assert outcome.clock_trace.requested_seconds == 8
     assert outcome.clock_trace.charged_seconds == pytest.approx(8)

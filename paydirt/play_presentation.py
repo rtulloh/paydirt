@@ -345,9 +345,9 @@ def format_compact_trace(outcome: PlayOutcome) -> str:
         return ""
     description = outcome.description or outcome.result.description or ""
     if outcome.play_type in (PlayType.PUNT, PlayType.KICKOFF, PlayType.FIELD_GOAL):
-        # An accepted special-teams penalty cancels the kick; its trace belongs
-        # to the nullified play rather than the enforced penalty.
-        if penalty_applied:
+        # An accepted penalty normally cancels the special-teams play, so its
+        # discarded roll stays hidden. Retained results opt back in explicitly.
+        if penalty_applied and not getattr(outcome, "retained_play_trace", False):
             return ""
         embedded = extract_compact_trace(description)
         if embedded:

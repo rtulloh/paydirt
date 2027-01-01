@@ -706,6 +706,48 @@ def test_checkpoint_without_designation_fields_restores_unmodified(client):
     assert play.in_bounds_designation is False
 
 
+def test_checkpoint_without_retained_play_trace_restores_false(client):
+    """Checkpoints written before #353 omit retained_play_trace from plays."""
+    from paydirt.game_state import PlayOutcome
+    from paydirt.play_resolver import (
+        DefenseType,
+        PlayResult,
+        PlayType,
+        ResultType,
+    )
+
+    game_id = new_game(client)
+    engine = routes.games[game_id]['engine']
+    engine.play_log.append(PlayOutcome(
+        play_type=PlayType.KICKOFF, defense_type=DefenseType.STANDARD,
+        result=PlayResult(result_type=ResultType.YARDS, yards=40),
+        retained_play_trace=True,
+        description='Synthetic logged kickoff',
+    ))
+    engine._last_play_outcome = PlayOutcome(
+        play_type=PlayType.KICKOFF, defense_type=DefenseType.STANDARD,
+        result=PlayResult(result_type=ResultType.YARDS, yards=40),
+        retained_play_trace=True,
+        description='Synthetic pending kickoff',
+    )
+    checkpoint = client.post(f'/api/game/checkpoint/{game_id}').json()['checkpoint']
+    data = json.loads(checkpoint)
+    stack = [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get('record') == 'paydirt.game_state.PlayOutcome':
+                node['attrs'].pop('retained_play_trace')
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    response = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+    assert response.status_code == 200, response.text
+    restored = routes.games[response.json()['game_id']]['engine']
+    assert restored.play_log[-1].retained_play_trace is False
+    assert restored._last_play_outcome.retained_play_trace is False
+
+
 def test_checkpoint_preserves_pending_designation_fields(client):
     """A pending designated play keeps its pace flags across a checkpoint."""
     from paydirt.game_state import PlayOutcome

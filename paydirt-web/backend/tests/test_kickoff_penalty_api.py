@@ -160,6 +160,339 @@ def test_human_kick_chart_foul_offers_only_the_rekick_choice() -> None:
             client.delete(f"/api/game/{game_id}")
 
 
+def test_accepted_kick_chart_penalty_rekick_reports_enforced_trace() -> None:
+    """The play log and API keep the enforced re-kick trace, not the nullified roll (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=False)
+        engine = game["engine"]
+        kicker = engine.state.away_chart
+        receiver = engine.state.home_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update({11: "DEF 5", 19: "58", 36: "61"})
+        receiver.special_teams.kickoff_return.update({34: "31", 24: "20"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(11, 19, 34, 36, 24)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+                assert kicked["result"]["pending_penalty_decision"] is True
+                decided = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert decided.status_code == 200, decided.text
+            body = decided.json()
+            assert body["result"]["trace"] == '(KO:36→"61" | RT:24→"20")'
+            assert body["result"]["narrative"].startswith(
+                "Kick-chart penalty accepted; re-kick. Kickoff 61 yards, returned to "
+            )
+            assert "(KO:" not in body["result"]["narrative"]
+            assert "KO reroll" not in body["result"]["narrative"]
+            assert body["dice_roll_offense"] == 36
+
+            entry = body["game_state"]["play_history"][0]
+            assert entry["trace"] == '(KO:36→"61" | RT:24→"20")'
+            assert entry["narrative"] == body["result"]["narrative"]
+            assert "KO reroll" not in entry["narrative"]
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_accepted_kick_chart_penalty_nested_five_vs_fifteen_stays_suppressed() -> None:
+    """A penalty-only five-versus-fifteen re-kick keeps trace suppression (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=False)
+        engine = game["engine"]
+        kicker = engine.state.away_chart
+        receiver = engine.state.home_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update({10: "DEF 5", 11: "60", 24: "OFF 15", 25: "60"})
+        receiver.special_teams.kickoff_return.update({12: "DEF 15", 26: "DEF 5"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice",
+                        side_effect=rolls(10, 11, 12, 24, 25, 26)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+                assert kicked["result"]["pending_penalty_decision"] is True
+                decided = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert decided.status_code == 200, decided.text
+            body = decided.json()
+            assert body["result"]["trace"] is None
+            narrative = body["result"]["narrative"]
+            assert narrative.startswith(
+                "Kick-chart penalty accepted; re-kick. Under NFL Rule 14-5-1"
+            )
+            assert "(KO:" not in narrative
+            assert "KO reroll" not in narrative
+            entry = body["game_state"]["play_history"][0]
+            assert entry["trace"] is None
+            assert entry["narrative"] == narrative
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_accepted_kick_chart_penalty_nested_offsetting_omits_discarded_dice() -> None:
+    """A nested offsetting re-kick reports only its enforced trace (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=False)
+        engine = game["engine"]
+        kicker = engine.state.away_chart
+        receiver = engine.state.home_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update(
+            {10: "DEF 5", 11: "60", 20: "DEF 5", 21: "60", 23: "60"}
+        )
+        receiver.special_teams.kickoff_return.update({12: "DEF 15", 22: "OFF 10", 24: "20"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice",
+                        side_effect=rolls(10, 11, 12, 20, 21, 22, 23, 24)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+                assert kicked["result"]["pending_penalty_decision"] is True
+                decided = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert decided.status_code == 200, decided.text
+            body = decided.json()
+            assert body["result"]["trace"] == '(KO:23→"60" | RT:24→"20")'
+            narrative = body["result"]["narrative"]
+            assert "Kick-chart penalty accepted; re-kick." in narrative
+            assert "OFFSETTING PENALTIES on kickoff; re-kick." in narrative
+            assert "(KO:" not in narrative
+            assert "KO reroll" not in narrative
+            entry = body["game_state"]["play_history"][0]
+            assert entry["trace"] == '(KO:23→"60" | RT:24→"20")'
+            assert entry["narrative"] == narrative
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_accepted_kick_chart_penalty_nested_pending_exposes_next_choice() -> None:
+    """A re-kick foul stays pending through the API and resolves on the next decision (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=False)
+        engine = game["engine"]
+        kicker = engine.state.away_chart
+        receiver = engine.state.home_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update(
+            {10: "DEF 5", 11: "60", 12: "DEF 5", 13: "60", 14: "61"}
+        )
+        receiver.special_teams.kickoff_return.update({20: "20", 21: "21", 22: "22"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(10, 11, 20)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+            assert kicked["result"]["pending_penalty_decision"] is True
+
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(12, 13, 21)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                intermediate_response = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert intermediate_response.status_code == 200, intermediate_response.text
+            intermediate = intermediate_response.json()
+            assert intermediate["result"]["pending_penalty_decision"] is True
+            assert intermediate["result"]["trace"] is None
+            choice = intermediate["result"]["penalty_choice"]
+            assert choice["kick_phase"] == "kick"
+            assert choice["penalty_options"][0]["result_preview"] == "Re-kick from 25"
+            assert "(KO:" not in intermediate["result"]["narrative"]
+            assert intermediate["game_state"]["play_history"] == []
+
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(14, 22)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                resolved_response = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert resolved_response.status_code == 200, resolved_response.text
+            resolved = resolved_response.json()
+            assert resolved["result"]["pending_penalty_decision"] is False
+            assert resolved["result"]["trace"] == '(KO:14→"61" | RT:22→"22")'
+            assert resolved["result"]["narrative"].startswith(
+                "Kick-chart penalty accepted; re-kick. Kickoff 61 yards"
+            )
+            assert "KO reroll" not in resolved["result"]["narrative"]
+            history = resolved["game_state"]["play_history"]
+            assert len(history) == 1
+            assert history[0]["trace"] == '(KO:14→"61" | RT:22→"22")'
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_accepted_kick_chart_penalty_nested_return_fumble_keeps_human_choice() -> None:
+    """A re-kick return fumble hands the new choice back before any result is logged (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=True)
+        engine = game["engine"]
+        kicker = engine.state.home_chart
+        receiver = engine.state.away_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update({10: "OFF 5", 11: "60", 24: "60"})
+        receiver.special_teams.kickoff_return.update({20: "20", 31: "OFF 15", 13: "F + 17"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(10, 11, 20)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+            assert kicked["result"]["pending_penalty_decision"] is True
+
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(24, 31, 13, 30)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                intermediate_response = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert intermediate_response.status_code == 200, intermediate_response.text
+            intermediate = intermediate_response.json()
+            assert intermediate["result"]["pending_penalty_decision"] is True
+            assert intermediate["result"]["trace"] is None
+            assert intermediate["result"]["penalty_choice"]["kick_phase"] == "return_fumble"
+            assert "(KO:" not in intermediate["result"]["narrative"]
+            assert intermediate["game_state"]["play_history"] == []
+
+            with patch("paydirt.game_engine.random.uniform", return_value=8):
+                resolved_response = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": False, "penalty_index": 0,
+                })
+            assert resolved_response.status_code == 200, resolved_response.text
+            resolved = resolved_response.json()
+            assert resolved["result"]["pending_penalty_decision"] is False
+            assert resolved["result"]["turnover"] is True
+            assert resolved["game_state"]["possession"] == "home"
+            assert len(resolved["game_state"]["play_history"]) == 1
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_cpu_kick_chart_penalty_nested_rekick_resolves_without_hidden_choice() -> None:
+    """CPU decisions keep looping through a nested re-kick until the kick resolves (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=True)
+        engine = game["engine"]
+        kicker = engine.state.home_chart
+        receiver = engine.state.away_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update(
+            {10: "DEF 5", 11: "60", 12: "DEF 5", 13: "60", 14: "61"}
+        )
+        receiver.special_teams.kickoff_return.update({20: "20", 21: "21", 22: "22"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice",
+                        side_effect=rolls(10, 11, 20, 12, 13, 21, 14, 22)),
+                  patch("routes.cpu_should_accept_penalty", side_effect=[(False, 0), (False, 0)]) as cpu,
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                response = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                })
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert cpu.call_count == 2
+            assert body["result"]["pending_penalty_decision"] is False
+            assert body["result"]["penalty_choice"] is None
+            assert body["result"]["trace"] == '(KO:14→"61" | RT:22→"22")'
+            assert (engine.state.home_stats.penalties, engine.state.home_stats.penalty_yards) == (2, 10)
+            assert len(body["game_state"]["play_history"]) == 1
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_accepted_kick_chart_penalty_rekick_retains_trace_on_return_foul() -> None:
+    """A re-kick whose retained return draws a foul still reports its enforced trace (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=False)
+        engine = game["engine"]
+        kicker = engine.state.away_chart
+        receiver = engine.state.home_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update({10: "DEF 5", 11: "60", 36: "61"})
+        receiver.special_teams.kickoff_return.update({20: "20", 24: "OFF 15", 26: "18"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(10, 11, 20)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+            assert kicked["result"]["pending_penalty_decision"] is True
+
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(36, 24, 26)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                decided = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                })
+            assert decided.status_code == 200, decided.text
+            body = decided.json()
+            expected_trace = '(KO:36→"61" | RT:24→"OFF 15" | RT reroll:26→"18")'
+            assert body["result"]["pending_penalty_decision"] is False
+            assert body["result"]["trace"] == expected_trace
+            assert body["result"]["narrative"].startswith(
+                "Kick-chart penalty accepted; re-kick. Kickoff 61 yards"
+            )
+            entry = body["game_state"]["play_history"][0]
+            assert entry["trace"] == expected_trace
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
+def test_accepted_kick_chart_penalty_nested_decline_keeps_accepted_foul() -> None:
+    """Declining a nested re-kick foul keeps the accepted foul in the API narrative (#353)."""
+    with TestClient(app) as client:
+        game_id, game = _start(client, human_is_home=True, human_kicks=False)
+        engine = game["engine"]
+        kicker = engine.state.away_chart
+        receiver = engine.state.home_chart
+        kicker.special_teams.kickoff.clear()
+        receiver.special_teams.kickoff_return.clear()
+        kicker.special_teams.kickoff.update({10: "DEF 5", 11: "60", 12: "DEF 5", 13: "60"})
+        receiver.special_teams.kickoff_return.update({20: "20", 21: "21"})
+        try:
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(10, 11, 20)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                kicked = client.post("/api/game/kickoff", json={
+                    "game_id": game_id, "kickoff_spot": 35,
+                }).json()
+            assert kicked["result"]["pending_penalty_decision"] is True
+
+            with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(12, 13, 21)),
+                  patch("paydirt.game_engine.random.uniform", return_value=8)):
+                intermediate = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": True, "penalty_index": 0,
+                }).json()
+            assert intermediate["result"]["pending_penalty_decision"] is True
+
+            with patch("paydirt.game_engine.random.uniform", return_value=8):
+                decided = client.post("/api/game/penalty-decision", json={
+                    "game_id": game_id, "accept_penalty": False, "penalty_index": 0,
+                })
+            assert decided.status_code == 200, decided.text
+            body = decided.json()
+            narrative = body["result"]["narrative"]
+            assert narrative.startswith("Kick-chart penalty accepted; re-kick.")
+            assert "(kick-chart penalty declined)" in narrative
+            assert narrative.count("Kick-chart penalty accepted; re-kick.") == 1
+            expected_trace = '(KO:12→"DEF 5" | KO reroll:13→"60" | RT:21→"21")'
+            assert body["result"]["trace"] == expected_trace
+            entry = body["game_state"]["play_history"][0]
+            assert entry["trace"] == expected_trace
+        finally:
+            client.delete(f"/api/game/{game_id}")
+
+
 @pytest.mark.parametrize("human_is_home", [True, False])
 @pytest.mark.parametrize("return_cell, touchdown", [("110", True), ("F", True), ("12", False)])
 @pytest.mark.parametrize("human_scores", [True, False])

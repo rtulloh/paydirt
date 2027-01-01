@@ -132,4 +132,73 @@ describe('kickoff return-penalty choice (RULE-013)', () => {
     expect(useGameStore.getState().isKickoff).toBe(false)
     expect(screen.queryByText('PENALTY ON THE PLAY!', { exact: true })).not.toBeInTheDocument()
   })
+
+  it('keeps the penalty panel open when a decision produces another pending choice', async () => {
+    const nestedChoice = {
+      offended_team: 'defense',
+      offsetting: false,
+      kick_phase: 'kick',
+      play_result_preview: 'MCT ball, 1st and 10 at MCT 15',
+      reroll_log: [],
+      penalty_options: [{
+        penalty_type: 'DEF', raw_result: 'DEF 5', yards: 5,
+        description: 'Accept penalty: Re-kick from 25',
+        auto_first_down: false, is_pass_interference: false,
+        result_preview: 'Re-kick from 25',
+      }],
+    }
+    const nestedPending = {
+      ...pendingKickoffResult,
+      description: 'Kick-chart penalty accepted; re-kick. PENALTY on kickoff: DEF 5 (kicking team foul).',
+      penalty_choice: nestedChoice,
+    }
+    const finalResult = {
+      ...pendingKickoffResult,
+      description: 'Kick-chart penalty accepted; re-kick. Kickoff 61 yards, returned to MCT 22.',
+      narrative: 'Kick-chart penalty accepted; re-kick. Kickoff 61 yards, returned to MCT 22.',
+      trace: '(KO:14→"61" | RT:22→"22")',
+      pending_penalty_decision: false,
+      penalty_choice: null,
+      new_ball_position: 22,
+    }
+    let decisions = 0
+    const fetchMock = vi.fn(async (url) => {
+      if (String(url).endsWith('/api/game/kickoff')) {
+        return { ok: true, json: async () => ({
+          player_play: 'KICKOFF', cpu_play: 'KICKOFF', dice_roll_offense: 10, dice_roll_defense: 20,
+          dice_details: { offense: { black: 1, white1: 0, white2: 0, total: 10 }, defense: { red: 2, green: 0, total: 20 } },
+          result: pendingKickoffResult, game_state: state({ is_kickoff: false }),
+        }) }
+      }
+      if (String(url).endsWith('/api/game/penalty-decision')) {
+        decisions += 1
+        return { ok: true, json: async () => ({
+          player_play: 'PENALTY', cpu_play: 'CPU', dice_roll_offense: 0, dice_roll_defense: 0,
+          result: decisions === 1 ? nestedPending : finalResult,
+          game_state: state({
+            is_kickoff: false, possession: 'away', player_offense: false,
+            ball_position: 22, field_position: 'MCT 22',
+          }),
+        }) }
+      }
+      return { ok: true, json: async () => ({ status: 'ok' }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<App />)
+    act(() => useGameStore.getState().updateGameState(state()))
+    fireEvent.click(screen.getByRole('button', { name: 'KICK OFF', exact: true }))
+    expect(await screen.findByText('PENALTY ON THE PLAY!', { exact: true }, { timeout: 5000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /\[2\]/ }))
+    const nestedAccept = await screen.findByRole(
+      'button', { name: /Accept penalty: Re-kick from 25/i }, { timeout: 2000 },
+    )
+    expect(nestedAccept).toBeEnabled()
+    expect(screen.getByText('PENALTY ON THE PLAY!', { exact: true })).toBeInTheDocument()
+    expect(useGameStore.getState().playLog).toHaveLength(0)
+    fireEvent.click(nestedAccept)
+    await waitFor(() => expect(useGameStore.getState().playLog).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByText('PENALTY ON THE PLAY!', { exact: true })).not.toBeInTheDocument())
+    expect(useGameStore.getState().playLog[0].description).toContain('Kickoff 61 yards')
+    expect(decisions).toBe(2)
+  })
 })

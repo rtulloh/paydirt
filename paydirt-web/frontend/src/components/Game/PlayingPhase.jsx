@@ -1146,6 +1146,11 @@ const PlayingPhase = () => {
       
       if (res.ok) {
         const data = await res.json();
+        if (data.result?.pending_penalty_decision && data.result.penalty_choice) {
+          setLocalPendingPenaltyData(data.result);
+          setLocalShowPenaltyChoice(true);
+          return;
+        }
         setLocalShowPenaltyChoice(false);
         setLocalPendingPenaltyData(null);
         setLocalLastResult(data.result);

@@ -2678,6 +2678,23 @@ def display_play_result(
         print("  " + "=" * 50)
 
 
+def resolve_pending_penalty_decision(
+    game: PaydirtGameEngine, outcome, is_human_offense: bool, human_is_home: bool
+):
+    """Resolve consecutive pending penalty decisions until the play is final.
+
+    A re-kick can draw another foul, so keep prompting the human (or letting
+    the CPU decide) until the engine returns a finalized outcome.
+    """
+    for _ in range(100):
+        if not (outcome.pending_penalty_decision and outcome.penalty_choice):
+            return outcome
+        outcome = handle_penalty_decision(
+            game, outcome, is_human_offense, human_is_home,
+        )
+    raise RuntimeError("Penalty decision limit reached")
+
+
 def handle_penalty_decision(
     game: PaydirtGameEngine, outcome, is_human_offense: bool, human_is_home: bool
 ):
@@ -3219,7 +3236,9 @@ def handle_safety_free_kick(
     if outcome.pending_penalty_decision and outcome.penalty_choice:
         # Kickoff penalties use the receiving team as "offense" (engine convention).
         is_human_offense = (not kicking_home) == human_is_home
-        outcome = handle_penalty_decision(game, outcome, is_human_offense, human_is_home)
+        outcome = resolve_pending_penalty_decision(
+            game, outcome, is_human_offense, human_is_home
+        )
         print(f"  {outcome.description}")
     if on_period_end is None:
         return _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai)
@@ -3359,7 +3378,7 @@ def _run_kickoff_after_score(
         print(f"\n  {kicking_team} kicks off...")
         outcome = game.kickoff(kicking_home=kicking_home)
     if outcome.pending_penalty_decision and outcome.penalty_choice:
-        outcome = handle_penalty_decision(
+        outcome = resolve_pending_penalty_decision(
             game, outcome, kicking_home != human_is_home, human_is_home
         )
     print(f"  {outcome.description}")
@@ -3696,7 +3715,7 @@ def resume_game(
                 # Handle kickoff penalty decision if applicable
                 if outcome.pending_penalty_decision and outcome.penalty_choice:
                     is_human_offense = second_half_kicking_home != human_is_home
-                    outcome = handle_penalty_decision(
+                    outcome = resolve_pending_penalty_decision(
                         game, outcome, is_human_offense, human_is_home
                     )
 
@@ -3901,7 +3920,9 @@ def resume_game(
         )
 
         if outcome.pending_penalty_decision and outcome.penalty_choice:
-            outcome = handle_penalty_decision(game, outcome, is_human_offense, human_is_home)
+            outcome = resolve_pending_penalty_decision(
+                game, outcome, is_human_offense, human_is_home
+            )
         if outcome.pending_end_zone_interception_return_decision:
             outcome = handle_end_zone_interception_decision(game, outcome, human_is_home)
 
@@ -3987,7 +4008,9 @@ def resume_game(
 
             if outcome.pending_penalty_decision and outcome.penalty_choice:
                 is_human_offense = kicking_home != human_is_home
-                outcome = handle_penalty_decision(game, outcome, is_human_offense, human_is_home)
+                outcome = resolve_pending_penalty_decision(
+                    game, outcome, is_human_offense, human_is_home
+                )
 
             print(f"  {outcome.description}")
             outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)
@@ -4459,7 +4482,9 @@ def run_interactive_game(
     # Handle kickoff penalty decision if applicable
     if outcome.pending_penalty_decision and outcome.penalty_choice:
         is_human_offense = first_half_kicking_home != human_is_home  # Receiving team is offense
-        outcome = handle_penalty_decision(game, outcome, is_human_offense, human_is_home)
+        outcome = resolve_pending_penalty_decision(
+            game, outcome, is_human_offense, human_is_home
+        )
 
     print(f"  {outcome.description}")
     outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai)
@@ -4520,7 +4545,7 @@ def run_interactive_game(
                 # Handle kickoff penalty decision if applicable
                 if outcome.pending_penalty_decision and outcome.penalty_choice:
                     is_human_offense = second_half_kicking_home != human_is_home
-                    outcome = handle_penalty_decision(
+                    outcome = resolve_pending_penalty_decision(
                         game, outcome, is_human_offense, human_is_home
                     )
 
@@ -4771,7 +4796,9 @@ def run_interactive_game(
         )
 
         if outcome.pending_penalty_decision and outcome.penalty_choice:
-            outcome = handle_penalty_decision(game, outcome, is_human_offense, human_is_home)
+            outcome = resolve_pending_penalty_decision(
+                game, outcome, is_human_offense, human_is_home
+            )
         if outcome.pending_end_zone_interception_return_decision:
             outcome = handle_end_zone_interception_decision(game, outcome, human_is_home)
 
@@ -4877,7 +4904,9 @@ def run_interactive_game(
             # Handle kickoff penalty decision if applicable
             if outcome.pending_penalty_decision and outcome.penalty_choice:
                 is_human_offense = kicking_home != human_is_home
-                outcome = handle_penalty_decision(game, outcome, is_human_offense, human_is_home)
+                outcome = resolve_pending_penalty_decision(
+                    game, outcome, is_human_offense, human_is_home
+                )
 
             print(f"  {outcome.description}")
             outcome = _complete_touchdown_sequence(game, outcome, human_is_home, cpu_ai, _sync_quarter)

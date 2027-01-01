@@ -268,6 +268,10 @@ existing cross-chart 5-versus-15 exception instead disregards the five-yard
 foul and enforces the fifteen-yard foul from the catch, unless the kick-chart
 foul specifies an automatic first down. The cross-chart trace retains the
 original kick, distance rerolls, actual return rolls, and any re-kick.
+An accepted kick-chart penalty re-kicks, so the compact trace shows only the
+enforced re-kick rolls (including any return foul on that re-kick) and keeps the
+accepted re-kick notice even when a nested choice is declined or ends in a
+return-fumble decision.
 Kickoff choices show the engine's kick/return preview and the re-kick spot.
 The previous touchdown's field position is not a kickoff result. If retaining
 the kick requires resolving a return foul or fumble, the preview identifies
