@@ -457,6 +457,53 @@ def test_penalty_applied_retained_result_keeps_embedded_trace():
     )
 
 
+def test_penalty_applied_retained_punt_keeps_embedded_trace():
+    description = (
+        "Punt 40 yards, returned 10 yards. Penalty on return. OFF 10 on the return assessed. "
+        'HOM ball at HOM 32. (P:10→40 | Ret:12→"OFF 10" | Ret reroll:13→"10")'
+    )
+    outcome = _outcome(
+        PlayType.PUNT,
+        PlayResult(
+            result_type=ResultType.YARDS,
+            raw_result="40",
+            dice_roll=10,
+            punt_return_dice=12,
+            punt_return_result="OFF 10",
+            description=description,
+        ),
+        description=description,
+        penalty_applied=True,
+        retained_play_trace=True,
+    )
+
+    assert format_compact_trace(outcome) == (
+        '(P:10→40 | Ret:12→"OFF 10" | Ret reroll:13→"10")'
+    )
+    assert clean_play_narrative(description) == (
+        "Punt 40 yards, returned 10 yards. Penalty on return. "
+        "OFF 10 on the return assessed. HOM ball at HOM 32."
+    )
+
+
+def test_penalty_applied_retained_no_return_punt_builds_roll_trace():
+    description = "Receiving team keeps result + 5 yards to AWAY 9."
+    outcome = _outcome(
+        PlayType.PUNT,
+        PlayResult(
+            result_type=ResultType.YARDS,
+            raw_result="56†",
+            dice_roll=11,
+            description=description,
+        ),
+        description=description,
+        penalty_applied=True,
+        retained_play_trace=True,
+    )
+
+    assert format_compact_trace(outcome) == '(Roll: 11 → "56†")'
+
+
 def test_accepted_scrimmage_penalty_keeps_triggering_compact_trace():
     trigger = PlayResult(
         result_type=ResultType.PENALTY_DEFENSE,

@@ -177,6 +177,15 @@ the return and add the penalty yards rather than decline those yards. An
 announced coffin-corner subtraction also applies to the punt-yardage reroll
 after a kick-chart foul; it does not reduce the penalty yardage.
 
+A punt result that is kept — by accepting a kicking-team keep-result option,
+declining the foul, or enforcing a return-chart foul while the return survives
+— retains its compact punt trace and dice evidence in the play log, including
+the actual punt reroll and any `Ret:` return chain. A cancelled and replayed
+punt, or a return cancelled by the five-versus-fifteen exception, suppresses
+the compact trace. If penalty rerolls exhaust without producing a punt result,
+the 40-yard fallback is not presented as a chart roll: no `P:` segment is
+emitted, while any surviving return chain still shows its own trace.
+
 Punt and return charts name different teams as offense. If both chart fouls
 name the same actual team, the offended team can take the kick foul from the
 previous spot or keep the resolved return with its return foul. These choices

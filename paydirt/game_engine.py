@@ -6548,10 +6548,12 @@ class PaydirtGameEngine:
         self.play_log.append(outcome)
         return outcome
 
-    def _punt_return_chain_result(self, chain: ReturnChain, punt_result: str, punt_roll: int) -> PlayResult:
+    def _punt_return_chain_result(
+        self, chain: ReturnChain, punt_result: str, punt_roll: int | None,
+    ) -> PlayResult:
         """Project return facts without applying possession, scores, or statistics."""
         result = parse_result_string(punt_result)
-        result.dice_roll = punt_roll
+        result.dice_roll = punt_roll or 0
         result.punt_return_dice = chain.first_roll
         result.punt_return_result = chain.first_cell
         if chain.fumbled:
@@ -6562,7 +6564,7 @@ class PaydirtGameEngine:
         return result
 
     def _finish_punt_return_chain(
-        self, chain: ReturnChain, punt_result: str, punt_roll: int, punt_yards: int,
+        self, chain: ReturnChain, punt_result: str, punt_roll: int | None, punt_yards: int,
         field_pos_before: int, prefix: str = "Punt", lead: str = "", shanked: bool = False,
     ) -> PlayOutcome:
         """Apply a punt return exactly once, after any kick-chart decision."""
@@ -6613,13 +6615,17 @@ class PaydirtGameEngine:
             description += " TOUCHBACK."
         if not touchdown and not safety and (chain.fumbled or chain.penalties or chain.touchback):
             description += f" {possessing_team} ball at {self.state.field_position_str()}."
-        description += f" (P:{punt_roll}→{punt_result} | {' | '.join(chain.trace)})"
+        if punt_roll is not None:
+            description += f" (P:{punt_roll}→{punt_result} | {' | '.join(chain.trace)})"
+        elif chain.trace:
+            description += f" ({' | '.join(chain.trace)})"
         result.description = description
         result.touchdown = touchdown
         outcome = PlayOutcome(
             play_type=PlayType.PUNT, defense_type=DefenseType.STANDARD, result=result,
             yards_gained=punt_yards, touchdown=touchdown, safety=safety,
             penalty_applied=bool(chain.penalties), field_position_before=field_pos_before,
+            retained_play_trace=bool(chain.penalties),
             field_position_after=self.state.field_position_str(), description=description,
         )
         self.play_log.append(outcome)
@@ -6733,10 +6739,14 @@ class PaydirtGameEngine:
             return outcome
         penalty_yards = state["punt_penalty_yards"]
         is_offensive_penalty = state.get("is_offensive_penalty", False)
-        if state.get("retained_punt") is not None and state.get("return_chain") is None:
-            saved_roll, saved_cell = state["retained_punt"]
-            outcome.result = parse_result_string(saved_cell)
-            outcome.result.dice_roll = saved_roll
+        retained_punt = state.get("retained_punt")
+        if retained_punt is not None:
+            punt_roll, punt_result = retained_punt
+        else:
+            punt_roll, punt_result = None, str(state["punt_yards"])
+        if state.get("return_chain") is None:
+            outcome.result = parse_result_string(punt_result)
+            outcome.result.dice_roll = punt_roll or 0
 
         options = outcome.penalty_choice.penalty_options if outcome.penalty_choice else []
         if options:
@@ -6786,7 +6796,7 @@ class PaydirtGameEngine:
         if chain is not None and not accept_penalty:
             del self._pending_punt_state
             return self._finish_punt_return_chain(
-                chain, state["punt_result"], state["punt_roll"], state["punt_yards"], state["field_pos_before"],
+                chain, punt_result, punt_roll, state["punt_yards"], state["field_pos_before"],
                 prefix=("Receiving team" if is_offensive_penalty else "Kicking team") + " declines penalty. Punt",
             )
 
@@ -6798,7 +6808,7 @@ class PaydirtGameEngine:
                 chain.notes.append(f"Receiving team keeps result + {effective} yards (OFF {penalty_yards})")
                 del self._pending_punt_state
                 return self._finish_punt_return_chain(
-                    chain, state["punt_result"], state["punt_roll"], state["punt_yards"], state["field_pos_before"],
+                    chain, punt_result, punt_roll, state["punt_yards"], state["field_pos_before"],
                 )
             # No-return punts (fair catch, downed, or touchback) keep their stored result.
             final_position, effective, _ = self._enforce_return_penalty(state["final_position"], penalty_yards, False)
@@ -6839,6 +6849,7 @@ class PaydirtGameEngine:
                 field_position_after=self.state.field_position_str(),
                 description=description,
                 penalty_applied=True,
+                retained_play_trace=retained_punt is not None,
             )
 
             self.play_log.append(new_outcome)

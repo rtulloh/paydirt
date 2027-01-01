@@ -41,7 +41,7 @@ DEFENSE_CALL_NAMES = {
     DefenseType.BLITZ: "Blitz (F)",
 }
 
-_TRACE_PREFIXES = ("O:", "P:", "KO:", "Roll:")
+_TRACE_PREFIXES = ("O:", "P:", "KO:", "Roll:", "Ret:")
 
 
 def offense_call_name(play_type: PlayType) -> str:
