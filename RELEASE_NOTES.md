@@ -5,6 +5,15 @@ play option, or run the CLI or web interface from a source checkout. Browser gam
 seasons save locally in the same browser profile and site. Export important
 saves for backup or transfer; internet access is needed to load the engine.
 
+## v1.14.9 — Resume 2024/2025 saves after the roster narration update
+
+- Fixed checkpoint restore for 2024 and 2025 games and seasons saved before
+  the v1.14.7 narration-roster update. Narration-only `roster.json` metadata can
+  now refresh like chart CSVs during restore while `team.yaml` identity and
+  rules stay strictly bound (#352).
+- Reload cached narration rosters after restore so updated usage metadata takes
+  effect immediately (#352).
+
 ## v1.14.8 — Field-goal chart qualification and single-value caps
 
 - Cap any single field-goal die value at 40% of a chart's field-goal mass when
