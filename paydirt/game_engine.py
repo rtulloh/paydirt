@@ -1522,6 +1522,15 @@ class PaydirtGameEngine:
             is_touchback = is_touchback or chain.touchback
             return_trace = " | ".join(chain.trace)
         safety = chain is not None and chain.spot <= 0 and not (accept_choice and chain.choice)
+        landing_spot = ctx["landing_spot"]
+        if chain is None or landing_spot is None:
+            return_yards = 0
+        elif accept_choice and chain.choice:
+            return_yards = chain.choice["penalty_spot"] - landing_spot
+        elif chain.touchback or turnover:
+            return_yards = 0
+        else:
+            return_yards = chain.spot - landing_spot
         self._mark_overtime_kickoff_opportunity(
             kicking_home,
             recovered_by_kicker=(self.state.is_home_possession == kicking_home),
@@ -1592,7 +1601,7 @@ class PaydirtGameEngine:
             play_type=PlayType.KICKOFF,
             defense_type=DefenseType.STANDARD,
             result=result,
-            yards_gained=self.state.ball_position,
+            yards_gained=return_yards,
             turnover=turnover,
             touchdown=touchdown,
             safety=bool(safety),
@@ -1758,7 +1767,7 @@ class PaydirtGameEngine:
             play_type=PlayType.KICKOFF,
             defense_type=DefenseType.STANDARD,
             result=result,
-            yards_gained=12,
+            yards_gained=0,
             turnover=kicking_team_recovers,
             touchdown=False,
             field_position_after=self.state.field_position_str(),

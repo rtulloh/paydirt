@@ -51,7 +51,7 @@ def test_receiving_team_foul_is_assessed_from_the_end_of_the_return(kicking_home
     assert game.state.is_home_possession is not kicking_home
     assert (game.state.ball_position, game.state.down, game.state.yards_to_go) == (20, 1, 10)  # 5 + 30 - 15
     assert outcome.penalty_applied is True
-    assert outcome.yards_gained == 20
+    assert outcome.yards_gained == 15  # Net return from the landing spot at the 5.
     assert "OFF 15" in outcome.description
     assert 'KO:24→"60"' in outcome.description
     assert 'RT:31→"OFF 15"' in outcome.description and 'RT reroll:13→"30"' in outcome.description

@@ -136,6 +136,24 @@ def test_kickoff_payload_and_history_separate_narrative_and_trace(client):
     assert entry["trace"] == body["result"]["trace"]
 
 
+def test_kickoff_payload_and_history_report_net_return_yardage(client):
+    game_id, game = _create_game(client, play_as_home=False)
+    engine = game["engine"]
+    for chart in (engine.state.home_chart, engine.state.away_chart):
+        chart.special_teams.kickoff = dict.fromkeys(range(10, 40), "60")
+        chart.special_teams.kickoff_return = dict.fromkeys(range(10, 40), "30")
+
+    response = client.post("/api/game/kickoff", json={"game_id": game_id})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["result"]["yards"] == 30
+    assert body["game_state"]["ball_position"] == 35
+    entry = body["game_state"]["play_history"][0]
+    assert entry["yards"] == 30
+    assert entry["newPosition"] == 35
+
+
 def test_pending_penalty_history_preserves_preplay_calls_and_final_presentation(client):
     game_id, game = _create_game(client)
     game["engine"].state.is_home_possession = False

@@ -266,6 +266,8 @@ def test_onside_kick_history_uses_actual_kicker_after_regular_kickoff(
 
     expected_description = "ONSIDE KICK RECOVERED" if roll == 15 else "Onside kick FAILED"
     assert expected_description in entry["description"]
+    assert payload["result"]["yards"] == 0
+    assert entry["yards"] == 0
     assert entry["offenseTeam"] == kicker_label
     assert entry["defenseTeam"] == receiver_label
     assert entry["possession"] == ("home" if kicking_home else "away")

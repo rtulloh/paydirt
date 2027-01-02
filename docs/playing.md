@@ -219,6 +219,13 @@ rolls for the kick distance and the receiving team then rolls its own dice for t
 compact trace shows both (`KO:` and `RT:`, or `RT:none` when the kick is not returned). Follow the current prompt;
 an onside attempt does not guarantee recovery.
 
+On a kickoff play-log entry, the `+N yards` line reports the receiving team's net return
+yardage from the landing spot, including any enforced return foul. The resulting field
+position stays on the `New:` line. Touchbacks and no-return kicks report zero return
+yardage. Onside kicks have no return, so they report zero return yardage whether the kicking
+or receiving team recovers. A kickoff that ends with the kicking team taking possession
+after a return fumble reports zero return yardage.
+
 In the 2024-2026 dynamic kickoff, a numerical kick is judged by where it lands relative to the
 receiving team's 20-yard line through the goal line (the landing zone). A kick that lands in the
 landing zone is live and may be returned; a return tackled in the end zone is a safety rather
