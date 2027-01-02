@@ -887,6 +887,43 @@ def test_checkpoint_serializes_retained_return_chain(client):
     assert type(retained.int_return_chain) is ReturnChain
 
 
+def test_checkpoint_without_return_chain_resolution_fields_still_restores(client):
+    """Checkpoints written before #354 omit the resolving roll and raw return spot."""
+    from paydirt.game_engine import ReturnChain
+    from paydirt.play_resolver import PlayResult, ResultType
+    game_id = new_game(client)
+    result = PlayResult(result_type=ResultType.YARDS, yards=4)
+    result.int_return_chain = ReturnChain(
+        first_roll=26, first_cell="4", possession_home=True, spot=24,
+        resolved_roll=22, raw_spot=29,
+    )
+    routes.games[game_id]['return_chain_test'] = result
+    exported = client.post(f'/api/game/checkpoint/{game_id}')
+    assert exported.status_code == 200, exported.text
+    data = json.loads(exported.json()['checkpoint'])
+    chains = []
+    stack = [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get('record') == 'paydirt.game_engine.ReturnChain':
+                chains.append(node['attrs'])
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    assert chains
+    for attrs in chains:
+        attrs.pop('resolved_roll')
+        attrs.pop('raw_spot')
+
+    restored = client.post('/api/game/restore', json={'checkpoint': json.dumps(data)})
+    assert restored.status_code == 200, restored.text
+    retained = routes.games[restored.json()['game_id']]['return_chain_test']
+    assert retained.int_return_chain.resolved_roll is None
+    assert retained.int_return_chain.raw_spot is None
+    assert retained.int_return_chain.resolving_roll == 26
+
+
 def test_checkpoint_never_embeds_unbound_chart_objects(client):
     import copy
     game_id = new_game(client, difficulty='hard')

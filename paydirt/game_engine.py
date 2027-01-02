@@ -194,6 +194,8 @@ class ReturnChain:
     possession_home: bool
     spot: int
     yards: int = 0  # The first segment's chart yards (a TD cell counts to the goal line)
+    resolved_roll: int | None = None  # Last return-chart die, before end-rule or foul enforcement
+    raw_spot: int | None = None  # End of the return before an accepted foul moves the spot
     touchback: bool = False
     offsetting: bool = False
     fumbled: bool = False
@@ -208,6 +210,10 @@ class ReturnChain:
     @property
     def touchdown(self) -> bool:
         return self.spot >= 100
+
+    @property
+    def resolving_roll(self) -> int:
+        return self.first_roll if self.resolved_roll is None else self.resolved_roll
 
 class PaydirtGameEngine:
     """
@@ -1127,6 +1133,7 @@ class PaydirtGameEngine:
         chain = ReturnChain(
             first_roll=roll.first_roll, first_cell=roll.first_cell,
             possession_home=returning_home, spot=start,
+            resolved_roll=roll.rolls[-1][0],
         )
         chain.trace.append(roll.trace(label))
         if roll.offsetting:
@@ -1154,6 +1161,7 @@ class PaydirtGameEngine:
                 # VI-12-D-iii/F-ii: the ball is out of play on the own end line.
                 # No recovery or chained return is possible after this safety.
                 chain.spot = 0
+                chain.raw_spot = 0
                 chain.notes.append("FUMBLE out of own end zone - SAFETY")
                 if roll.penalty_yards:
                     chain.live.append((
@@ -1233,6 +1241,7 @@ class PaydirtGameEngine:
             else:
                 end = max(0, min(100, start + yards))
             chain.spot = end
+            chain.raw_spot = end
             if roll.penalty_yards:
                 final, effective, wiped = self._enforce_return_penalty(
                     end, roll.penalty_yards, roll.returner_foul
@@ -1247,6 +1256,8 @@ class PaydirtGameEngine:
                     f"{kind} on the return assessed" + (", return touchdown nullified" if wiped else "")
                 )
 
+        if chain.raw_spot is None:
+            chain.raw_spot = chain.spot
         if depth == 0 and not chain.offsetting:
             self._settle_live_penalties(chain)
         return chain
@@ -1255,6 +1266,8 @@ class PaydirtGameEngine:
     def _merge_chain(chain: ReturnChain, sub: ReturnChain) -> None:
         chain.possession_home = sub.possession_home
         chain.spot = sub.spot
+        if sub.raw_spot is not None:
+            chain.raw_spot = sub.raw_spot
         chain.touchback = sub.touchback
         chain.offsetting = chain.offsetting or sub.offsetting
         chain.td_wiped = chain.td_wiped or sub.td_wiped
@@ -1305,6 +1318,8 @@ class PaydirtGameEngine:
                 chain.notes.append(f"{kind} on the return declined by {other_name}; the recovery stands")
             else:
                 penalty_spot, effective, _ = self._enforce_return_penalty(spot, yards, False)
+                if chain.raw_spot is not None:
+                    chain.raw_spot = 100 - chain.raw_spot
                 chain.possession_home = returning_home
                 chain.spot = penalty_spot
                 del chain.fumbles_lost[n_fumbles:]
@@ -1924,7 +1939,7 @@ class PaydirtGameEngine:
             )
         chain = result.int_return_chain
         return_trace = " | ".join(chain.trace)
-        result.int_return_dice = chain.first_roll
+        result.int_return_dice = chain.resolving_roll
         result.int_spot = int_spot_from_defense
         if chain.offsetting:
             # Offsetting fouls on the return nullify the whole play.
@@ -1938,6 +1953,12 @@ class PaydirtGameEngine:
             return (False, False, False)
 
         self._record_turnover(interception=True)
+        returner_name = (
+            self.state.home_chart if chain.possession_home else self.state.away_chart
+        ).peripheral.short_name
+        other_name = (
+            self.state.away_chart if chain.possession_home else self.state.home_chart
+        ).peripheral.short_name
         touchdown = self._apply_return_chain(
             chain, accept_choice=False, return_touchdown=True,
         )
@@ -1951,7 +1972,7 @@ class PaydirtGameEngine:
             txn.add_event(
                 create_return_event(
                     event_type=EventType.INT_RETURN,
-                    return_roll=chain.first_roll,
+                    return_roll=chain.resolving_roll,
                     return_desc=return_trace,
                     return_yards=return_yards,
                     chart_result=chain.first_cell,
@@ -1976,9 +1997,20 @@ class PaydirtGameEngine:
             if touchdown:
                 return_summary = "Returned for a TOUCHDOWN"
             elif not chain.touchback:
-                return_summary = (
-                    f"Return: {return_yards} yards to {self.state.field_position_str()}"
-                )
+                if chain.raw_spot is None:
+                    return_summary = (
+                        f"Return: {return_yards} yards to {self.state.field_position_str()}"
+                    )
+                else:
+                    return_endpoint = format_field_position_with_team(
+                        chain.raw_spot, returner_name, other_name,
+                    )
+                    final_endpoint = format_field_position_with_team(
+                        chain.spot, returner_name, other_name,
+                    )
+                    return_summary = f"Return: {return_yards} yards to {return_endpoint}"
+                    if final_endpoint != return_endpoint:
+                        return_summary += f"; enforced to {final_endpoint}"
             else:
                 return_summary = ""
             if return_summary and return_summary not in result.description:
@@ -1993,7 +2025,7 @@ class PaydirtGameEngine:
 
         # Store return info
         result.int_return_yards = return_yards
-        result.int_return_dice = chain.first_roll
+        result.int_return_dice = chain.resolving_roll
         result.int_spot = int_spot_from_defense
 
         return (turnover, touchdown, safety)

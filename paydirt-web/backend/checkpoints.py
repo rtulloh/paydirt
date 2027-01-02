@@ -68,6 +68,7 @@ RECORD_DEFAULTS = {
                               'in_bounds_designation': False,
                               'retained_play_trace': False},
     game_state.PendingFumbleFacts: {'post_random_state': None},
+    game_engine.ReturnChain: {'resolved_roll': None, 'raw_spot': None},
     play_resolver.PlayResult: {
         'fumble_end_zone_depth': 0,
         'fumble_end_zone_roll': '',

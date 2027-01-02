@@ -267,6 +267,11 @@ return; the CPU uses the same depth/score/clock policy. There is no pre-game ret
 setting. A catch on or beyond the end line is recorded as nine yards deep, and the
 attempt must cross the goal line or the play is a touchback. After resolution the play
 log reports the return yardage and ending spot, or the touchback/touchdown result.
+When an interception return draws a return-chart foul, the compact `R:` segment
+uses the resolving reroll die that produced the reported return yards, while
+the `Ret:` trace keeps the penalty die and reroll visible. The return summary
+names the pre-enforcement return endpoint and reports the enforced spot
+separately when the foul moves the ball.
 
 Kick-chart fouls remain re-kick decisions. On a kickoff, `OFF` identifies the
 receiving team and `DEF` the kicking team in both chart phases. If that same

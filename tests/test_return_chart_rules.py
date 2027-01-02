@@ -14,6 +14,8 @@ from unittest.mock import patch
 
 import pytest
 
+from paydirt.play_events import EventType, PlayTransaction
+from paydirt.play_presentation import format_compact_trace
 from paydirt.play_resolver import DefenseType, PlayResult, PlayType, ResultType
 from tests.game_fixtures import make_sample_game
 
@@ -70,7 +72,10 @@ class TestInterceptionReturns:
         assert (game.state.away_stats.penalties, game.state.away_stats.penalty_yards) == (1, 10)
         assert 'Ret:35→"OFF 10"' in outcome.description
         assert 'Ret reroll:20→"52"' in outcome.description
-        assert outcome.result.int_return_dice == 35
+        # Disclosed expectation change: the compact R: trace needs the die that
+        # produced the 52 yards (20), while the penalty roll 35 remains visible
+        # in the Ret: trace and rule explanation.
+        assert outcome.result.int_return_dice == 20
         # Disclosed expectation change: this used to assert 42, the net spot
         # delta. The chart return is 52; the 10-yard foul is reported beside it,
         # not subtracted from the returner's yardage.
@@ -314,6 +319,63 @@ class TestEnforcedReturnSummary:
         text = outcome.description
         assert "Return: 0 yards" in text
         assert "OFF 15" in text
+
+    def test_penalty_reroll_trace_and_summary_separate_return_from_enforcement(self) -> None:
+        game = game_with_return_chart({24: "OFF 15", 22: "7"}, returning_home=False)
+        game.state.ball_position = 71  # Intercepted at the defense's own 22.
+        outcome = run(game, interception(), 24, 22)
+
+        result = outcome.result
+        assert result.int_spot == 22
+        assert result.int_return_yards == 7
+        assert result.int_return_dice == 22
+        assert game.state.ball_position == 15
+        assert game.state.away_stats.penalties == 1
+        assert game.state.away_stats.penalty_yards == 14
+        assert "Return: 7 yards to AWAY 29" in outcome.description
+        assert "enforced to AWAY 15" in outcome.description
+        assert 'Ret:24→"OFF 15"' in outcome.description
+        assert 'Ret reroll:22→"7"' in outcome.description
+        assert 'R:24→"7"' not in outcome.description
+        trace = format_compact_trace(outcome)
+        assert 'INT@22 | R:22→"7"' in trace
+        assert "R:24" not in trace
+
+    def test_interception_return_event_records_the_resolving_roll(self) -> None:
+        game = game_with_return_chart({24: "OFF 15", 22: "7"}, returning_home=False)
+        transaction = PlayTransaction()
+        with (patch("paydirt.game_engine.roll_chart_dice", side_effect=rolls(24, 22)),
+              patch("paydirt.game_engine.random.uniform", return_value=8)):
+            game._handle_interception(interception(), 71, 7, txn=transaction)
+
+        event = transaction.get_events_by_type(EventType.INT_RETURN)[0]
+        assert event.dice_roll == 22
+        assert event.yards == 7
+        assert 'Ret:24→"OFF 15"' in (event.dice_desc or "")
+        assert 'Ret reroll:22→"7"' in (event.dice_desc or "")
+
+    def test_penalty_reroll_ending_in_fumble_separates_return_endpoint(self) -> None:
+        game = game_with_return_chart({35: "OFF 10", 20: "F + 29"}, returning_home=False)
+        game.state.ball_position = 80
+        outcome = run(game, interception(), 35, 20, 20)
+
+        assert game.state.ball_position == 32
+        assert game.state.away_stats.penalty_yards == 10
+        assert "Return: 29 yards to AWAY 42" in outcome.description
+        assert "enforced to AWAY 32" in outcome.description
+
+    def test_def_foul_after_lost_fumble_reports_raw_return_from_returner_perspective(self) -> None:
+        game = game_with_return_chart({35: "DEF 10", 20: "F + 29"}, returning_home=False)
+        game.state.ball_position = 80
+        outcome = run(game, interception(), 35, 20, 30)
+
+        assert game.state.is_home_possession is False
+        assert game.state.ball_position == 52
+        assert game.state.field_position_str() == "HOME 48"
+        assert game.state.home_stats.penalty_yards == 10
+        assert "Return: 29 yards to AWAY 42" in outcome.description
+        assert "enforced to HOME 48" in outcome.description
+        assert "to HOME 42" not in outcome.description
 
 
 class TestNumericReturnGoalLineCap:
