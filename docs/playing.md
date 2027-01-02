@@ -198,7 +198,9 @@ when no first down is awarded.
 When a replay is announced, choose the next play from that preserved situation.
 A return foul cannot exceed half the distance to the offender's goal line. A
 half-yard spot rounds toward midfield, and the box score records the actual
-assessed yards.
+assessed yards. When that cap reduces a foul, the play log names the chart
+value and the enforced yards (for example, `OFF 15 on the return assessed
+(14 enforced)`), matching the box score; a foul that fits in full is unchanged.
 
 The game's five-versus-fifteen exception applies when opposite teams have one
 five-yard foul and one fifteen-yard foul, and neither awards an automatic first

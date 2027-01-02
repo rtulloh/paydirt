@@ -917,14 +917,17 @@ class PaydirtGameEngine:
                         fouling_home = not kicking_home if fouling_receiver else kicking_home
                         stats = self.state.home_stats if fouling_home else self.state.away_stats
                         stats.penalties += 1
-                        stats.penalty_yards += abs(final_position - landing_spot)
+                        enforced_yards = abs(final_position - landing_spot)
+                        stats.penalty_yards += enforced_yards
                         parsed = parse_result_string(ko_result)
                         parsed.dice_roll = dice_roll
                         parsed.kickoff_return_dice = return_roll
                         parsed.kickoff_return_result = ret_result
+                        enforced_text = self._return_foul_enforced_suffix(15, enforced_yards)
                         description = (
                             "Under NFL Rule 14-5-1, the 5-yard penalty is disregarded. "
-                            f"15 yards enforced from the catch. 1st and 10. {dice_line}"
+                            f"15 yards enforced from the catch{enforced_text}. "
+                            f"1st and 10. {dice_line}"
                         )
                         parsed.description = description
                         outcome = PlayOutcome(
@@ -1115,6 +1118,11 @@ class PaydirtGameEngine:
         effective = penalty_yards if penalty_yards * 2 <= distance else distance // 2
         return base + effective, effective, False
 
+    @staticmethod
+    def _return_foul_enforced_suffix(nominal: int, effective: int) -> str:
+        """Name the enforced yards beside a return foul when half-distance caps it."""
+        return f" ({effective} enforced)" if effective != nominal else ""
+
     def _resolve_return_chain(
         self, returning_home: bool, start: int, chart: dict, label: str,
         first: tuple | None = None, end_rule=None, depth: int = 0,
@@ -1252,8 +1260,10 @@ class PaydirtGameEngine:
                     returning_home if roll.returner_foul else not returning_home,
                     effective, roll.automatic_first_down, roll.penalty_yards,
                 ))
+                enforced = self._return_foul_enforced_suffix(roll.penalty_yards, effective)
                 chain.notes.append(
-                    f"{kind} on the return assessed" + (", return touchdown nullified" if wiped else "")
+                    f"{kind} on the return assessed{enforced}"
+                    + (", return touchdown nullified" if wiped else "")
                 )
 
         if chain.raw_spot is None:
@@ -1299,8 +1309,9 @@ class PaydirtGameEngine:
                 chain.spot = final
                 chain.td_wiped = chain.td_wiped or wiped
                 chain.penalties.append(ReturnPenalty(fouling_home, effective, automatic, yards))
+                enforced = self._return_foul_enforced_suffix(yards, effective)
                 chain.notes.append(
-                    f"{kind} on the return assessed from the end of the play"
+                    f"{kind} on the return assessed from the end of the play{enforced}"
                     + (", touchdown nullified" if wiped else "")
                 )
             elif returner_foul:
@@ -1325,7 +1336,11 @@ class PaydirtGameEngine:
                 del chain.fumbles_lost[n_fumbles:]
                 del chain.penalties[n_penalties:]
                 chain.penalties.append(ReturnPenalty(fouling_home, effective, automatic, yards))
-                chain.notes.append(f"{kind} on the return taken by {returner_name}; the recovery is declined")
+                enforced = self._return_foul_enforced_suffix(yards, effective)
+                chain.notes.append(
+                    f"{kind} on the return taken by {returner_name}{enforced}; "
+                    "the recovery is declined"
+                )
                 break
 
     def _apply_return_chain(
@@ -1556,9 +1571,13 @@ class PaydirtGameEngine:
         elif is_touchback:
             description = f"{kick_text} into the end zone. Touchback."
         elif accept_choice and chain is not None and chain.choice:
+            enforced = self._return_foul_enforced_suffix(
+                chain.choice["yards"], chain.choice["effective"]
+            )
             description = (
-                f"{kick_text}. FUMBLE on the return; {kicker} takes the OFF {chain.choice['yards']} "
-                f"penalty instead of the recovery. {receiver} ball at {spot_text}."
+                f"{kick_text}. FUMBLE on the return; {kicker} takes the "
+                f"OFF {chain.choice['yards']} penalty{enforced} "
+                f"instead of the recovery. {receiver} ball at {spot_text}."
             )
         elif safety:
             description = f"{kick_text}. {receiver} recovers in its own end zone. SAFETY!"
@@ -1629,6 +1648,7 @@ class PaydirtGameEngine:
         receiver = (self.state.away_chart if kicking_home else self.state.home_chart).peripheral.short_name
         self.state.is_home_possession = kicking_home
         kind = f"OFF {choice['yards']}"
+        enforced = self._return_foul_enforced_suffix(choice["yards"], choice["effective"])
         penalty_spot_text = format_field_position_with_team(choice["penalty_spot"], receiver, kicker)
         if chain.touchdown:
             play_preview = f"{kicker} returns the fumble for a TOUCHDOWN"
@@ -1649,7 +1669,7 @@ class PaydirtGameEngine:
             penalty_type="OFF",
             raw_result=kind,
             yards=choice["yards"],
-            description=f"{kind} on the return ({receiver} keeps the ball)",
+            description=f"{kind} on the return{enforced} ({receiver} keeps the ball)",
             auto_first_down=False,
             result_preview=accept_preview,
         )
@@ -1671,7 +1691,8 @@ class PaydirtGameEngine:
             "accepted_rekick_prefix": False,
         }
         description = (
-            f"FUMBLE on the kickoff return with {kind} against {receiver}. {kicker} chooses: "
+            f"FUMBLE on the kickoff return with {kind}{enforced} against {receiver}. "
+            f"{kicker} chooses: "
             f"keep the recovery ({play_preview}) OR take the penalty ({receiver} ball at {penalty_spot_text}). "
             f"{dice_line}"
         )
@@ -5901,7 +5922,9 @@ class PaydirtGameEngine:
                 replay_pos = max(replay_pos, 1)
 
                 # Calculate keep result position (add penalty yards to final position)
-                keep_position, _, _ = self._enforce_return_penalty(final_position, punt_penalty_yards, False)
+                keep_position, keep_effective, _ = self._enforce_return_penalty(
+                    final_position, punt_penalty_yards, False
+                )
                 keep_td = keep_position >= 100
 
                 replay_option = PenaltyOption(
@@ -5912,7 +5935,14 @@ class PaydirtGameEngine:
                     auto_first_down=False,
                 )
 
-                keep_desc = f"Keep return + {punt_penalty_yards} yards → {format_field_position(keep_position) if not keep_td else 'TOUCHDOWN'}"
+                keep_nominal = (
+                    f" (OFF {punt_penalty_yards})"
+                    if keep_effective != punt_penalty_yards else ""
+                )
+                keep_desc = (
+                    f"Keep return + {keep_effective} yards{keep_nominal} → "
+                    f"{format_field_position(keep_position) if not keep_td else 'TOUCHDOWN'}"
+                )
                 keep_option = PenaltyOption(
                     penalty_type="OFF",
                     raw_result=f"KEEP+{punt_penalty_yards}",
@@ -6874,11 +6904,19 @@ class PaydirtGameEngine:
 
             punt_yards = state["punt_yards"]
             return_yards = state["return_yards"]
+            enforced_nominal = (
+                f" (OFF {penalty_yards})" if effective != penalty_yards else ""
+            )
 
             if touchdown:
-                description = f"Receiving team keeps result + {penalty_yards} yards: TOUCHDOWN!"
+                description = (
+                    f"Receiving team keeps result + {effective} yards{enforced_nominal}: TOUCHDOWN!"
+                )
             else:
-                description = f"Receiving team keeps result + {penalty_yards} yards to {self.state.field_position_str()}."
+                description = (
+                    f"Receiving team keeps result + {effective} yards{enforced_nominal} "
+                    f"to {self.state.field_position_str()}."
+                )
 
             new_outcome = PlayOutcome(
                 play_type=PlayType.PUNT,
